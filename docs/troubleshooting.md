@@ -72,4 +72,4 @@ Changing the language re-transcribes; download and analysis media are reused. Hi
 
 ## Transcription is slow on gameplay-heavy streams
 
-Whisper decodes game audio and music as well as speech unless voice activity detection runs first. `buckclips run` warns when it's unavailable. On Apple Silicon it needs the `silero-vad` package; faster-whisper always has it.
+Whisper decodes game audio and music as well as speech unless voice activity detection runs first. On Apple Silicon `silero-vad` is installed with buckclips; if `buckclips run` warns that it's unavailable, run `uv sync`. faster-whisper always has it. Note that in-game dialogue is speech too, so story games with lots of voiced dialogue stay slower than shooters.

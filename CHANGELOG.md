@@ -29,7 +29,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `docs/release-checklist.md`, including replacing the Code of Conduct contact placeholder before v0.1.
 
 - Language detection from 15 windows across the stream using Whisper's probabilities, favouring the non-English language in code-switched speech (Hinglish) over English game dialogue; `transcribe/language.json`; `buckclips run --language CODE` (ADR 0021).
-- Optional Silero voice activity detection before mlx-whisper (`transcribe.vad`, `buckclips.transcribe.vad`), used when `silero-vad` is installed.
+- Silero voice activity detection before mlx-whisper (`transcribe.vad`, `buckclips.transcribe.vad`); `silero-vad` (MIT) is installed automatically on Apple Silicon, where its torch dependency is already present. Elsewhere it's used when installed.
 - Hindi/Hinglish transcript-cue lexicon (`lexicons/hi.toml`, proposed) and romanized Hinglish chat tokens; the English lexicon also applies to non-English transcripts.
 
 ### Changed

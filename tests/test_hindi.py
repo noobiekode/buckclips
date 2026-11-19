@@ -80,3 +80,11 @@ def test_hindi_cues_match(text: str, category: str) -> None:
 def test_hindi_cues_respect_word_boundaries_and_skip_filler(text: str) -> None:
     patterns = _phrase_patterns(load_lexicon("hi"))
     assert not [c for c, _, p in patterns if p.search(fold_text(text))]
+
+
+def test_silero_vad_finds_no_speech_in_silence() -> None:
+    from buckclips.transcribe.vad import detect_speech, vad_available
+
+    if not vad_available():
+        pytest.skip("silero-vad not installed")
+    assert detect_speech(np.zeros(SAMPLE_RATE * 3, dtype=np.float32)) == []

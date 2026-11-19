@@ -14,7 +14,10 @@ and the stage says so.
 from __future__ import annotations
 
 import logging
+import warnings
 from dataclasses import dataclass
+from functools import cache
+from typing import Any
 
 import numpy as np
 
@@ -42,6 +45,17 @@ def vad_available() -> bool:
     except ImportError:
         return False
     return True
+
+
+@cache
+def _model() -> Any:
+    from silero_vad import load_silero_vad
+
+    with warnings.catch_warnings():
+        # Silero ships a TorchScript model; torch warns that jit.load is deprecated,
+        # which users can do nothing about.
+        warnings.filterwarnings("ignore", category=FutureWarning, module=r"torch\.jit")
+        return load_silero_vad(onnx=False)
 
 
 def merge_spans(
@@ -84,10 +98,10 @@ def detect_speech(
     """
     try:
         import torch
-        from silero_vad import get_speech_timestamps, load_silero_vad
+        from silero_vad import get_speech_timestamps
     except ImportError:
         return None
-    model = load_silero_vad(onnx=False)
+    model = _model()
     total_s = len(audio) / SAMPLE_RATE
     raw: list[SpeechSpan] = []
     block = _BLOCK_S * SAMPLE_RATE

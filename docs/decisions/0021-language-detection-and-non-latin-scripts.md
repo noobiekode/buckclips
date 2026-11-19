@@ -18,7 +18,7 @@ A fourth issue isn't about language: over game audio, Whisper loops ("दो द
 
 - **Language:** read Whisper's language probabilities (one encoder pass, no decoding) from 15 windows spread over the stream, skipping the first and last 5 %. The highest total wins, but English yields to the runner-up when the runner-up reaches ≥ 0.15 in at least a quarter of the windows (and at least two). Forcing the non-English language on code-switched speech only spells the English words in its script, while forcing English translates. Record the evidence in `transcribe/language.json`, tell the user what was detected, and offer `--language` to override.
 - **Repetition:** scale Whisper's threshold ×1.7 for Indic/CJK/Thai-family languages and ×1.4 for Cyrillic/Greek/Arabic/Hebrew. Our own loop filter uses a script-neutral ratio, with each distinct character mapped to one byte. On real text this scores normal Hindi 1.3–1.7, English 1.4, and loops 3.3–11.
-- **VAD:** silence non-speech audio before mlx-whisper with Silero VAD when it's installed (`transcribe.vad`, default on). faster-whisper already does this.
+- **VAD:** silence non-speech audio before mlx-whisper with Silero VAD (`transcribe.vad`, default on). `silero-vad` (MIT) is a core dependency on Apple Silicon only, where its torch dependency already comes with mlx-whisper; elsewhere it's used if installed. faster-whisper has its own. On the busy gameplay stretch, VAD plus the script-aware threshold took transcription from 1.2× to 2.0× realtime. It's not more because in-game dialogue counts as speech (537 of 600 s).
 - **Lexicons:** add `hi.toml` with Devanagari phrases, including Devanagari spellings of English hype words, and apply `en.toml` as well to every non-English transcript.
 
 ## Alternatives considered
