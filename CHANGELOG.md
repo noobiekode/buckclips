@@ -17,4 +17,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.ingest`: `ingest.probe`, `ingest.analysis`, `ingest.chat` stages; yt-dlp downloads in a killable child process; full / staged / local download modes; 16 kHz audio and low-res proxy derivation; friendly errors for playlists, live/processing VODs, bot checks.
 - Chat import from buckclips JSONL, TwitchDownloader JSON and yt-dlp YouTube `live_chat.json`; YouTube chat fetched automatically; `buckclips.chat_sources` plugin entry point with failure isolation.
 - `buckclips ingest <url-or-file> [--chat FILE]` command with live progress.
+- `buckclips.transcribe`: mlx-whisper, faster-whisper and hosted-API (LiteLLM) backends plus a `buckclips.transcribers` plugin entry point; silence-aligned chunking with per-chunk checkpoints (resume after interruption); language pinning; hallucination filtering and word-timing repair.
+- `buckclips run <source> [--until STAGE]` runs the pipeline (currently through `transcribe`).
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.

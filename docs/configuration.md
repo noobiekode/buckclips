@@ -51,6 +51,19 @@ max_usd_per_run = 0.50
 | `cookies_from_browser` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER` | Browser to read cookies from (chrome, firefox, safari, …). |
 | `cookies_file` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FILE` | Netscape-format cookies.txt file. |
 
+## `[transcribe]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `backend` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__BACKEND` | "auto" (mlx on Apple Silicon, else faster-whisper, else api), "mlx", "faster-whisper", "api", or a plugin name. |
+| `language` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__LANGUAGE` | ISO 639-1 code to force, or "auto" to detect. |
+| `chunk_minutes` | `10` | `BUCKCLIPS_TRANSCRIBE__CHUNK_MINUTES` | Chunk length; chunks are checkpointed for resume. |
+| `mlx_model` | `"mlx-community/whisper-large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__MLX_MODEL` | Hugging Face repo of the MLX Whisper model. |
+| `faster_whisper_model` | `"large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_MODEL` | faster-whisper model size or path. |
+| `faster_whisper_device` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_DEVICE` | "auto", "cuda" or "cpu". |
+| `faster_whisper_compute_type` | `"default"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_COMPUTE_TYPE` | "default", "float16", "int8", … |
+| `api_model` | `"groq/whisper-large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__API_MODEL` | LiteLLM transcription model for the api backend. |
+
 ## `[render]`
 
 | Key | Default | Env variable | Description |

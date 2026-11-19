@@ -1,0 +1,182 @@
+from __future__ import annotations
+
+import itertools
+import os
+import shutil
+import subprocess
+import sys
+import wave
+from pathlib import Path
+from typing import ClassVar
+
+import numpy as np
+import pytest
+
+from buckclips.config import Settings, TranscribeSettings, load_settings
+from buckclips.models import MediaFiles, Segment, Transcript, Word
+from buckclips.pipeline import Workspace, read_model, run_pipeline, write_model
+from buckclips.transcribe import TRANSCRIBE, ChunkResult
+from buckclips.transcribe import backends as backends_mod
+from buckclips.transcribe.audio import load_wav, plan_chunks
+from buckclips.transcribe.postprocess import (
+    clean_segments,
+    collapse_repeats,
+    is_hallucination,
+    repair_words,
+)
+
+RATE = 16000
+
+
+def _write_wav(path: Path, samples: np.ndarray) -> None:
+    with wave.open(str(path), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(RATE)
+        w.writeframes(samples.astype("<i2").tobytes())
+
+
+def test_plan_chunks_cuts_at_silence(tmp_path: Path) -> None:
+    # 25 s of loud noise with a silent gap at 9.0-9.5 s; target 10 s, search ±2 s.
+    rng = np.random.default_rng(0)
+    audio = (rng.standard_normal(25 * RATE) * 8000).astype(np.int16)
+    audio[int(9.0 * RATE) : int(9.5 * RATE)] = 0
+    path = tmp_path / "a.wav"
+    _write_wav(path, audio)
+    samples, rate = load_wav(path)
+    chunks = plan_chunks(samples, rate, target_s=10, search_s=2)
+    assert 9.0 <= chunks[0].end <= 9.5
+    assert chunks[-1].end == pytest.approx(25)
+    assert all(a.end == b.start for a, b in itertools.pairwise(chunks))
+
+
+def test_short_audio_is_one_chunk() -> None:
+    chunks = plan_chunks(np.zeros(5 * RATE, dtype=np.int16), RATE, target_s=10)
+    assert len(chunks) == 1
+
+
+def test_hallucination_rules() -> None:
+    assert is_hallucination(Segment(start=0, end=2, text="x", no_speech_prob=0.9, avg_logprob=-1.5))
+    assert is_hallucination(Segment(start=0, end=2, text="ha", compression_ratio=3.1))
+    assert is_hallucination(
+        Segment(start=0, end=1.5, text="Thank you for watching!", no_speech_prob=0.5)
+    )
+    # Same phrase spoken confidently is real speech
+    assert not is_hallucination(
+        Segment(start=0, end=1.5, text="Thank you for watching!", no_speech_prob=0.01,
+                avg_logprob=-0.2)
+    )  # fmt: skip
+
+
+def test_collapse_repeats() -> None:
+    segs = [Segment(start=i, end=i + 1, text="let's go") for i in range(5)]
+    assert len(collapse_repeats(segs)) == 2
+
+
+def test_repair_words_fixes_zero_length_and_order() -> None:
+    words = [
+        Word(start=1.0, end=1.0, text=" a"),
+        Word(start=0.9, end=1.2, text=" b"),  # starts before previous ends
+        Word(start=1.5, end=9.0, text=" c"),  # runs past segment end
+    ]
+    fixed = repair_words(words, 1.0, 2.0)
+    assert fixed[0].end > fixed[0].start
+    assert fixed[1].start >= fixed[0].end
+    assert fixed[2].end == 2.0
+
+
+class _FakeBackend:
+    name = "fake"
+    model = "fake-1"
+    calls: ClassVar[list[int]] = []
+
+    def __init__(self, settings: TranscribeSettings) -> None:
+        pass
+
+    def transcribe(self, audio: np.ndarray, language: str | None) -> ChunkResult:
+        self.calls.append(len(audio))
+        secs = len(audio) / RATE
+        return ChunkResult(
+            "en",
+            [
+                Segment(start=0.5, end=1.5, text=" hello there",
+                        words=[Word(start=0.5, end=1.0, text=" hello"),
+                               Word(start=1.0, end=1.5, text=" there")]),
+                Segment(start=secs - 1, end=secs + 5, text=" tail"),  # overruns chunk
+            ],
+        )  # fmt: skip
+
+
+@pytest.fixture
+def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
+    monkeypatch.chdir(tmp_path)
+    s = load_settings(user_config=tmp_path / "x", environ={}, load_dotenv_file=False)
+    s.transcribe.backend = "fake"
+    s.transcribe.chunk_minutes = 0.25  # 15 s chunks
+    monkeypatch.setitem(backends_mod.BUILTIN, "fake", _FakeBackend)
+    _FakeBackend.calls = []
+    return s
+
+
+def _workspace_with_audio(tmp_path: Path, seconds: int) -> Workspace:
+    ws = Workspace.open_or_create(tmp_path / "p")
+    ws.path("media").mkdir()
+    _write_wav(ws.path("media/audio.wav"), np.zeros(seconds * RATE, dtype=np.int16))
+    write_model(ws.path("media.json"), MediaFiles.new(audio="media/audio.wav"))
+    return ws
+
+
+def test_stage_offsets_chunks_and_checkpoints(tmp_path: Path, settings: Settings) -> None:
+    ws = _workspace_with_audio(tmp_path, 40)
+    run_pipeline(ws, settings, [TRANSCRIBE])
+    t = read_model(ws.path("transcript.json"), Transcript)
+    starts = [s.start for s in t.segments if s.text.strip() == "hello there"]
+    assert len(starts) == len(_FakeBackend.calls) >= 2
+    assert starts[1] > 10  # second chunk shifted onto the source timeline
+    assert all(s.end <= t.duration + 1e-6 for s in t.segments)
+    assert t.language == "en"
+
+    # forcing a re-run reuses every chunk checkpoint: no backend calls
+    calls_before = len(_FakeBackend.calls)
+    run_pipeline(ws, settings, [TRANSCRIBE], force=["transcribe"])
+    assert len(_FakeBackend.calls) == calls_before
+
+
+def test_clean_segments_counts_drops() -> None:
+    segs = [
+        Segment(start=0, end=1, text=" real"),
+        Segment(start=1, end=2, text=" x", no_speech_prob=0.95, avg_logprob=-2),
+        Segment(start=2, end=3, text="   "),
+    ]
+    kept, dropped = clean_segments(segs, 10)
+    assert [s.text for s in kept] == [" real"] and dropped == 2
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(sys.platform != "darwin" or shutil.which("say") is None, reason="macOS say")
+def test_mlx_whisper_real_speech(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Real transcription of macOS TTS speech with a tiny MLX model."""
+    pytest.importorskip("mlx_whisper")
+    monkeypatch.chdir(tmp_path)
+    aiff = tmp_path / "speech.aiff"
+    subprocess.run(["say", "-o", str(aiff), "No way! That was an insane clutch."], check=True)
+    ws = Workspace.open_or_create(tmp_path / "p")
+    ws.path("media").mkdir()
+    subprocess.run(
+        ["ffmpeg", "-v", "error", "-i", str(aiff), "-ac", "1", "-ar", "16000",
+         "-c:a", "pcm_s16le", str(ws.path("media/audio.wav"))],
+        check=True,
+    )  # fmt: skip
+    write_model(ws.path("media.json"), MediaFiles.new(audio="media/audio.wav"))
+    model = os.environ.get("BUCKCLIPS_TEST_MLX_MODEL", "mlx-community/whisper-tiny")
+    s = load_settings(
+        overrides={"transcribe": {"backend": "mlx", "mlx_model": model}},
+        user_config=tmp_path / "x",
+        environ={},
+        load_dotenv_file=False,
+    )
+    run_pipeline(ws, s, [TRANSCRIBE])
+    t = read_model(ws.path("transcript.json"), Transcript)
+    text = t.text().lower()
+    assert "clutch" in text or "insane" in text
+    assert t.words() and all(w.end >= w.start for w in t.words())

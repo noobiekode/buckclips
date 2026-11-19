@@ -23,6 +23,19 @@ range_padding_s = 10.0
 # cookies_from_browser = "chrome"
 # cookies_file = "cookies.txt"
 
+[transcribe]
+backend = "auto"
+language = "auto"
+# Long audio is transcribed in chunks of this length (cut at silence) and each
+# chunk is checkpointed, so an interrupted run resumes where it stopped.
+chunk_minutes = 10
+mlx_model = "mlx-community/whisper-large-v3-turbo"
+faster_whisper_model = "large-v3-turbo"
+faster_whisper_device = "auto"
+faster_whisper_compute_type = "default"
+# Hosted transcription via LiteLLM (needs the provider's key, e.g. GROQ_API_KEY).
+api_model = "groq/whisper-large-v3-turbo"
+
 [render]
 max_height = 1080
 max_fps = 60

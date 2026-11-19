@@ -16,6 +16,7 @@ from buckclips.config import Settings, load_settings
 from buckclips.doctor import CheckStatus, run_checks
 from buckclips.ingest import INGEST_STAGES, IngestError
 from buckclips.pipeline import PipelineError, Stage, Workspace, run_pipeline
+from buckclips.pipeline.stages import stages_until
 from buckclips.project import open_project
 from buckclips_cli.progress import StageProgress
 
@@ -142,3 +143,29 @@ def ingest(
     console.print(RIGHTS_NOTICE)
     ws = open_project(source, settings, chat_file=chat)
     _run_stages(ws, settings, INGEST_STAGES, force)
+
+
+@app.command()
+def run(
+    source: Annotated[str, typer.Argument(help="Video URL or local file.")],
+    chat: Annotated[
+        Path | None,
+        typer.Option("--chat", exists=True, dir_okay=False, help="Chat replay file to import."),
+    ] = None,
+    until: Annotated[
+        str | None, typer.Option("--until", help="Stop after this stage (e.g. transcribe).")
+    ] = None,
+    force: Annotated[
+        bool, typer.Option("--force", help="Re-run all stages even if cached.")
+    ] = False,
+) -> None:
+    """Run the pipeline on a source (re-uses cached stages)."""
+    settings = _settings()
+    try:
+        stages = stages_until(until)
+    except ValueError as exc:
+        err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(2) from exc
+    console.print(RIGHTS_NOTICE)
+    ws = open_project(source, settings, chat_file=chat)
+    _run_stages(ws, settings, stages, force)

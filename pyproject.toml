@@ -6,6 +6,12 @@ version = "0.0.0"
 requires-python = ">=3.11"
 dependencies = ["buckclips-core", "buckclips"]
 
+# Forwarded so `uv sync --extra mac` works from the repo root.
+[project.optional-dependencies]
+mac = ["buckclips-core[mac]"]
+cuda = ["buckclips-core[cuda]"]
+cpu = ["buckclips-core[cpu]"]
+
 [tool.uv]
 package = false
 

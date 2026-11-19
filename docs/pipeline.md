@@ -9,7 +9,7 @@ Stage order for `buckclips run`:
 | 1 | `ingest.probe` | `source.json` | ✅ A2 |
 | 2 | `ingest.analysis` | `media.json`, `media/audio.wav`, `media/proxy.*` | ✅ A2 |
 | 3 | `ingest.chat` | `chat.json` | ✅ A2 (file import, YouTube) |
-| 4 | `transcribe` | `transcript.json` | planned (A3) |
+| 4 | `transcribe` | `transcript.json` | ✅ A3 |
 | 5 | `signals` | `signals/*.json`, `timeline.json` | planned (A4) |
 | 6 | `detect` | `candidates.json`, `plans/*.json` | planned (A5–A6) |
 | 7 | `ingest.ranges` | `media/ranges/*` | planned (A7) |
@@ -98,3 +98,27 @@ Each message has:
 - `kind`: message, paid, membership or system.
 
 **Fails only when** an explicitly imported chat file can't be parsed. Fetcher errors become warnings.
+
+## `transcribe`
+
+**What:** produces speech with word timings.
+
+| | |
+|---|---|
+| Inputs | `media.json`, `media/audio.wav` |
+| Output | `transcript.json` ([`Transcript`](../core/buckclips/models/transcript.py)); checkpoints in `transcribe/chunks/` |
+| Config | `transcribe` |
+
+`transcript.json` contains:
+
+- `language`, `backend`, `model`, `duration`, `dropped_segments`;
+- `segments[]`: `start`, `end`, `text`, `words[]` (`start`, `end`, `text`, `prob`), plus the recogniser statistics used for hallucination filtering.
+
+Times are seconds on the source timeline. See [`transcribe/README.md`](../core/buckclips/transcribe/README.md) for chunking and cleanup.
+
+**Fails when:**
+
+- the configured backend isn't installed (the error names the `uv sync --extra …` fix);
+- a hosted API errors.
+
+A stream with no speech is **not** a failure: the transcript is empty, a warning is shown, and highlights come from the other signals.

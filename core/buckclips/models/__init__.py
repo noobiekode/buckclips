@@ -17,6 +17,7 @@ from buckclips.models.source import (
     SourceInfo,
     SourceKind,
 )
+from buckclips.models.transcript import Segment, Transcript, Word
 
 __all__ = [
     "Artifact",
@@ -30,10 +31,13 @@ __all__ = [
     "Manifest",
     "MediaFiles",
     "MediaInfo",
+    "Segment",
     "SourceInfo",
     "SourceKind",
     "StageRecord",
     "StageStatus",
     "TimeRange",
+    "Transcript",
     "VideoStream",
+    "Word",
 ]

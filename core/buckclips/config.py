@@ -60,6 +60,25 @@ class IngestSettings(_Section):
     cookies_file: Path | None = Field(None, description="Netscape-format cookies.txt file.")
 
 
+class TranscribeSettings(_Section):
+    backend: str = Field(
+        description='"auto" (mlx on Apple Silicon, else faster-whisper, else api), '
+        '"mlx", "faster-whisper", "api", or a plugin name.'
+    )
+    language: str = Field(description='ISO 639-1 code to force, or "auto" to detect.')
+    chunk_minutes: float = Field(
+        gt=0, le=12, description="Chunk length; chunks are checkpointed for resume."
+    )
+    mlx_model: str = Field(description="Hugging Face repo of the MLX Whisper model.")
+    faster_whisper_model: str = Field(description="faster-whisper model size or path.")
+    faster_whisper_device: str = Field(description='"auto", "cuda" or "cpu".')
+    faster_whisper_compute_type: str = Field(description='"default", "float16", "int8", …')
+    api_model: str = Field(description="LiteLLM transcription model for the api backend.")
+
+    def forced_language(self) -> str | None:
+        return None if self.language == "auto" else self.language
+
+
 class RenderSettings(_Section):
     max_height: int = Field(gt=0, description="Maximum output height.")
     max_fps: float = Field(gt=0, description="Source frame rate is kept up to this cap.")
@@ -101,6 +120,7 @@ class Settings(_Section):
 
     paths: PathsSettings
     ingest: IngestSettings
+    transcribe: TranscribeSettings
     render: RenderSettings
     chat: ChatSettings
     models: ModelRoles
