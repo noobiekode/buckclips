@@ -57,7 +57,12 @@ def test_short_audio_is_one_chunk() -> None:
 
 def test_hallucination_rules() -> None:
     assert is_hallucination(Segment(start=0, end=2, text="x", no_speech_prob=0.9, avg_logprob=-1.5))
-    assert is_hallucination(Segment(start=0, end=2, text="ha", compression_ratio=3.1))
+    # Decoder loops are caught in any script; real repetitive-ish speech isn't.
+    assert is_hallucination(Segment(start=0, end=9, text="वो " + "दो " * 45))
+    assert is_hallucination(Segment(start=0, end=9, text="no " * 40))
+    hindi = "अब भी देख सकते हैं और हाँ भाई सीधी सी बात है भाई सुनो दोस्तों अगर तुम्हें स्ट्रीम देखनी है"
+    # Whisper's byte-based ratio flags normal Devanagari; ours must not.
+    assert not is_hallucination(Segment(start=0, end=9, text=hindi, compression_ratio=3.6))
     assert is_hallucination(
         Segment(start=0, end=1.5, text="Thank you for watching!", no_speech_prob=0.5)
     )

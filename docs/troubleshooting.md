@@ -59,3 +59,17 @@ buckclips run --yes --max-cost 0.25 <url>
 ## Is my API key safe?
 
 Keys are read from the environment or `.env` (git-ignored) and never stored in settings, artifacts or logs. If a provider error quotes your key back, buckclips replaces it with `[REDACTED]` before anything is written or printed (ADR 0020). If you ever find a key in a buckclips output file, please report it privately as described in [SECURITY.md](../SECURITY.md).
+
+## Hindi/Hinglish (or another language) came out as English
+
+If the transcript reads like an odd English translation, Whisper was transcribing in the wrong language. buckclips detects the language from 15 samples across the stream and favours the streamer's language over English game dialogue, and it records what it saw in `<project>/transcribe/language.json`. If it still gets it wrong, pin it:
+
+```bash
+buckclips run --language hi <url>        # or: transcribe.language = "hi" in buckclips.toml
+```
+
+Changing the language re-transcribes; download and analysis media are reused. Hindi is written in Devanagari; English words the streamer uses are usually spelled in Devanagari too.
+
+## Transcription is slow on gameplay-heavy streams
+
+Whisper decodes game audio and music as well as speech unless voice activity detection runs first. `buckclips run` warns when it's unavailable. On Apple Silicon it needs the `silero-vad` package; faster-whisper always has it.

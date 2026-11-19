@@ -25,6 +25,18 @@ from buckclips.signals.base import FloatArray, SignalInputs, series, unavailable
 _CHAT_WINDOW_S = 5.0
 _RATE_WINDOW_S = 10.0
 
+# Word boundaries: Python's \w excludes Indic vowel signs and viramas, so the whole
+# Indic Unicode range counts as "word" too, or "मर गया" would match inside "मर गयाब".
+_WORD = r"\w'\u0900-\u0DFF"
+# Whisper spells Devanagari inconsistently: nukta (ज़/ज) and chandrabindu/anusvara
+# (हँ/हं) vary between runs. Both sides of a match are normalised the same way.
+_INDIC_FOLD = str.maketrans({"\u093c": None, "\u0901": "\u0902"})
+
+
+def fold_text(text: str) -> str:
+    """Normalise text for lexicon matching (case is handled by the regex)."""
+    return text.translate(_INDIC_FOLD)
+
 
 @cache
 def load_lexicon(name: str) -> dict[str, dict[str, object]]:
@@ -44,8 +56,11 @@ def _phrase_patterns(
         phrases = [str(p) for p in spec.get("phrases", [])]  # type: ignore[attr-defined]
         if not phrases:
             continue
-        alternation = "|".join(re.escape(p) for p in sorted(phrases, key=len, reverse=True))
-        out.append((category, weight, re.compile(rf"(?<![\w'])(?:{alternation})(?![\w'])", re.I)))
+        folded = sorted({fold_text(p) for p in phrases}, key=len, reverse=True)
+        alternation = "|".join(re.escape(p) for p in folded)
+        out.append(
+            (category, weight, re.compile(rf"(?<![{_WORD}])(?:{alternation})(?![{_WORD}])", re.I))
+        )
     return out
 
 
@@ -67,6 +82,10 @@ class TranscriptCues:
         language = (transcript.language or "en").split("-")[0]
         lexicon = load_lexicon(language)
         patterns = _phrase_patterns(lexicon)
+        if language != "en":
+            # Streamers code-switch, and Whisper keeps some English in Latin script
+            # ("okay gg") even in another language's mode.
+            patterns += _phrase_patterns(load_lexicon("en"))
         n = inputs.n_bins
         score = np.zeros(n)
         word_count = np.zeros(n)
@@ -74,8 +93,9 @@ class TranscriptCues:
 
         for seg in transcript.segments:
             b = inputs.bin_of((seg.start + seg.end) / 2)
+            text = fold_text(seg.text)
             for category, weight, pattern in patterns:
-                hits = len(pattern.findall(seg.text))
+                hits = len(pattern.findall(text))
                 if hits:
                     score[b] += weight * hits
                     events.append(SignalEvent(t=round(seg.start, 2), label=category, value=hits))

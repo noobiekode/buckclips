@@ -1,0 +1,57 @@
+# Hindi / Hinglish transcript-cue lexicon (ADR 0012). PROPOSED: tune against real
+# streams; see docs/highlight-detection.md.
+#
+# Whisper writes Hindi speech in Devanagari, and in Hindi mode it also spells most
+# English words in Devanagari ("लेट्स गो", "सब्सक्राइब"), so each category lists
+# Hindi expressions *and* the Devanagari spellings of the English hype words Indian
+# streamers use. Latin-script English that slips through is matched by en.toml,
+# which is applied to every non-English transcript as well.
+#
+# Matching ignores nukta (ज़ = ज) and chandrabindu vs anusvara (हँ = हं), which Whisper
+# writes inconsistently. Avoid phrases that are everyday filler in Hindi streams
+# ("अरे भाई", "भाई", "यार", "क्या"): they fire constantly and drown real moments.
+
+[hype]
+weight = 1.0
+phrases = [
+  # English hype, Devanagari spellings
+  "लेट्स गो", "लेट्स गोओ", "लेट्स गोऊ", "लेट्स गू", "लेस गो",
+  "नो वे", "ओ माय गॉड", "ओह माय गॉड", "ओएमजी", "क्लच", "जीजी", "हेडशॉट",
+  "वन टैप", "वन एचपी", "इनसेन", "शीश", "क्लिप इट", "क्लिप करो",
+  # Hindi / Hinglish praise and celebration
+  "क्या बात है", "क्या बात", "कमाल", "कमाल कर दिया", "कमाल हो गया",
+  "जबरदस्त", "गजब", "गजब हो गया", "धमाका", "बवाल", "भौकाल",
+  "मजा आ गया", "मजा आ गया भाई", "आग लगा दी", "फाड़ दिया", "उड़ा दिया",
+  "मार दिया", "जीत गए", "हम जीत गए", "जीत गया", "ओपी", "ओ पी",
+  "एक नंबर", "खतरनाक", "कड़क", "झकास", "चलो चलो चलो",
+]
+
+[shock]
+weight = 1.0
+phrases = [
+  "ये क्या था", "यह क्या था", "ये क्या हुआ", "ये क्या हो गया", "क्या हो गया",
+  "अरे बाप रे", "बाप रे", "ओ तेरी", "ओ तेरी की", "तेरी की",
+  "पागल है क्या", "भाई ये क्या", "ये कैसे", "ये कैसे हुआ", "कैसे हुआ",
+  "वेट वेट", "वेट व्हाट", "व्हाट द", "ब्रो व्हाट", "हैं हैं",
+]
+
+[fail]
+weight = 0.9
+phrases = [
+  "मर गया", "मर गए", "मर गयी", "मैं मर गया", "मारा गया",
+  "गेम ओवर", "हार गए", "हार गया", "खत्म हो गया", "सब खत्म", "बर्बाद",
+  "बेइज्जती", "ओ नो", "ओह नो", "नहीं नहीं नहीं", "नहीं यार", "गया गया गया",
+  "लैग", "लैग हो गया", "अनलकी", "रिग्ड", "थ्रो",
+]
+
+[funny]
+weight = 0.9
+phrases = [
+  "हाहा", "हाहाहा", "हा हा", "हा हा हा", "हे हे हे", "लोल", "एलओएल",
+  "हंसी रुक नहीं", "पेट दर्द", "क्या कॉमेडी",
+]
+
+[profanity]
+# Mild, common gaming-stream exclamations; a weak excitement cue, not a filter.
+weight = 0.6
+phrases = ["बीसी", "एमसी", "साला", "साले", "अबे साले", "बकवास"]

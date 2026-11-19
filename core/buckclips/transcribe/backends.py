@@ -24,6 +24,7 @@ import numpy as np
 from buckclips.config import TranscribeSettings
 from buckclips.models.transcript import Segment, Word
 from buckclips.transcribe.audio import FloatArray
+from buckclips.transcribe.postprocess import whisper_compression_threshold
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +44,9 @@ class BackendUnavailableError(RuntimeError):
 class ChunkResult:
     language: str | None
     segments: list[Segment]
+
+
+LanguageProbs = dict[str, float]
 
 
 @runtime_checkable
@@ -113,9 +117,29 @@ class MlxWhisperBackend:
             condition_on_previous_text=False,
             # Skip phantom words inside long silences (requires word timestamps).
             hallucination_silence_threshold=2.0,
+            compression_ratio_threshold=whisper_compression_threshold(language),
             verbose=None,
         )
         return ChunkResult(result.get("language"), _segments_from_dicts(result["segments"]))
+
+    def language_probs(self, audio: FloatArray) -> LanguageProbs:
+        """Whisper's language probabilities for the first 30 s of ``audio``.
+
+        One encoder pass and no decoding, so sampling many windows is cheap. Optional
+        for backends; the stage falls back to ``transcribe(audio, None).language``.
+        """
+        import mlx.core as mx
+        from mlx_whisper.audio import N_SAMPLES, log_mel_spectrogram, pad_or_trim
+        from mlx_whisper.decoding import detect_language
+        from mlx_whisper.tokenizer import get_tokenizer
+        from mlx_whisper.transcribe import ModelHolder
+
+        model = ModelHolder.get_model(self.model, mx.float16)
+        tokenizer = get_tokenizer(model.is_multilingual, num_languages=model.num_languages)
+        mel = log_mel_spectrogram(pad_or_trim(audio, N_SAMPLES), n_mels=model.dims.n_mels)
+        _, probs = detect_language(model, mx.array(mel)[None].astype(mx.float16), tokenizer)
+        row = probs[0] if isinstance(probs, list) else probs
+        return {str(k): float(v) for k, v in row.items()}
 
 
 class FasterWhisperBackend:
@@ -144,6 +168,7 @@ class FasterWhisperBackend:
             word_timestamps=True,
             vad_filter=True,  # Silero VAD: skips game-audio-only stretches
             condition_on_previous_text=False,
+            compression_ratio_threshold=whisper_compression_threshold(language),
             beam_size=5,
         )
         raw = [
@@ -162,6 +187,11 @@ class FasterWhisperBackend:
             for s in segments
         ]
         return ChunkResult(info.language, _segments_from_dicts(raw))
+
+    def language_probs(self, audio: FloatArray) -> LanguageProbs:
+        """Whisper's language probabilities for the first 30 s of ``audio``."""
+        _, _, all_probs = self._model.detect_language(audio)
+        return {str(lang): float(p) for lang, p in all_probs}
 
 
 class ApiBackend:

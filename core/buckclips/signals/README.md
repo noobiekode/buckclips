@@ -30,8 +30,9 @@ A signal that can't be computed (no chat, no speech, audio-only source) is writt
 
 ## Lexicons
 
-- `lexicons/<lang>.toml`: transcript phrases per category, each with a `weight`. Matching is case-insensitive and on word boundaries. Add a file for a new language (ADR 0012).
-- `lexicons/chat.toml`: emote and reaction tokens per category (`funny`, `hype`, `shock`, `fail`).
+- `lexicons/<lang>.toml`: transcript phrases per category, each with a `weight`. Matching is case-insensitive and on word boundaries (Indic letters count as word characters; nukta and chandrabindu are folded). Add a file for a new language (ADR 0012). For any non-English transcript, `en.toml` is applied too, because streamers code-switch.
+- `lexicons/hi.toml`: Hindi/Hinglish in Devanagari, including Devanagari spellings of English hype words (Whisper writes "let's go" as "लेट्स गो" in Hindi mode). **Proposed, to be tuned on real streams.**
+- `lexicons/chat.toml`: emote and reaction tokens per category (`funny`, `hype`, `shock`, `fail`), including romanized Hinglish chat words (`op`, `zabardast`, `bawal`, …).
 
 ## Performance
 

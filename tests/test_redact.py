@@ -121,9 +121,11 @@ def test_run_flags_override_cost_cap_and_height(
 
     monkeypatch.setattr(cli, "open_project", fake_open_project)
     result = CliRunner().invoke(
-        cli.app, ["run", "x.mp4", "--yes", "--max-cost", "0.25", "--max-height", "720"]
+        cli.app,
+        ["run", "x.mp4", "--yes", "--max-cost", "0.25", "--max-height", "720", "--language", "HI"],
     )
     assert result.exit_code == 0, result.output
     s = seen[0]
     assert s.cost.max_usd_per_run == 0.25
     assert s.ingest.max_height == 720 and s.render.max_height == 720
+    assert s.transcribe.language == "hi"

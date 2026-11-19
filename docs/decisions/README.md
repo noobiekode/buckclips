@@ -24,3 +24,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0018](0018-face-detection-licensing.md) | Detect faces with OpenCV YuNet, not YOLO/ultralytics |
 | [0019](0019-ffmpeg-build-requirements.md) | Require FFmpeg with libass, and detect and explain missing features |
 | [0020](0020-secret-redaction-at-sinks.md) | Keep API keys out of every output by redacting at the sinks |
+| [0021](0021-language-detection-and-non-latin-scripts.md) | Detect the language from sampled probabilities, and make repetition checks script-aware |

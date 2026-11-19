@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import zlib
 
 from buckclips.models.transcript import Segment, Word
 
@@ -22,6 +23,49 @@ _NORMALISE = re.compile(r"[^\w\s]")
 MIN_WORD_S = 0.05
 
 
+# Whisper's repetition check is gzip size on UTF-8 bytes, with a 2.4 threshold tuned
+# on Latin text. Devanagari and other scripts take 2–3 bytes per character and
+# compress far better as bytes, so ordinary Hindi measured 2.45–3.6 and always
+# tripped it: every window was re-decoded at higher temperatures (3–6× slower, and
+# worse text). The threshold is scaled by how much better each script compresses.
+_WHISPER_RATIO = 2.4
+# fmt: off
+_THREE_BYTE_SCRIPTS = frozenset((
+    "hi", "mr", "ne", "sa", "bn", "as", "pa", "gu", "or", "ta", "te", "kn", "ml",  # Indic
+    "si", "th", "lo", "km", "my", "bo", "ja", "zh", "ko", "yue", "ka", "am",
+))
+_TWO_BYTE_SCRIPTS = frozenset((
+    "ru", "uk", "be", "bg", "sr", "mk", "kk", "tt", "ba", "el",  # Cyrillic, Greek
+    "he", "yi", "ar", "fa", "ur", "ps", "sd", "hy",  # Hebrew, Arabic, Armenian
+))
+# fmt: on
+# Our own per-segment loop threshold, on script-neutral character ratios.
+LOOP_RATIO = 2.6
+
+
+def whisper_compression_threshold(language: str | None) -> float:
+    """Whisper's ``compression_ratio_threshold`` adjusted for the language's script."""
+    lang = (language or "").split("-")[0]
+    if lang in _THREE_BYTE_SCRIPTS:
+        return round(_WHISPER_RATIO * 1.7, 2)
+    if lang in _TWO_BYTE_SCRIPTS:
+        return round(_WHISPER_RATIO * 1.4, 2)
+    return _WHISPER_RATIO
+
+
+def compression_ratio(text: str) -> float:
+    """Repetitiveness of ``text``, comparable across scripts.
+
+    Each distinct character is mapped to one byte before compressing, so a Hindi
+    sentence scores like an English one and only real loops ("दो दो दो …") score high.
+    """
+    if not text:
+        return 0.0
+    codes: dict[str, int] = {}
+    data = bytes(codes.setdefault(c, len(codes) % 256) for c in text)
+    return len(data) / len(zlib.compress(data))
+
+
 def _norm(text: str) -> str:
     return _NORMALISE.sub("", text.lower()).strip()
 
@@ -31,7 +75,9 @@ def is_hallucination(seg: Segment) -> bool:
 
     * ``no_speech_prob > 0.6`` with ``avg_logprob < -1`` is Whisper's own "this was
       silence" rule; backends don't always apply it.
-    * ``compression_ratio > 2.6`` means highly repetitive text ("ha ha ha ha …" loops).
+    * A script-neutral :func:`compression_ratio` above ``LOOP_RATIO`` means a decoder
+      loop ("ha ha ha ha …"). Whisper's own ratio isn't used: it is measured on UTF-8
+      bytes and flags ordinary Hindi as repetitive.
     * A short, low-confidence segment consisting of a known phantom phrase.
     """
     if (
@@ -41,7 +87,7 @@ def is_hallucination(seg: Segment) -> bool:
         and seg.avg_logprob < -1.0
     ):
         return True
-    if seg.compression_ratio is not None and seg.compression_ratio > 2.6:
+    if compression_ratio(seg.text) > LOOP_RATIO:
         return True
     unsure = (seg.no_speech_prob or 0) > 0.3 or (seg.avg_logprob or 0) < -0.7
     return _norm(seg.text) in _PHANTOM_PHRASES and (seg.end - seg.start) < 4 and unsure

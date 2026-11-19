@@ -28,9 +28,15 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips run --max-cost USD` overrides the per-run LLM cap; `--max-height PX` sets the download and render resolution cap (default 1080).
 - `docs/release-checklist.md`, including replacing the Code of Conduct contact placeholder before v0.1.
 
+- Language detection from 15 windows across the stream using Whisper's probabilities, favouring the non-English language in code-switched speech (Hinglish) over English game dialogue; `transcribe/language.json`; `buckclips run --language CODE` (ADR 0021).
+- Optional Silero voice activity detection before mlx-whisper (`transcribe.vad`, `buckclips.transcribe.vad`), used when `silero-vad` is installed.
+- Hindi/Hinglish transcript-cue lexicon (`lexicons/hi.toml`, proposed) and romanized Hinglish chat tokens; the English lexicon also applies to non-English transcripts.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.
 - `buckclips doctor` gives an exact, platform-specific libass fix (macOS: `brew install ffmpeg-full`, keg-only, found automatically) and detects a `paths.ffmpeg` pin that blocks it.
+- Repetition checks are script-aware: Whisper's compression threshold is scaled for non-Latin scripts and the hallucination filter uses a script-neutral ratio, so ordinary Hindi is no longer re-decoded (3–6× faster) or dropped as a "loop".
+- Lexicon matching treats Indic letters as word characters and folds nukta/chandrabindu spelling variants.
 - The cost-confirmation prompt is documented as never blocking non-interactive runs; the budget error now mentions `--max-cost`.
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.

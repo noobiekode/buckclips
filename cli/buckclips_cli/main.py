@@ -256,6 +256,16 @@ def run(
             help="LLM spend cap for this run, overriding cost.max_usd_per_run (0 = no cap).",
         ),
     ] = None,
+    language: Annotated[
+        str | None,
+        typer.Option(
+            "--language",
+            "-l",
+            metavar="CODE",
+            help="Spoken language to transcribe, e.g. hi for Hindi/Hinglish or en "
+            "(default: detected from samples across the stream).",
+        ),
+    ] = None,
     max_height: Annotated[
         int | None,
         typer.Option(
@@ -271,6 +281,8 @@ def run(
     overrides: dict[str, Any] = {}
     if max_cost is not None:
         overrides["cost"] = {"max_usd_per_run": max_cost}
+    if language is not None:
+        overrides["transcribe"] = {"language": language.strip().lower()}
     if max_height is not None:
         overrides["ingest"] = {"max_height": max_height}
         overrides["render"] = {"max_height": max_height}

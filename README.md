@@ -46,6 +46,7 @@ Useful flags for `buckclips run`:
 | `--yes` | Don't ask before LLM spending. Without a terminal it never asks anyway. |
 | `--max-cost 2.50` | LLM spend cap for this run in USD (default $1.00 from config; `0` = no cap). |
 | `--max-height 720` | Highest resolution downloaded and rendered (default 1080). |
+| `--language hi` | Spoken language (default: detected). Use `hi` for Hindi/Hinglish streams. |
 
 ## Features (v0.1 target)
 

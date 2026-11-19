@@ -29,6 +29,9 @@ language = "auto"
 # Long audio is transcribed in chunks of this length (cut at silence) and each
 # chunk is checkpointed, so an interrupted run resumes where it stopped.
 chunk_minutes = 10
+# Voice activity detection: game audio and music are silenced before Whisper, which
+# otherwise loops on them ("no no no …"), slowly. faster-whisper always runs its own.
+vad = true
 mlx_model = "mlx-community/whisper-large-v3-turbo"
 faster_whisper_model = "large-v3-turbo"
 faster_whisper_device = "auto"

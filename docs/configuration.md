@@ -58,6 +58,7 @@ max_usd_per_run = 0.50
 | `backend` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__BACKEND` | "auto" (mlx on Apple Silicon, else faster-whisper, else api), "mlx", "faster-whisper", "api", or a plugin name. |
 | `language` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__LANGUAGE` | ISO 639-1 code to force, or "auto" to detect. |
 | `chunk_minutes` | `10` | `BUCKCLIPS_TRANSCRIBE__CHUNK_MINUTES` | Chunk length; chunks are checkpointed for resume. |
+| `vad` | `true` | `BUCKCLIPS_TRANSCRIBE__VAD` | Silence non-speech audio before Whisper (needs silero-vad on mlx). |
 | `mlx_model` | `"mlx-community/whisper-large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__MLX_MODEL` | Hugging Face repo of the MLX Whisper model. |
 | `faster_whisper_model` | `"large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_MODEL` | faster-whisper model size or path. |
 | `faster_whisper_device` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_DEVICE` | "auto", "cuda" or "cpu". |

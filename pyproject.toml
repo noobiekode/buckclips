@@ -51,7 +51,7 @@ warn_unused_ignores = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["yt_dlp.*", "litellm.*", "cv2.*", "mlx_whisper.*", "faster_whisper.*"]
+module = ["yt_dlp.*", "litellm.*", "cv2.*", "mlx_whisper.*", "faster_whisper.*", "silero_vad.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

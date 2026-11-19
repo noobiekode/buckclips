@@ -69,6 +69,9 @@ class TranscribeSettings(_Section):
     chunk_minutes: float = Field(
         gt=0, le=12, description="Chunk length; chunks are checkpointed for resume."
     )
+    vad: bool = Field(
+        description="Silence non-speech audio before Whisper (needs silero-vad on mlx)."
+    )
     mlx_model: str = Field(description="Hugging Face repo of the MLX Whisper model.")
     faster_whisper_model: str = Field(description="faster-whisper model size or path.")
     faster_whisper_device: str = Field(description='"auto", "cuda" or "cpu".')
