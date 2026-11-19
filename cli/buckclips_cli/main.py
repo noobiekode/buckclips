@@ -2,9 +2,18 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from typing import Annotated
+
 import typer
+from pydantic import ValidationError
+from rich.console import Console
+from rich.table import Table
 
 import buckclips
+from buckclips.config import Settings, load_settings
+from buckclips.doctor import CheckStatus, run_checks
 
 app = typer.Typer(
     name="buckclips",
@@ -12,6 +21,29 @@ app = typer.Typer(
     no_args_is_help=True,
     add_completion=False,
 )
+config_app = typer.Typer(help="Inspect configuration.", no_args_is_help=True)
+app.add_typer(config_app, name="config")
+
+console = Console()
+err_console = Console(stderr=True)
+
+_STATUS_STYLE = {
+    CheckStatus.OK: "[green]ok[/]",
+    CheckStatus.WARN: "[yellow]warn[/]",
+    CheckStatus.FAIL: "[red]FAIL[/]",
+}
+
+
+class _State:
+    config_path: Path | None = None
+
+
+def _settings() -> Settings:
+    try:
+        return load_settings(_State.config_path)
+    except (ValidationError, FileNotFoundError) as exc:
+        err_console.print(f"[red]Invalid configuration:[/] {exc}")
+        raise typer.Exit(2) from exc
 
 
 def _version_callback(value: bool) -> None:
@@ -22,8 +54,39 @@ def _version_callback(value: bool) -> None:
 
 @app.callback()
 def main(
-    version: bool = typer.Option(
-        False, "--version", callback=_version_callback, is_eager=True, help="Show version and exit."
-    ),
+    config: Annotated[
+        Path | None,
+        typer.Option("--config", "-c", help="Project config file (default: ./buckclips.toml)."),
+    ] = None,
+    version: Annotated[
+        bool,
+        typer.Option(
+            "--version", callback=_version_callback, is_eager=True, help="Show version and exit."
+        ),
+    ] = False,
 ) -> None:
     """buckclips command group."""
+    _State.config_path = config
+
+
+@app.command()
+def doctor() -> None:
+    """Check ffmpeg, encoders, transcription backends and API keys."""
+    checks = run_checks(_settings())
+    table = Table(show_header=True, header_style="bold")
+    table.add_column("Check")
+    table.add_column("Status")
+    table.add_column("Detail")
+    for check in checks:
+        detail = check.detail if not check.fix else f"{check.detail}\n[dim]fix: {check.fix}[/]"
+        table.add_row(check.name, _STATUS_STYLE[check.status], detail)
+    console.print(table)
+    if any(c.status is CheckStatus.FAIL for c in checks):
+        raise typer.Exit(1)
+
+
+@config_app.command("show")
+def config_show() -> None:
+    """Print the effective settings (all layers merged) as JSON."""
+    # Settings never contain secrets (keys come from env only), so a full dump is safe.
+    console.print_json(json.dumps(_settings().model_dump(mode="json")))

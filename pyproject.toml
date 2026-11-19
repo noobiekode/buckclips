@@ -39,6 +39,7 @@ known-first-party = ["buckclips", "buckclips_cli"]
 python_version = "3.11"
 strict = true
 warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
 module = ["yt_dlp.*", "litellm.*", "cv2.*", "mlx_whisper.*", "faster_whisper.*"]

@@ -1,0 +1,64 @@
+# Built-in defaults for buckclips.
+#
+# This file is the single home for default values (ADR 0017). Override any of
+# them in ~/.config/buckclips/config.toml, ./buckclips.toml, or with
+# BUCKCLIPS_<SECTION>__<KEY> environment variables. Never put API keys here.
+
+[paths]
+# Where project workspaces are created (relative paths resolve against the
+# current directory).
+workspace_root = "buckclips-projects"
+# ffmpeg = "/path/to/ffmpeg"   # auto-detected when unset (prefers builds with libass)
+
+[ingest]
+# auto: "staged" for sources longer than staged_threshold_min, otherwise "full".
+download_mode = "auto"
+staged_threshold_min = 45
+# Highest video resolution fetched for rendering.
+max_height = 1080
+# Analysis proxy height: enough for facecam detection and vision stills.
+proxy_height = 480
+# Extra seconds fetched around each selected range so boundaries can move.
+range_padding_s = 10.0
+# cookies_from_browser = "chrome"
+# cookies_file = "cookies.txt"
+
+[render]
+max_height = 1080
+max_fps = 60
+# "auto" probes VideoToolbox, then NVENC, then libx264. Or force one by name.
+encoder = "auto"
+
+[chat]
+# Undocumented-endpoint fetchers for Twitch/Kick (ADR 0008). Off by default.
+experimental_fetchers = false
+
+# LLM model per role, as LiteLLM model strings (ADR 0002).
+[models]
+bulk = "anthropic/claude-haiku-5-5"      # many cheap calls: window scoring
+rank = "anthropic/claude-sonnet-5-5"     # final comparative ranking
+vision = "anthropic/claude-sonnet-5-5"   # frame review of top candidates
+package = "anthropic/claude-haiku-5-5"   # titles, captions, hashtags
+
+[cost]
+# Hard cap on LLM spend per run in USD; 0 disables it (ADR 0009).
+max_usd_per_run = 1.00
+# Ask before starting when the estimate exceeds this.
+confirm_above_usd = 0.25
+# Price assumed for models with no known price, so the cap still protects you.
+unpriced_input_per_mtok = 5.00
+unpriced_output_per_mtok = 25.00
+
+# USD per million tokens. Takes precedence over LiteLLM's built-in cost map.
+# Prices as published by Anthropic (2026-10). Check your provider's pricing page.
+[pricing."anthropic/claude-haiku-5-5"]
+input_per_mtok = 0.10
+output_per_mtok = 0.50
+# Haiku 5.5 prompts above 100K tokens are billed at a higher rate.
+tier_threshold_tokens = 100000
+tier_input_per_mtok = 0.50
+tier_output_per_mtok = 2.50
+
+[pricing."anthropic/claude-sonnet-5-5"]
+input_per_mtok = 2.00
+output_per_mtok = 10.00

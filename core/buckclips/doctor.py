@@ -1,0 +1,212 @@
+"""Environment checks behind ``buckclips doctor``.
+
+Each check returns a :class:`Check` with a status and, when something is wrong, the
+exact command or setting that fixes it. Front-ends only render the list.
+"""
+
+from __future__ import annotations
+
+import importlib.metadata
+import importlib.util
+import os
+import platform
+import shutil
+import subprocess
+import sys
+from dataclasses import dataclass
+from enum import StrEnum
+
+from buckclips.config import Settings
+from buckclips.media import MediaToolError, find_tools, select_encoder
+
+MIN_FFMPEG_MAJOR = 6
+
+# Env var each LiteLLM provider prefix needs. None = no key required (local servers).
+_PROVIDER_KEYS: dict[str, str | None] = {
+    "anthropic": "ANTHROPIC_API_KEY",
+    "openai": "OPENAI_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "groq": "GROQ_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+    "mistral": "MISTRAL_API_KEY",
+    "deepseek": "DEEPSEEK_API_KEY",
+    "xai": "XAI_API_KEY",
+    "ollama": None,
+    "ollama_chat": None,
+    "lm_studio": None,
+}
+
+
+class CheckStatus(StrEnum):
+    OK = "ok"
+    WARN = "warn"
+    FAIL = "fail"
+
+
+@dataclass(frozen=True)
+class Check:
+    """Result of one environment check."""
+
+    name: str
+    status: CheckStatus
+    detail: str
+    fix: str | None = None
+
+
+def _is_apple_silicon() -> bool:
+    return sys.platform == "darwin" and platform.machine() == "arm64"
+
+
+def _brew_or(apt: str, brew: str) -> str:
+    return brew if sys.platform == "darwin" else apt
+
+
+def check_python() -> Check:
+    ver = ".".join(map(str, sys.version_info[:3]))
+    return Check("python", CheckStatus.OK, f"{ver} ({platform.machine()})")
+
+
+def check_ffmpeg(settings: Settings) -> list[Check]:
+    """ffmpeg presence, version, filters (incl. libass) and a working encoder."""
+    install = _brew_or("sudo apt install ffmpeg", "brew install ffmpeg-full")
+    try:
+        tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
+    except MediaToolError as exc:
+        return [Check("ffmpeg", CheckStatus.FAIL, str(exc).splitlines()[0], install)]
+
+    checks: list[Check] = []
+    too_old = tools.major_version is not None and tools.major_version < MIN_FFMPEG_MAJOR
+    checks.append(
+        Check(
+            "ffmpeg",
+            CheckStatus.FAIL if too_old else CheckStatus.OK,
+            f"{tools.version} at {tools.ffmpeg}",
+            f"Upgrade to ffmpeg {MIN_FFMPEG_MAJOR}+ ({install})." if too_old else None,
+        )
+    )
+    missing = tools.missing_filters()
+    checks.append(
+        Check(
+            "ffmpeg filters",
+            CheckStatus.FAIL if missing else CheckStatus.OK,
+            f"missing: {', '.join(missing)}" if missing else "all required filters present",
+            f"Install a fuller ffmpeg build ({install})." if missing else None,
+        )
+    )
+    checks.append(
+        Check(
+            "captions (libass)",
+            CheckStatus.OK if tools.has_libass else CheckStatus.WARN,
+            "subtitles filter available"
+            if tools.has_libass
+            else "this ffmpeg has no libass: clips will render without burned-in captions",
+            None
+            if tools.has_libass
+            else _brew_or(
+                "Install an ffmpeg built with --enable-libass.",
+                "brew install ffmpeg-full  (buckclips finds it automatically)",
+            ),
+        )
+    )
+    choice = select_encoder(tools, settings.resolved_cache_dir(), settings.render.encoder)
+    checks.append(
+        Check(
+            "video encoder",
+            CheckStatus.OK,
+            f"{choice.name} ({'hardware' if choice.hardware else 'software'})",
+        )
+    )
+    return checks
+
+
+def check_js_runtime() -> Check:
+    """yt-dlp needs a JS runtime for full YouTube support."""
+    for name in ("deno", "node", "bun"):
+        path = shutil.which(name)
+        if path:
+            try:
+                out = (
+                    subprocess.run(
+                        [path, "--version"], capture_output=True, text=True, timeout=10, check=False
+                    )
+                    .stdout.strip()
+                    .splitlines()
+                )
+                version = out[0] if out else "?"
+            except (OSError, subprocess.TimeoutExpired):
+                version = "?"
+            return Check("JS runtime (YouTube)", CheckStatus.OK, f"{name} {version}")
+    return Check(
+        "JS runtime (YouTube)",
+        CheckStatus.WARN,
+        "none found; some YouTube formats will be unavailable",
+        _brew_or("Install deno: https://deno.com", "brew install deno"),
+    )
+
+
+def check_package(dist: str, label: str, fix: str, *, required: bool = False) -> Check:
+    try:
+        version = importlib.metadata.version(dist)
+    except importlib.metadata.PackageNotFoundError:
+        status = CheckStatus.FAIL if required else CheckStatus.WARN
+        return Check(label, status, "not installed", fix)
+    return Check(label, CheckStatus.OK, version)
+
+
+def check_transcription() -> Check:
+    """At least one local transcription backend, or note that the API backend is used."""
+    if _is_apple_silicon():
+        if importlib.util.find_spec("mlx_whisper"):
+            return Check("transcription", CheckStatus.OK, "mlx-whisper (Apple Silicon)")
+        fix = "uv sync --extra mac"
+    else:
+        fix = "uv sync --extra cuda   (or --extra cpu)"
+    if importlib.util.find_spec("faster_whisper"):
+        return Check("transcription", CheckStatus.OK, "faster-whisper")
+    return Check(
+        "transcription",
+        CheckStatus.WARN,
+        "no local backend installed; a hosted API backend must be configured",
+        fix,
+    )
+
+
+def check_api_keys(settings: Settings, environ: dict[str, str] | None = None) -> list[Check]:
+    """Whether each model role's provider key is present (values are never shown)."""
+    env = dict(os.environ) if environ is None else environ
+    results: list[Check] = []
+    seen: set[str] = set()
+    for role, model in settings.models.model_dump().items():
+        provider = model.split("/", 1)[0] if "/" in model else "openai"
+        if provider in seen:
+            continue
+        seen.add(provider)
+        var = _PROVIDER_KEYS.get(provider, f"{provider.upper()}_API_KEY")
+        label = f"API key ({provider})"
+        if var is None:
+            results.append(Check(label, CheckStatus.OK, "no key needed"))
+        elif env.get(var):
+            results.append(Check(label, CheckStatus.OK, f"{var} is set"))
+        else:
+            results.append(
+                Check(
+                    label,
+                    CheckStatus.WARN,
+                    f"{var} is not set (needed for role '{role}': {model})",
+                    f"Add {var}=... to .env (see .env.example). Clips can still be "
+                    "found from signals alone without an LLM.",
+                )
+            )
+    return results
+
+
+def run_checks(settings: Settings) -> list[Check]:
+    """Run every check, in display order."""
+    return [
+        check_python(),
+        *check_ffmpeg(settings),
+        check_package("yt-dlp", "yt-dlp", "uv sync"),
+        check_js_runtime(),
+        check_transcription(),
+        *check_api_keys(settings),
+    ]
