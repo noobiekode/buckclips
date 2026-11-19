@@ -18,5 +18,6 @@ All notable changes to this project are documented here. The format follows [Kee
 - Chat import from buckclips JSONL, TwitchDownloader JSON and yt-dlp YouTube `live_chat.json`; YouTube chat fetched automatically; `buckclips.chat_sources` plugin entry point with failure isolation.
 - `buckclips ingest <url-or-file> [--chat FILE]` command with live progress.
 - `buckclips.transcribe`: mlx-whisper, faster-whisper and hosted-API (LiteLLM) backends plus a `buckclips.transcribers` plugin entry point; silence-aligned chunking with per-chunk checkpoints (resume after interruption); language pinning; hallucination filtering and word-timing repair.
-- `buckclips run <source> [--until STAGE]` runs the pipeline (currently through `transcribe`).
+- `buckclips.signals`: `signals` stage computing `audio.loudness`, `audio.onset`, `audio.voice` (speech-gated), `video.motion`, `video.cuts`, `video.static` (penalty), `transcript.cues` (TOML lexicons per language), `chat.velocity` (exact distinct chatters), `chat.hype` (per-category reaction events) and `external.heatmap`; `buckclips.signals` plugin entry point with failure isolation.
+- `buckclips run <source> [--until STAGE]` runs the pipeline (currently through `signals`).
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.

@@ -64,6 +64,13 @@ max_usd_per_run = 0.50
 | `faster_whisper_compute_type` | `"default"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_COMPUTE_TYPE` | "default", "float16", "int8", … |
 | `api_model` | `"groq/whisper-large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__API_MODEL` | LiteLLM transcription model for the api backend. |
 
+## `[signals]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `hop_s` | `0.5` | `BUCKCLIPS_SIGNALS__HOP_S` | Time resolution of every signal series (s). |
+| `disabled` | `[]` | `BUCKCLIPS_SIGNALS__DISABLED` | Signal names to skip, e.g. ["video.cuts"]. |
+
 ## `[render]`
 
 | Key | Default | Env variable | Description |

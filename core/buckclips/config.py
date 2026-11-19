@@ -79,6 +79,13 @@ class TranscribeSettings(_Section):
         return None if self.language == "auto" else self.language
 
 
+class SignalSettings(_Section):
+    hop_s: float = Field(gt=0, le=5, description="Time resolution of every signal series (s).")
+    disabled: list[str] = Field(
+        default_factory=list, description='Signal names to skip, e.g. ["video.cuts"].'
+    )
+
+
 class RenderSettings(_Section):
     max_height: int = Field(gt=0, description="Maximum output height.")
     max_fps: float = Field(gt=0, description="Source frame rate is kept up to this cap.")
@@ -121,6 +128,7 @@ class Settings(_Section):
     paths: PathsSettings
     ingest: IngestSettings
     transcribe: TranscribeSettings
+    signals: SignalSettings
     render: RenderSettings
     chat: ChatSettings
     models: ModelRoles

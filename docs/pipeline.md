@@ -10,7 +10,7 @@ Stage order for `buckclips run`:
 | 2 | `ingest.analysis` | `media.json`, `media/audio.wav`, `media/proxy.*` | ✅ A2 |
 | 3 | `ingest.chat` | `chat.json` | ✅ A2 (file import, YouTube) |
 | 4 | `transcribe` | `transcript.json` | ✅ A3 |
-| 5 | `signals` | `signals/*.json`, `timeline.json` | planned (A4) |
+| 5 | `signals` | `signals/*.json`, `signals/index.json` | ✅ A4 |
 | 6 | `detect` | `candidates.json`, `plans/*.json` | planned (A5–A6) |
 | 7 | `ingest.ranges` | `media/ranges/*` | planned (A7) |
 | 8 | `layout` | updates plans with layout | planned (A9) |
@@ -122,3 +122,23 @@ Times are seconds on the source timeline. See [`transcribe/README.md`](../core/b
 - a hosted API errors.
 
 A stream with no speech is **not** a failure: the transcript is empty, a warning is shown, and highlights come from the other signals.
+
+## `signals`
+
+**What:** computes one raw time series per highlight cue.
+
+| | |
+|---|---|
+| Inputs | `source.json`, `media.json`, `media/audio.wav`, `transcript.json`, `chat.json` |
+| Outputs | `signals/<name>.json` ([`SignalSeries`](../core/buckclips/models/signals.py)) for every signal, plus `signals/index.json` |
+| Config | `signals` |
+
+Each `SignalSeries` contains:
+
+- `name`, `available`, `hop_s`, `unit`, `penalty`, `note`;
+- `values`: raw values, one per `hop_s` bin starting at t=0;
+- `events`: point events such as cuts or chat reaction bursts with a category.
+
+See [`signals/README.md`](../core/buckclips/signals/README.md) for every built-in signal.
+
+**Fails only when** the stage itself can't read its inputs. An individual signal that fails or has no data is marked unavailable, with a warning or note.

@@ -1,0 +1,39 @@
+# English transcript-cue lexicon (ADR 0012).
+#
+# Phrases are matched case-insensitively on word boundaries in transcript text.
+# Weights are relative: 1.0 is a typical hype phrase. Add a file named
+# <language-code>.toml (e.g. es.toml) to support another language.
+
+[hype]
+weight = 1.0
+phrases = [
+  "let's go", "lets go", "let's gooo", "no way", "oh my god", "omg", "insane",
+  "clutch", "what a play", "holy", "oh my", "are you kidding", "are you serious",
+  "huge", "massive", "get in", "yes yes", "come on", "first try", "we did it",
+  "gg", "ace", "headshot", "one tap", "one hp", "1 hp", "pentakill", "quadra",
+  "triple", "no scope", "sheesh", "clip it", "clip that", "did you see that",
+]
+
+[shock]
+weight = 1.0
+# Avoid lone common words ("what", "how"): they fire constantly in normal talk.
+phrases = [
+  "what the", "wait what", "how did", "how is that", "no no no", "wtf",
+  "what was that", "did that just", "bro what", "excuse me",
+]
+
+[fail]
+weight = 0.9
+phrases = [
+  "i'm dead", "im dead", "i died", "we died", "we lost", "i lost", "throw",
+  "threw", "griefing", "lag", "lagging", "unlucky", "rigged", "scam", "noooo",
+  "oh no", "dang it", "damn it",
+]
+
+[funny]
+weight = 0.9
+phrases = ["haha", "hahaha", "lmao", "lol", "i can't", "i'm crying", "dying"]
+
+[profanity]
+weight = 0.6
+phrases = ["fuck", "fucking", "shit", "holy shit", "damn", "bitch", "ass"]

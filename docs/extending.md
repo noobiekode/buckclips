@@ -5,7 +5,7 @@ Extension points are discovered through Python entry points ([ADR 0010](decision
 - [Add a pipeline stage](#add-a-pipeline-stage)
 - [Add a download source](#add-a-download-source)
 - [Add a chat source plugin](#add-a-chat-source-plugin)
-- Add a signal to the highlight scorer (A4)
+- [Add a signal to the highlight scorer](#add-a-signal-to-the-highlight-scorer)
 - Add a layout (A9)
 - Add a caption style (A8)
 
@@ -114,3 +114,44 @@ myplatform = "my_chat_plugin:MyPlatformChat"
 - Mark anything that uses undocumented or unofficial endpoints `experimental = True`. It then only runs when the user sets `chat.experimental_fetchers = true`.
 - Raise freely: the pipeline catches every plugin exception and continues without chat.
 - Hash author names with `author_id()`. buckclips never stores chatter names.
+
+## Add a signal to the highlight scorer
+
+A signal measures one thing over time. Implement the `Signal` protocol:
+
+```python
+import numpy as np
+
+from buckclips.models.signals import SignalSeries
+from buckclips.signals import SignalInputs, series, unavailable
+
+
+class KillFeedSignal:
+    """Counts kill-feed entries detected by OCR (example)."""
+
+    names = ("video.killfeed",)
+
+    def compute(self, inputs: SignalInputs) -> list[SignalSeries]:
+        if inputs.media.proxy is None:
+            return [unavailable("video.killfeed", inputs.hop_s, "no video")]
+        values = np.zeros(inputs.n_bins)
+        for t in detect_kills(inputs.workspace.path(inputs.media.proxy)):  # your code
+            values[inputs.bin_of(t)] += 1
+        return [series("video.killfeed", values, inputs.hop_s, unit="kills")]
+```
+
+Register it from your package:
+
+```toml
+[project.entry-points."buckclips.signals"]
+killfeed = "my_package:KillFeedSignal"
+```
+
+Then give it a weight in the scorer config (see [highlight-detection.md](highlight-detection.md)). A signal without a weight is computed and plotted, but doesn't affect scores.
+
+**Rules:**
+
+- Return raw, interpretable values. Don't normalise; `detect` does that robustly per stream.
+- Return `unavailable(...)` rather than zeros when you have no data. Zeros would be read as "nothing happened" and drag scores down.
+- Set `penalty=True` for signals where high means less interesting.
+- Read inputs only through `SignalInputs`. If you need a new artifact, add it to the `SIGNALS` stage inputs so caching stays correct.

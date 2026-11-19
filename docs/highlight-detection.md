@@ -10,3 +10,15 @@ In short, the pipeline works like this:
 4. Peaks and segments become candidate clips.
 5. An LLM reranks the candidates, and a vision model reviews frames from the best ones.
 6. Every clip gets a `why` record explaining its score.
+
+## Signals (implemented)
+
+Every signal is a raw series with one value per 0.5 s. The built-in set is documented in [`core/buckclips/signals/README.md`](../core/buckclips/signals/README.md):
+
+- audio: loudness, onsets, voice excitement;
+- video: motion, cuts, and a static-screen penalty;
+- transcript cues;
+- chat: distinct chatters and reaction hype;
+- YouTube heatmap.
+
+To inspect them for a project, open `<project>/signals/<name>.json`. A plotted timeline arrives with the scorer.

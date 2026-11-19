@@ -1,0 +1,30 @@
+# Chat emote/term lexicon, mostly language-neutral. Matched against emote names
+# and whole tokens of chat messages (case-sensitive for emotes, since KEKW and kekw
+# are different on most platforms, plus a lowercase match for plain words).
+#
+# Each category later colours the clip's category (funny / hype / shock / fail).
+
+[funny]
+tokens = [
+  "KEKW", "LUL", "LULW", "OMEGALUL", "KEK", "ICANT", "LMAO", "lmao", "lol", "LOL",
+  "xD", "XD", "pepeLaugh", "kekw", "LMFAO", "ROFL", "😂", "🤣", "💀",
+]
+
+[hype]
+tokens = [
+  "POG", "Pog", "POGGERS", "PogChamp", "PogU", "POGCRAZY", "pog", "W", "WWW",
+  "EZ", "EZClap", "Clap", "GG", "gg", "LETSGO", "HYPE", "🔥", "🐐", "GOAT",
+  "CLIP", "clip", "CLIPIT", "clipit",
+]
+
+[shock]
+tokens = [
+  "monkaS", "monkaW", "monkaOMEGA", "WTF", "wtf", "???", "??", "D:", "WAYTOODANK",
+  "Pause", "HUH", "huh", "😱", "😳", "😮", "NAHHH", "nah",
+]
+
+[fail]
+tokens = [
+  "L", "LLL", "Sadge", "PepeHands", "BibleThump", "F", "RIP", "rip", "OMEGADOWN",
+  "copium", "Copium", "COPIUM", "throw", "THROW", "😭",
+]
