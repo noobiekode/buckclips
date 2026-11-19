@@ -72,6 +72,18 @@ class TranscribeSettings(_Section):
     vad: bool = Field(
         description="Silence non-speech audio before Whisper (needs silero-vad on mlx)."
     )
+    language_min_prob: float = Field(
+        gt=0,
+        le=1,
+        description="Auto-detect: probability at which a non-English language counts as "
+        "present in a sampled window.",
+    )
+    language_min_windows: float = Field(
+        gt=0,
+        le=1,
+        description="Auto-detect: share of sampled windows a non-English language must be "
+        "present in to win over English.",
+    )
     mlx_model: str = Field(description="Hugging Face repo of the MLX Whisper model.")
     faster_whisper_model: str = Field(description="faster-whisper model size or path.")
     faster_whisper_device: str = Field(description='"auto", "cuda" or "cpu".')

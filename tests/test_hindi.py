@@ -27,6 +27,19 @@ def test_pick_language_handles_hinglish_and_english_game_audio() -> None:
     assert pick_language([{}, {}]) is None
 
 
+def test_pick_language_is_general_and_configurable() -> None:
+    # Spanish streamer, English game: same rule, any language.
+    rows = [{"en": 0.8, "es": 0.2}] * 3 + [{"en": 0.99}] * 5
+    assert pick_language(rows) == "es"
+    # Hindi/Urdu confusion: the language with the larger total wins.
+    rows = [{"en": 0.5, "hi": 0.3, "ur": 0.2}] * 4
+    assert pick_language(rows) == "hi"
+    # Stricter thresholds keep English.
+    rows = [{"en": 0.8, "es": 0.2}] * 3 + [{"en": 0.99}] * 5
+    assert pick_language(rows, min_prob=0.3) == "en"
+    assert pick_language(rows, min_window_fraction=0.5) == "en"
+
+
 def test_vote_windows_skip_intro_and_outro() -> None:
     starts = vote_windows(9000.0)
     assert len(starts) == VOTE_WINDOWS

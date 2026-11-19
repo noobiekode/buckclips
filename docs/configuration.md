@@ -59,6 +59,8 @@ max_usd_per_run = 0.50
 | `language` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__LANGUAGE` | ISO 639-1 code to force, or "auto" to detect. |
 | `chunk_minutes` | `10` | `BUCKCLIPS_TRANSCRIBE__CHUNK_MINUTES` | Chunk length; chunks are checkpointed for resume. |
 | `vad` | `true` | `BUCKCLIPS_TRANSCRIBE__VAD` | Silence non-speech audio before Whisper (needs silero-vad on mlx). |
+| `language_min_prob` | `0.15` | `BUCKCLIPS_TRANSCRIBE__LANGUAGE_MIN_PROB` | Auto-detect: probability at which a non-English language counts as present in a sampled window. |
+| `language_min_windows` | `0.25` | `BUCKCLIPS_TRANSCRIBE__LANGUAGE_MIN_WINDOWS` | Auto-detect: share of sampled windows a non-English language must be present in to win over English. |
 | `mlx_model` | `"mlx-community/whisper-large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__MLX_MODEL` | Hugging Face repo of the MLX Whisper model. |
 | `faster_whisper_model` | `"large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_MODEL` | faster-whisper model size or path. |
 | `faster_whisper_device` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_DEVICE` | "auto", "cuda" or "cpu". |

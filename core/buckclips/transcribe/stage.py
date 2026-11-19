@@ -11,6 +11,7 @@ import numpy as np
 import numpy.typing as npt
 from pydantic import BaseModel, ConfigDict
 
+from buckclips.config import TranscribeSettings
 from buckclips.models import MediaFiles, Segment, Transcript
 from buckclips.pipeline import Stage, StageContext, read_model, write_model
 from buckclips.pipeline.io import write_json_atomic
@@ -29,11 +30,6 @@ LANGUAGE_JSON = "transcribe/language.json"
 VOTE_WINDOWS = 15
 VOTE_WINDOW_S = 30.0
 MIN_VOTE_DURATION_S = 300.0
-# Whisper under-detects code-switched speech: clearly Hindi Hinglish scored
-# en=0.74/hi=0.19, and English game dialogue (GTA) scored en=0.99. A genuinely
-# English streamer scores ~0.00 for other languages, so a non-English language that
-# reaches this probability in a quarter of the windows is the streamer's language.
-CODE_SWITCH_PROB = 0.15
 
 
 class _Checkpoint(BaseModel):
@@ -51,15 +47,27 @@ def _chunk_key(*parts: object) -> str:
     return hashlib.sha256(json.dumps(parts, default=str).encode()).hexdigest()[:24]
 
 
-def pick_language(rows: list[LanguageProbs]) -> str | None:
+def pick_language(
+    rows: list[LanguageProbs], *, min_prob: float = 0.15, min_window_fraction: float = 0.25
+) -> str | None:
     """The stream's language from per-window language probabilities.
 
-    The highest total probability wins, except that English yields to the runner-up
-    when the runner-up reaches ``CODE_SWITCH_PROB`` in at least a quarter of the
-    windows (and at least two). For code-switched speech (Hinglish, Taglish,
-    Spanglish) that is the right call: forcing English makes Whisper translate the
-    other language, while forcing the other language only spells the English words
-    in its script.
+    English only wins when no other language is clearly present. Whisper
+    under-detects code-switched speech (clearly Hindi Hinglish scored en=0.74,
+    hi=0.19), and English game dialogue, trailers and intros swamp whole windows
+    (en=0.99), while a genuinely English streamer scores ~0.00 for other languages.
+    So any non-English language reaching ``min_prob`` in at least
+    ``min_window_fraction`` of the windows (and at least two) is preferred; among
+    several, the highest total wins. Forcing that language on mixed speech only
+    spells the English words in its script, while forcing English translates.
+
+    Args:
+        rows: One ``{language: probability}`` dict per sampled window.
+        min_prob: Probability that counts as "clearly present" in a window.
+        min_window_fraction: Share of windows a language must be clearly present in.
+
+    Returns:
+        A language code, or ``None`` if no window produced probabilities.
     """
     rows = [r for r in rows if r]
     if not rows:
@@ -67,12 +75,15 @@ def pick_language(rows: list[LanguageProbs]) -> str | None:
     totals: Counter[str] = Counter()
     for row in rows:
         totals.update(row)
-    ranked = [lang for lang, _ in totals.most_common()]
-    if ranked[0] != "en" or len(ranked) < 2:
-        return ranked[0]
-    runner_up = ranked[1]
-    strong = sum(r.get(runner_up, 0.0) >= CODE_SWITCH_PROB for r in rows)
-    return runner_up if strong >= max(2, math.ceil(len(rows) / 4)) else "en"
+    needed = max(2, math.ceil(len(rows) * min_window_fraction))
+    present = [
+        lang
+        for lang in totals
+        if lang != "en" and sum(r.get(lang, 0.0) >= min_prob for r in rows) >= needed
+    ]
+    if present:
+        return max(present, key=lambda lang: totals[lang])
+    return totals.most_common(1)[0][0]
 
 
 def vote_windows(duration: float, n: int = VOTE_WINDOWS) -> list[float]:
@@ -107,6 +118,7 @@ def _vote_language(
     samples: npt.NDArray[np.int16],
     rate: int,
     use_vad: bool,
+    cfg: TranscribeSettings,
 ) -> tuple[str | None, list[LanguageProbs]]:
     rows: list[LanguageProbs] = []
     for start in vote_windows(len(samples) / rate):
@@ -117,7 +129,10 @@ def _vote_language(
                 continue  # mostly game audio or music: not a useful sample
             audio = mute_outside(audio, spans)
         rows.append(_window_probs(backend, audio))
-    return pick_language(rows), rows
+    language = pick_language(
+        rows, min_prob=cfg.language_min_prob, min_window_fraction=cfg.language_min_windows
+    )
+    return language, rows
 
 
 def _run(ctx: StageContext) -> None:
@@ -143,7 +158,7 @@ def _run(ctx: StageContext) -> None:
 
     if language is None and duration >= MIN_VOTE_DURATION_S:
         ctx.progress(0.0, "detecting language")
-        language, rows = _vote_language(backend, samples, rate, use_vad)
+        language, rows = _vote_language(backend, samples, rate, use_vad, cfg)
         top3 = [dict(sorted(r.items(), key=lambda kv: -kv[1])[:3]) for r in rows]
         write_json_atomic(ws.path(LANGUAGE_JSON), {"chosen": language, "windows": top3})
         if language is None:

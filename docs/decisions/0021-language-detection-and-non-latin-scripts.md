@@ -1,6 +1,6 @@
 # 0021. Detect the language from sampled probabilities, and make repetition checks script-aware
 
-- Status: proposed
+- Status: accepted (2026-11-19, with the language rule generalised)
 - Date: 2026-11-19
 - Amends: 0012
 
@@ -16,7 +16,8 @@ A fourth issue isn't about language: over game audio, Whisper loops ("दो द
 
 ## Decision
 
-- **Language:** read Whisper's language probabilities (one encoder pass, no decoding) from 15 windows spread over the stream, skipping the first and last 5 %. The highest total wins, but English yields to the runner-up when the runner-up reaches ≥ 0.15 in at least a quarter of the windows (and at least two). Forcing the non-English language on code-switched speech only spells the English words in its script, while forcing English translates. Record the evidence in `transcribe/language.json`, tell the user what was detected, and offer `--language` to override.
+- **Language:** read Whisper's language probabilities (one encoder pass, no decoding) from 15 windows spread over the stream, skipping the first and last 5 %. **English only wins when no other language is clearly present.** Any non-English language that reaches `transcribe.language_min_prob` (default 0.15) in at least `transcribe.language_min_windows` of the windows (default a quarter, and at least two) is preferred over English; among several, the highest total wins. Otherwise the highest total wins. The rule isn't specific to Hindi: English game dialogue, trailers and intros shouldn't beat any streamer's own language. Forcing the non-English language on code-switched speech only spells the English words in its script, while forcing English translates.
+- **Override and visibility:** `--language` / `transcribe.language` skips detection. The evidence is written to `transcribe/language.json`, and the CLI says which language was detected and how to override it. The web UI (B2) will show the detected language with a selector, and a change re-transcribes while reusing the downloaded media.
 - **Repetition:** scale Whisper's threshold ×1.7 for Indic/CJK/Thai-family languages and ×1.4 for Cyrillic/Greek/Arabic/Hebrew. Our own loop filter uses a script-neutral ratio, with each distinct character mapped to one byte. On real text this scores normal Hindi 1.3–1.7, English 1.4, and loops 3.3–11.
 - **VAD:** silence non-speech audio before mlx-whisper with Silero VAD (`transcribe.vad`, default on). `silero-vad` (MIT) is a core dependency on Apple Silicon only, where its torch dependency already comes with mlx-whisper; elsewhere it's used if installed. faster-whisper has its own. On the busy gameplay stretch, VAD plus the script-aware threshold took transcription from 1.2× to 2.0× realtime. It's not more because in-game dialogue counts as speech (537 of 600 s).
 - **Lexicons:** add `hi.toml` with Devanagari phrases, including Devanagari spellings of English hype words, and apply `en.toml` as well to every non-English transcript.
@@ -33,3 +34,4 @@ A fourth issue isn't about language: over game audio, Whisper loops ("दो द
 - Hinglish streams are transcribed in Devanagari. Captions for audiences who read romanized Hinglish need transliteration later (A8).
 - English game dialogue is still transcribed (VAD can't tell it from the streamer) and appears in Devanagari transliteration when the stream is Hindi. It's mostly removed by the loop filter, but some remains.
 - Indian streamers who speak English with an accent stay English unless Hindi crosses the threshold in a quarter of the windows. `--language en` fixes any misfire.
+- Whisper also confuses Hindi with Urdu. The larger total wins, and a misfire is fixed with `--language hi`.

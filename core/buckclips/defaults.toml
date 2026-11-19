@@ -26,6 +26,12 @@ range_padding_s = 10.0
 [transcribe]
 backend = "auto"
 language = "auto"
+# Auto-detection samples 15 windows. English game dialogue, trailers and intros make
+# Whisper say "English" for whole windows, and it under-detects code-switched speech
+# (Hinglish, Taglish, Spanglish), so any other language that reaches
+# language_min_prob in at least language_min_windows of the windows wins.
+language_min_prob = 0.15
+language_min_windows = 0.25
 # Long audio is transcribed in chunks of this length (cut at silence) and each
 # chunk is checkpointed, so an interrupted run resumes where it stopped.
 chunk_minutes = 10
