@@ -5,12 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from buckclips.detect.candidates import (
-    auto_long_count,
-    auto_short_count,
-    long_candidates,
-    short_candidates,
-)
+from buckclips.detect.candidates import long_candidates, short_candidates, wanted_counts
 from buckclips.detect.fusion import fuse
 from buckclips.detect.snap import EditPoints
 from buckclips.detect.timeline_html import render_timeline_html
@@ -23,14 +18,6 @@ from buckclips.pipeline.io import write_text_atomic
 CANDIDATES_JSON = "candidates.json"
 TIMELINE_JSON = "timeline.json"
 TIMELINE_HTML = "timeline.html"
-
-
-def wanted_counts(ctx: StageContext, duration: float) -> tuple[int, int]:
-    """Number of short and long clips to deliver."""
-    cfg = ctx.settings.detect
-    n_short = auto_short_count(duration) if cfg.short.count == "auto" else int(cfg.short.count)
-    n_long = auto_long_count(duration) if cfg.long.count == "auto" else int(cfg.long.count)
-    return n_short, n_long
 
 
 def _run(ctx: StageContext) -> None:
@@ -68,7 +55,7 @@ def _run(ctx: StageContext) -> None:
             e.model_copy(update={"t": max(0.0, e.t - lag)}) for e in signals["chat.hype"].events
         ]
 
-    n_short, n_long = wanted_counts(ctx, source.duration)
+    n_short, n_long = wanted_counts(cfg, source.duration)
     limit = round(n_short * cfg.short.candidate_multiplier)
     shorts = short_candidates(fusion, cfg, points, events, source.duration, limit)
     longs = long_candidates(fusion, cfg, points, events, source.chapters, source.duration,

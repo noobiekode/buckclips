@@ -158,7 +158,7 @@ def check_transcription() -> Check:
     if _is_apple_silicon():
         if importlib.util.find_spec("mlx_whisper"):
             return Check("transcription", CheckStatus.OK, "mlx-whisper (Apple Silicon)")
-        fix = "uv sync --extra mac"
+        fix = "uv sync  (installs mlx-whisper automatically on Apple Silicon)"
     else:
         fix = "uv sync --extra cuda   (or --extra cpu)"
     if importlib.util.find_spec("faster_whisper"):

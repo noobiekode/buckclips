@@ -13,11 +13,43 @@ buckclips calls LLMs through [LiteLLM](https://docs.litellm.ai/docs/providers), 
 | `vision` | Reviewing frames of top candidates | Strong, with vision support (Sonnet class) |
 | `package` | Titles, captions, hashtags | Fast, cheap (Haiku class) |
 
+### Choosing models
+
+Defaults live in `core/buckclips/defaults.toml`. Override them in `buckclips.toml`:
+
+```toml
+[models]
+bulk = "anthropic/claude-haiku-5-5"
+rank = "anthropic/claude-sonnet-5-5"
+vision = "anthropic/claude-sonnet-5-5"   # must support images
+package = "anthropic/claude-haiku-5-5"
+```
+
+You can also set them in `.env` with `BUCKCLIPS_MODELS__RANK=...`. Any [LiteLLM model string](https://docs.litellm.ai/docs/providers) works: OpenAI, Gemini, Groq, OpenRouter, or a local Ollama model (`ollama_chat/<model>`). Mixing providers is fine, for example a local model for `bulk` and Claude for `rank`.
+
+**No key at all?** buckclips still runs. Clips are ranked by signals only, and the run notes say so.
+
+### Cost control
+
+Every run has an LLM budget, `cost.max_usd_per_run` (default **$1.00**; `0` disables it). It works like this:
+
+- **Before LLM review**, the CLI shows a worst-case estimate. It asks for confirmation when the estimate is above `cost.confirm_above_usd` (default $0.50); `--yes` skips the question.
+- **Before each call**, its worst case is checked against what's left of the budget. If the budget runs out, the run finishes **gracefully with partial results**: unreviewed clips keep their signal ranking, and the reason is shown.
+- **Every call is logged** to `<project>/llm_calls.jsonl` (no content), and totals go to `<project>/run_summary.json`.
+
+Prices come from the `[pricing]` table in config, falling back to LiteLLM's built-in price list. A model with no known price is budgeted at a conservative fallback rate (`cost.unpriced_*_per_mtok`), and the CLI warns you.
+
+Typical spend with the defaults is a few US cents per hour of VOD. Most of it is the comparative rerank and the vision review of about 1.5× the number of shorts you asked for.
+
+### Adding a provider
+
+There's nothing to add in buckclips: install nothing, set the provider's key, and point a role at its LiteLLM model string. If the provider isn't in LiteLLM's price list, add a `[pricing."<model>"]` entry so the budget is accurate.
+
 ## Transcription backends
 
 | Backend | Best for | Install | Model setting (default) |
 |---|---|---|---|
-| `mlx` (mlx-whisper) | Apple Silicon Macs | `uv sync --extra mac` | `transcribe.mlx_model` (`mlx-community/whisper-large-v3-turbo`) |
+| `mlx` (mlx-whisper) | Apple Silicon Macs | included (installed automatically on Apple Silicon) | `transcribe.mlx_model` (`mlx-community/whisper-large-v3-turbo`) |
 | `faster-whisper` | NVIDIA GPUs and CPU | `uv sync --extra cuda` / `--extra cpu` | `transcribe.faster_whisper_model` (`large-v3-turbo`) |
 | `api` | No local compute | included | `transcribe.api_model` (`groq/whisper-large-v3-turbo`, needs `GROQ_API_KEY`) |
 

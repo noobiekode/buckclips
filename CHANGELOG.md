@@ -20,5 +20,11 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.transcribe`: mlx-whisper, faster-whisper and hosted-API (LiteLLM) backends plus a `buckclips.transcribers` plugin entry point; silence-aligned chunking with per-chunk checkpoints (resume after interruption); language pinning; hallucination filtering and word-timing repair.
 - `buckclips.signals`: `signals` stage computing `audio.loudness`, `audio.onset`, `audio.voice` (speech-gated), `video.motion`, `video.cuts`, `video.static` (penalty), `transcript.cues` (TOML lexicons per language), `chat.velocity` (exact distinct chatters), `chat.hype` (per-category reaction events) and `external.heatmap`; `buckclips.signals` plugin entry point with failure isolation.
 - `buckclips.detect`: `detect.candidates` stage with rolling robust z-score normalisation, onset-based chat-lag estimation, availability-renormalised weighted fusion, agreement bonus, static-screen penalty; short candidates (build-up/reaction walk, length limits, snapping to cuts/pauses/sentences, de-duplication) and long 5–10 min segments split at menus and chapter changes; `why` records; weight presets (default, fps, moba, horror, chatting); self-contained `timeline.html`.
-- `buckclips run <source> [--until STAGE]` runs the pipeline (currently through `detect.candidates`) and prints a candidate table.
+- `buckclips.providers`: role-based LiteLLM calls with JSON-schema validation, repair loop, refusal and truncation handling; `CostMeter` with config/LiteLLM pricing, per-call worst-case reservation against the per-run cap, `llm_calls.jsonl` (no content) and summaries.
+- `detect.rank` stage: batch scoring (bulk model), comparative rerank with line-id-only boundary moves and hooks (rank model), 8-frame contact-sheet vision review rejecting menus/lobbies/BRB (vision model), configurable final-score weights; graceful fallback to signal ranking without a key, on budget exhaustion, or on provider errors.
+- `buckclips run` shows an LLM cost estimate and asks above `cost.confirm_above_usd` (`--yes` to skip), shares one cost cap across the run, writes `run_summary.json` and prints spend.
+
+### Changed
+- mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
+- The hosted-API transcription backend checks for its key up front with an actionable message.
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.

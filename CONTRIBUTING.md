@@ -14,7 +14,7 @@ uv run buckclips --version
 
 Optional extras:
 
-- `uv sync --extra mac`: mlx-whisper plus face detection.
+- On Apple Silicon, `uv sync` installs mlx-whisper automatically.
 - `uv sync --extra cuda`: faster-whisper.
 
 ## Project layout

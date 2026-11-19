@@ -92,7 +92,9 @@ class MlxWhisperBackend:
 
     def __init__(self, settings: TranscribeSettings) -> None:
         if importlib.util.find_spec("mlx_whisper") is None:
-            raise BackendUnavailableError("mlx-whisper is not installed", "uv sync --extra mac")
+            raise BackendUnavailableError(
+                "mlx-whisper is not installed", "run `uv sync` on an Apple Silicon Mac"
+            )
         # Model downloads print tqdm bars straight to the terminal, garbling our
         # progress display; the first-run download is reported by our stage instead.
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
@@ -168,7 +170,17 @@ class ApiBackend:
     name = "api"
 
     def __init__(self, settings: TranscribeSettings) -> None:
+        from buckclips.providers import provider_ready
+
         self.model = settings.api_model
+        ok, missing = provider_ready(self.model)
+        if not ok:
+            raise BackendUnavailableError(
+                f"no local transcription backend and no key for {self.model}",
+                f"set {', '.join(missing) or 'the provider key'} in .env, or install a local "
+                "backend (`uv sync` on Apple Silicon, `uv sync --extra cuda` / `--extra cpu` "
+                "elsewhere)",
+            )
 
     def transcribe(self, audio: FloatArray, language: str | None) -> ChunkResult:
         import litellm
@@ -185,6 +197,7 @@ class ApiBackend:
                 "model": self.model,
                 "response_format": "verbose_json",
                 "timestamp_granularities": ["word", "segment"],
+                "drop_params": True,
             }
             if language:
                 kwargs["language"] = language

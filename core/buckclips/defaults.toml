@@ -77,6 +77,24 @@ min_s = 300
 max_s = 600
 static_boundary_s = 15
 
+[detect.rank]
+# LLM review of candidates. Without an API key (or once the cost cap is hit) clips
+# are ranked by signals alone.
+enabled = true
+vision = true
+batch_size = 8
+# Output limits include thinking tokens on reasoning models; the cost cap assumes
+# the full limit is used, so these also bound worst-case spend.
+max_tokens_bulk = 2048
+max_tokens_rank = 4096
+max_tokens_vision = 1024
+
+# final = (signal·s + llm·l + vision·v) / (sum of weights used)
+[detect.rank.weights]
+signal = 0.45
+llm = 0.40
+vision = 0.15
+
 [render]
 max_height = 1080
 max_fps = 60
@@ -98,7 +116,7 @@ package = "anthropic/claude-haiku-5-5"   # titles, captions, hashtags
 # Hard cap on LLM spend per run in USD; 0 disables it (ADR 0009).
 max_usd_per_run = 1.00
 # Ask before starting when the estimate exceeds this.
-confirm_above_usd = 0.25
+confirm_above_usd = 0.50
 # Price assumed for models with no known price, so the cap still protects you.
 unpriced_input_per_mtok = 5.00
 unpriced_output_per_mtok = 25.00

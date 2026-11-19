@@ -80,3 +80,17 @@ class Candidates(Artifact):
     short: list[Candidate] = Field(default_factory=list)
     long: list[Candidate] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+
+
+class Selection(Artifact):
+    """``selection.json``: the clips that will be rendered, best first."""
+
+    short: list[Candidate] = Field(default_factory=list)
+    long: list[Candidate] = Field(default_factory=list)
+    llm_used: bool = False
+    vision_used: bool = False
+    partial_reason: str | None = Field(
+        None, description="Why LLM review stopped early (e.g. budget reached)."
+    )
+    cost_usd: float = Field(0.0, description="LLM spend of this stage in USD.")
+    notes: list[str] = Field(default_factory=list)

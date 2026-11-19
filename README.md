@@ -32,7 +32,7 @@ An LLM then ranks the best candidates and reviews their frames. Every clip recor
 brew install uv ffmpeg-full deno
 git clone https://github.com/noobiekode/buckclips && cd buckclips
 cp .env.example .env              # add ANTHROPIC_API_KEY (or any LiteLLM provider key)
-uv sync --extra mac               # mlx-whisper + face detection
+uv sync                           # installs everything (mlx-whisper on Apple Silicon)
 uv run buckclips doctor           # checks ffmpeg, encoders, keys
 uv run buckclips run "https://www.twitch.tv/videos/..."
 ```

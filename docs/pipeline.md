@@ -12,11 +12,11 @@ Stage order for `buckclips run`:
 | 4 | `transcribe` | `transcript.json` | ✅ A3 |
 | 5 | `signals` | `signals/*.json`, `signals/index.json` | ✅ A4 |
 | 6 | `detect.candidates` | `candidates.json`, `timeline.json`, `timeline.html` | ✅ A5 |
-| 6b | `detect.rank` | `selection.json` (LLM rerank + vision) | planned (A6) |
-| 7 | `ingest.ranges` | `media/ranges/*` | planned (A7) |
-| 8 | `layout` | updates plans with layout | planned (A9) |
-| 9 | `render` | `clips/*/video.mp4` | planned (A7–A8) |
-| 10 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
+| 7 | `detect.rank` | `selection.json`, `llm_calls.jsonl` | ✅ A6 |
+| 8 | `ingest.ranges` | `media/ranges/*` | planned (A7) |
+| 9 | `layout` | updates plans with layout | planned (A9) |
+| 10 | `render` | `clips/*/video.mp4` | planned (A7–A8) |
+| 11 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
 
 ## General rules
 
@@ -164,3 +164,26 @@ Each candidate in `candidates.json` has:
 `notes` lists missing signals and shortfalls.
 
 **Never fails** for lack of signals: with none usable, it writes empty candidate lists and a warning. See [highlight-detection.md](highlight-detection.md).
+
+## `detect.rank`
+
+**What:** LLM batch scoring, comparative rerank and vision review, followed by the final pick of N shorts and M long cuts.
+
+| | |
+|---|---|
+| Inputs | `source.json`, `transcript.json`, `candidates.json`, `media.json` (proxy frames for vision) |
+| Outputs | `selection.json` ([`Selection`](../core/buckclips/models/candidates.py)); appends to `llm_calls.jsonl`; frame grids in `detect/frames/` |
+| Config | `detect`, `models`, plus whether each role's API key is present (so adding a key later re-runs this stage) |
+
+`selection.json` contains:
+
+- `short[]`, `long[]`: the chosen candidates, best first, with `why.llm` / `why.vision` filled;
+- `llm_used`, `vision_used`;
+- `partial_reason`: set when the budget stopped review;
+- `cost_usd`, `notes`.
+
+**Never fails because of the LLM.**
+
+- A missing key gives signal-only ranking, with a note.
+- The budget cap gives a `partial` status, with clips still delivered.
+- A provider error stops review, and the results gathered so far are kept, with a warning.

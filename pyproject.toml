@@ -6,9 +6,8 @@ version = "0.0.0"
 requires-python = ">=3.11"
 dependencies = ["buckclips-core", "buckclips"]
 
-# Forwarded so `uv sync --extra mac` works from the repo root.
+# Forwarded so `uv sync --extra cuda` works from the repo root.
 [project.optional-dependencies]
-mac = ["buckclips-core[mac]"]
 cuda = ["buckclips-core[cuda]"]
 cpu = ["buckclips-core[cpu]"]
 
@@ -58,6 +57,10 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra --strict-markers"
+filterwarnings = [
+    # LiteLLM's TypedDicts trigger an informational pydantic warning on import
+    "ignore:Item .* is using the `ReadOnly` qualifier:UserWarning",
+]
 markers = [
     "slow: needs real models or network; skipped unless --run-slow",
     "ffmpeg: needs an ffmpeg binary",

@@ -116,6 +116,22 @@ class LongClipSettings(_Section):
     )
 
 
+class RankWeights(_Section):
+    signal: float = Field(ge=0, description="Weight of the signal score in the final score.")
+    llm: float = Field(ge=0, description="Weight of the LLM score.")
+    vision: float = Field(ge=0, description="Weight of the vision verdict.")
+
+
+class RankSettings(_Section):
+    enabled: bool = Field(description="Use LLMs to rank candidates (needs an API key).")
+    vision: bool = Field(description="Review frames of top candidates with the vision model.")
+    batch_size: int = Field(ge=1, le=30, description="Candidates per bulk scoring call.")
+    max_tokens_bulk: int = Field(gt=0, description="Output token limit for bulk calls.")
+    max_tokens_rank: int = Field(gt=0, description="Output token limit for the rerank call.")
+    max_tokens_vision: int = Field(gt=0, description="Output token limit per vision call.")
+    weights: RankWeights
+
+
 class DetectSettings(_Section):
     preset: str = Field(description="Weight preset: default, fps, moba, horror, chatting, …")
     weights: dict[str, float] = Field(
@@ -133,6 +149,7 @@ class DetectSettings(_Section):
     chat_lag_min_correlation: float = Field(description="Minimum correlation to trust it.")
     short: ShortClipSettings
     long: LongClipSettings
+    rank: RankSettings
 
     def effective_weights(self) -> dict[str, float]:
         """Preset weights with ``weights`` overrides applied.

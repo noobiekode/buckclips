@@ -79,7 +79,27 @@ H(t)      = smooth( excite · agree · (1 − w_static · static) ,  σ = 2 s )
    - **arc:** 1 if the peak falls in the second half (rising action with a payoff), else 0.5;
    - **coverage:** the share of time with above-median activity.
 
-## 6. "Why" records
+## 6. LLM ranking and vision review (optional)
+
+With an API key, the `detect.rank` stage refines the signal ranking. Without one, or when the cost cap is reached, the signal ranking is used as is.
+
+1. **Batch scoring** with the `bulk` (cheap) model:
+   - Every short candidate is shown as a card: timing, top signal evidence (e.g. `chat.velocity 14 chatters/5s (+5.2σ)`), reactions, and the transcript lines around it with ids `L1`, `L2`, ….
+   - The model scores 0–100 on the full range, picks a category (clutch, fail, funny, rage, wholesome, skill, story, reaction, other), and may set `keep=false`.
+   - Batches have near-equal sizes, so a lone tail candidate isn't judged without peers.
+2. **Comparative rerank** with the `rank` (strong) model, over the best 2× of the number wanted:
+   - Scores from separate batches aren't comparable, so the model re-scores them against each other.
+   - It may move a boundary, but **only to a transcript line id it was shown**. Code converts the id to a time and rejects moves that would drop the peak or break the length limits.
+   - It writes an on-screen **hook** in the stream's language.
+3. **Vision review** with the `vision` model, for the top 1.5×:
+   - The model sees an 8-frame contact sheet and answers closed questions: scene type, "is something notable happening", and the tile where the action starts.
+   - Menus, lobbies, loading screens and BRB are **rejected**.
+   - A dead lead-in can be trimmed.
+4. **Final score:** `(0.45·signal + 0.40·LLM + 0.15·vision) / weights used`, configurable in `[detect.rank.weights]`. A clip the LLM never reviewed, for example because the budget ran out, gets a neutral LLM prior of 0.5, so skipping review can't make it outrank reviewed clips.
+
+The LLM never invents timestamps. It chooses among candidates, line ids, enums and tile numbers that code gave it. Transcript and chat text are passed as untrusted data.
+
+## 7. "Why" records
 
 Every candidate carries a `why` record (in `candidates.json`, later in each clip's `why.json`) with:
 
@@ -88,9 +108,11 @@ Every candidate carries a `why` record (in `candidates.json`, later in each clip
 - per signal: raw value with unit, robust z, strength, weight and **share of the score**;
 - the static penalty and chat lag;
 - boundary decisions, e.g. `start snapped -1.8s to scene cut`;
-- categories (funny / hype / shock / fail) from chat and transcript events inside the clip.
+- categories (funny / hype / shock / fail) from chat and transcript events inside the clip;
+- `llm`: batch score, category, rank score, hook and reasons;
+- `vision`: scene, notable, action tile.
 
-## 7. Tuning
+## 8. Tuning
 
 **Look first.** Every run writes `<project>/timeline.html`. It shows every signal's strength, the fused score and the chosen clips; open it in a browser.
 

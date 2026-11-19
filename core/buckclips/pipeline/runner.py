@@ -13,6 +13,7 @@ import time
 from collections.abc import Iterable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from buckclips.config import Settings
 from buckclips.models import StageRecord, StageStatus
@@ -64,6 +65,7 @@ def compute_cache_key(stage: Stage, workspace: Workspace, settings: Settings) ->
         "version": stage.version,
         "config": settings.section_dump(*stage.config_sections),
         "inputs": {rel: _fingerprint(workspace.path(rel)) for rel in stage.inputs},
+        "extra": stage.extra_key(settings) if stage.extra_key else None,
     }
     blob = json.dumps(payload, sort_keys=True, default=str).encode()
     return hashlib.sha256(blob).hexdigest()
@@ -81,6 +83,7 @@ def run_pipeline(
     only: Iterable[str] | None = None,
     force: Iterable[str] = (),
     progress: ProgressCallback = ignore_progress,
+    resources: dict[str, Any] | None = None,
 ) -> dict[str, StageRecord]:
     """Run ``stages`` in order, skipping those whose cache key is unchanged.
 
@@ -91,6 +94,8 @@ def run_pipeline(
         only: If given, run only these stage names (others are left untouched).
         force: Stage names to re-run even when cached.
         progress: Callback receiving :class:`ProgressEvent`s.
+        resources: Run-scoped objects shared by all stages (``StageContext.resources``),
+            e.g. ``{"cost_meter": CostMeter(...)}`` so one cost cap spans the run.
 
     Returns:
         The final record for every stage that was considered.
@@ -128,7 +133,11 @@ def run_pipeline(
         progress(ProgressEvent(stage=stage.name, kind=ProgressKind.STARTED))
 
         ctx = StageContext(
-            workspace=workspace, settings=settings, stage_name=stage.name, _progress=progress
+            workspace=workspace,
+            settings=settings,
+            stage_name=stage.name,
+            _progress=progress,
+            resources=resources if resources is not None else {},
         )
         t0 = time.monotonic()
         try:

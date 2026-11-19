@@ -30,6 +30,13 @@ def auto_long_count(duration_s: float) -> int:
     return int(min(5, max(1, round(duration_s / 2700))))
 
 
+def wanted_counts(cfg: DetectSettings, duration_s: float) -> tuple[int, int]:
+    """Number of short and long clips to deliver (``"auto"`` resolved by duration)."""
+    n_short = auto_short_count(duration_s) if cfg.short.count == "auto" else int(cfg.short.count)
+    n_long = auto_long_count(duration_s) if cfg.long.count == "auto" else int(cfg.long.count)
+    return n_short, n_long
+
+
 def pick_peaks(h: FloatArray, min_gap_bins: int, limit: int) -> list[int]:
     """Greedy non-maximum suppression: highest bins first, none closer than ``min_gap``."""
     order = np.argsort(h)[::-1]

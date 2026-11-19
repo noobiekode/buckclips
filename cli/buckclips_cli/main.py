@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
 from pydantic import ValidationError
@@ -13,11 +14,14 @@ from rich.table import Table
 
 import buckclips
 from buckclips.config import Settings, load_settings
+from buckclips.detect import estimate_cost
 from buckclips.doctor import CheckStatus, run_checks
 from buckclips.ingest import INGEST_STAGES, IngestError
+from buckclips.models import StageRecord
 from buckclips.pipeline import PipelineError, Stage, Workspace, run_pipeline
 from buckclips.pipeline.stages import stages_until
-from buckclips.project import open_project
+from buckclips.project import open_project, write_run_summary
+from buckclips.providers import CostMeter
 from buckclips_cli.progress import StageProgress
 
 app = typer.Typer(
@@ -100,16 +104,23 @@ def config_show() -> None:
 RIGHTS_NOTICE = "[dim]Reminder: only clip content you own or have permission to use.[/]"
 
 
-def _run_stages(ws: Workspace, settings: Settings, stages: tuple[Stage, ...], force: bool) -> None:
-    console.print(f"Project: [bold]{ws.root}[/]")
+def _run_stages(
+    ws: Workspace,
+    settings: Settings,
+    stages: tuple[Stage, ...],
+    force: bool,
+    resources: dict[str, Any] | None = None,
+) -> dict[str, StageRecord]:
+    """Run stages with a progress display; exit with a friendly message on failure."""
     try:
         with StageProgress(console) as progress:
-            run_pipeline(
+            return run_pipeline(
                 ws,
                 settings,
                 stages,
                 force=[s.name for s in stages] if force else (),
                 progress=progress,
+                resources=resources,
             )
     except PipelineError as exc:
         cause = exc.__cause__
@@ -120,7 +131,33 @@ def _run_stages(ws: Workspace, settings: Settings, stages: tuple[Stage, ...], fo
         else:
             err_console.print(f"[red]Error:[/] {exc}")
         raise typer.Exit(1) from exc
-    _print_summary(ws)
+
+
+def _confirm_llm_cost(ws: Workspace, settings: Settings, assume_yes: bool) -> None:
+    """Show the LLM cost estimate and ask when it's above ``cost.confirm_above_usd``.
+
+    Declining disables LLM ranking for this run (signal-only ranking is still produced).
+    """
+    est = estimate_cost(ws.root, settings)
+    if not est["enabled"]:
+        return
+    if not est["ready"]:
+        console.print(
+            "[yellow]No API key for the LLM models[/]: clips will be ranked by "
+            "signals only. Add a key to .env for better picks (see .env.example)."
+        )
+        return
+    cap = settings.cost.max_usd_per_run
+    cap_text = f", cap ${cap:.2f}" if cap > 0 else ", no cap"
+    console.print(f"Estimated LLM cost: up to [bold]${est['total_usd']:.2f}[/]{cap_text}")
+    if est["total_usd"] <= settings.cost.confirm_above_usd or assume_yes:
+        return
+    if not sys.stdin.isatty():
+        console.print("[dim]non-interactive: continuing (the cost cap still applies)[/]")
+        return
+    if not typer.confirm("Continue with LLM ranking?", default=True):
+        settings.detect.rank.enabled = False
+        console.print("[dim]LLM ranking disabled for this run.[/]")
 
 
 def _ts(t: float) -> str:
@@ -131,14 +168,21 @@ def _ts(t: float) -> str:
 
 def _print_summary(ws: Workspace) -> None:
     """Show candidates and where to look, if detection has run."""
-    from buckclips.models.candidates import Candidates
+    from buckclips.models.candidates import Candidates, Selection
     from buckclips.pipeline import read_model
 
+    sel_path = ws.path("selection.json")
     path = ws.path("candidates.json")
     if not path.exists():
         return
-    cands = read_model(path, Candidates)
-    table = Table(title="Highlight candidates", header_style="bold")
+    cands: Candidates | Selection = read_model(path, Candidates)
+    title = "Highlight candidates"
+    if sel_path.exists():
+        cands = read_model(sel_path, Selection)
+        title = "Selected clips" + (" (LLM-ranked)" if cands.llm_used else " (signal-ranked)")
+        if cands.partial_reason:
+            console.print(f"[yellow]partial:[/] {cands.partial_reason}")
+    table = Table(title=title, header_style="bold")
     for col in ("id", "start", "length", "score", "categories", "why (agreeing signals)"):
         table.add_column(col)
     for c in sorted([*cands.short, *cands.long], key=lambda c: (c.kind != "short", -c.score)):
@@ -178,6 +222,7 @@ def ingest(
     settings = _settings()
     console.print(RIGHTS_NOTICE)
     ws = open_project(source, settings, chat_file=chat)
+    console.print(f"Project: [bold]{ws.root}[/]")
     _run_stages(ws, settings, INGEST_STAGES, force)
 
 
@@ -194,6 +239,9 @@ def run(
     force: Annotated[
         bool, typer.Option("--force", help="Re-run all stages even if cached.")
     ] = False,
+    yes: Annotated[
+        bool, typer.Option("--yes", "-y", help="Don't ask before LLM spending.")
+    ] = False,
 ) -> None:
     """Run the pipeline on a source (re-uses cached stages)."""
     settings = _settings()
@@ -204,4 +252,25 @@ def run(
         raise typer.Exit(2) from exc
     console.print(RIGHTS_NOTICE)
     ws = open_project(source, settings, chat_file=chat)
-    _run_stages(ws, settings, stages, force)
+    console.print(f"Project: [bold]{ws.root}[/]")
+    meter = CostMeter(settings, ws.path("llm_calls.jsonl"))
+    resources: dict[str, Any] = {"cost_meter": meter}
+
+    names = [s.name for s in stages]
+    split = names.index("detect.rank") if "detect.rank" in names else len(stages)
+    records = _run_stages(ws, settings, stages[:split], force, resources)
+    if split < len(stages):
+        _confirm_llm_cost(ws, settings, yes)
+        records |= _run_stages(ws, settings, stages[split:], force, resources)
+    write_run_summary(ws, records, meter)
+    _print_summary(ws)
+    if meter.records:
+        console.print(
+            f"LLM cost this run: [bold]${meter.spent_usd:.4f}[/] "
+            f"({len(meter.records)} calls, log: llm_calls.jsonl)"
+        )
+        if meter.unpriced_models:
+            console.print(
+                f"[yellow]Unpriced models (estimated conservatively):[/] "
+                f"{', '.join(sorted(meter.unpriced_models))}"
+            )

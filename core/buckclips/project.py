@@ -6,12 +6,18 @@ this keeps "which folder does this URL live in" in one place.
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from buckclips.config import Settings
 from buckclips.ingest import import_chat_file, is_local_source
-from buckclips.pipeline import Workspace, make_project_id
+from buckclips.models import StageRecord
+from buckclips.pipeline import Workspace, make_project_id, write_json_atomic
+from buckclips.providers import CostMeter
+
+RUN_SUMMARY_JSON = "run_summary.json"
 
 
 def normalise_source(source: str) -> str:
@@ -59,3 +65,23 @@ def open_project(
     if chat_file is not None:
         import_chat_file(ws.root, chat_file)
     return ws
+
+
+def write_run_summary(
+    ws: Workspace, records: dict[str, StageRecord], meter: CostMeter | None
+) -> dict[str, Any]:
+    """Write ``run_summary.json``: stage outcomes, warnings and LLM spend for this run."""
+    summary: dict[str, Any] = {
+        "finished_at": datetime.now(UTC).isoformat(timespec="seconds"),
+        "stages": {
+            name: {
+                "status": r.status.value,
+                "duration_s": r.duration_s,
+                "warnings": r.warnings,
+            }
+            for name, r in records.items()
+        },
+        "llm": meter.summary() if meter is not None else None,
+    }
+    write_json_atomic(ws.path(RUN_SUMMARY_JSON), summary)
+    return summary

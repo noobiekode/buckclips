@@ -114,6 +114,25 @@ max_usd_per_run = 0.50
 | `max_s` | `600` | `BUCKCLIPS_DETECT__LONG__MAX_S` | Maximum long-cut length (s). |
 | `static_boundary_s` | `15` | `BUCKCLIPS_DETECT__LONG__STATIC_BOUNDARY_S` | A static screen this long (menu/lobby/BRB) splits segments. |
 
+## `[detect.rank]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `enabled` | `true` | `BUCKCLIPS_DETECT__RANK__ENABLED` | Use LLMs to rank candidates (needs an API key). |
+| `vision` | `true` | `BUCKCLIPS_DETECT__RANK__VISION` | Review frames of top candidates with the vision model. |
+| `batch_size` | `8` | `BUCKCLIPS_DETECT__RANK__BATCH_SIZE` | Candidates per bulk scoring call. |
+| `max_tokens_bulk` | `2048` | `BUCKCLIPS_DETECT__RANK__MAX_TOKENS_BULK` | Output token limit for bulk calls. |
+| `max_tokens_rank` | `4096` | `BUCKCLIPS_DETECT__RANK__MAX_TOKENS_RANK` | Output token limit for the rerank call. |
+| `max_tokens_vision` | `1024` | `BUCKCLIPS_DETECT__RANK__MAX_TOKENS_VISION` | Output token limit per vision call. |
+
+## `[detect.rank.weights]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `signal` | `0.45` | `BUCKCLIPS_DETECT__RANK__WEIGHTS__SIGNAL` | Weight of the signal score in the final score. |
+| `llm` | `0.4` | `BUCKCLIPS_DETECT__RANK__WEIGHTS__LLM` | Weight of the LLM score. |
+| `vision` | `0.15` | `BUCKCLIPS_DETECT__RANK__WEIGHTS__VISION` | Weight of the vision verdict. |
+
 ## `[render]`
 
 | Key | Default | Env variable | Description |
@@ -142,7 +161,7 @@ max_usd_per_run = 0.50
 | Key | Default | Env variable | Description |
 |---|---|---|---|
 | `max_usd_per_run` | `1.0` | `BUCKCLIPS_COST__MAX_USD_PER_RUN` | LLM spend cap per run; 0 disables it. |
-| `confirm_above_usd` | `0.25` | `BUCKCLIPS_COST__CONFIRM_ABOVE_USD` | Confirm before runs estimated above. |
+| `confirm_above_usd` | `0.5` | `BUCKCLIPS_COST__CONFIRM_ABOVE_USD` | Confirm before runs estimated above. |
 | `unpriced_input_per_mtok` | `5.0` | `BUCKCLIPS_COST__UNPRICED_INPUT_PER_MTOK` | Assumed price for unknown models. |
 | `unpriced_output_per_mtok` | `25.0` | `BUCKCLIPS_COST__UNPRICED_OUTPUT_PER_MTOK` | Assumed price for unknown models. |
 

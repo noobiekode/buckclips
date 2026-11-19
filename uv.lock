@@ -526,8 +526,10 @@ version = "0.1.0.dev0"
 source = { editable = "core" }
 dependencies = [
     { name = "litellm" },
+    { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
+    { name = "opencv-python-headless" },
     { name = "platformdirs" },
     { name = "pydantic" },
     { name = "python-dotenv" },
@@ -537,15 +539,9 @@ dependencies = [
 [package.optional-dependencies]
 cpu = [
     { name = "faster-whisper" },
-    { name = "opencv-python-headless" },
 ]
 cuda = [
     { name = "faster-whisper" },
-    { name = "opencv-python-headless" },
-]
-mac = [
-    { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'" },
-    { name = "opencv-python-headless" },
 ]
 
 [package.metadata]
@@ -553,17 +549,15 @@ requires-dist = [
     { name = "faster-whisper", marker = "extra == 'cpu'", specifier = ">=1.1" },
     { name = "faster-whisper", marker = "extra == 'cuda'", specifier = ">=1.1" },
     { name = "litellm", specifier = ">=1.60" },
-    { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'mac'", specifier = ">=0.4.2" },
+    { name = "mlx-whisper", marker = "platform_machine == 'arm64' and sys_platform == 'darwin'", specifier = ">=0.4.2" },
     { name = "numpy", specifier = ">=1.26" },
-    { name = "opencv-python-headless", marker = "extra == 'cpu'", specifier = ">=4.10" },
-    { name = "opencv-python-headless", marker = "extra == 'cuda'", specifier = ">=4.10" },
-    { name = "opencv-python-headless", marker = "extra == 'mac'", specifier = ">=4.10" },
+    { name = "opencv-python-headless", specifier = ">=4.10" },
     { name = "platformdirs", specifier = ">=4.2" },
     { name = "pydantic", specifier = ">=2.8" },
     { name = "python-dotenv", specifier = ">=1.0" },
     { name = "yt-dlp", extras = ["default"], specifier = ">=2026.10.26" },
 ]
-provides-extras = ["mac", "cuda", "cpu"]
+provides-extras = ["cuda", "cpu"]
 
 [[package]]
 name = "buckclips-workspace"
@@ -581,9 +575,6 @@ cpu = [
 cuda = [
     { name = "buckclips-core", extra = ["cuda"] },
 ]
-mac = [
-    { name = "buckclips-core", extra = ["mac"] },
-]
 
 [package.dev-dependencies]
 dev = [
@@ -599,9 +590,8 @@ requires-dist = [
     { name = "buckclips-core", editable = "core" },
     { name = "buckclips-core", extras = ["cpu"], marker = "extra == 'cpu'", editable = "core" },
     { name = "buckclips-core", extras = ["cuda"], marker = "extra == 'cuda'", editable = "core" },
-    { name = "buckclips-core", extras = ["mac"], marker = "extra == 'mac'", editable = "core" },
 ]
-provides-extras = ["mac", "cuda", "cpu"]
+provides-extras = ["cuda", "cpu"]
 
 [package.metadata.requires-dev]
 dev = [

@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from buckclips.pipeline.events import ProgressCallback, ProgressEvent, ProgressKind
 
@@ -29,6 +29,8 @@ class StageContext:
     _progress: ProgressCallback
     warnings: list[str] = field(default_factory=list)
     partial_reason: str | None = None
+    resources: dict[str, Any] = field(default_factory=dict)
+    """Run-scoped shared objects (e.g. the LLM cost meter), set by the caller."""
 
     def progress(self, fraction: float | None = None, message: str = "") -> None:
         """Report progress within the stage (``fraction`` in 0..1)."""
@@ -70,6 +72,9 @@ class Stage:
         config_sections: Settings sections whose values affect the output.
         version: Bump when the stage's logic changes in a way that should invalidate
             previous outputs.
+        extra_key: Optional function adding run-time facts to the cache key, e.g.
+            whether an API key is present (so adding a key later re-runs the stage
+            instead of serving the no-LLM fallback from cache).
     """
 
     name: str
@@ -78,3 +83,4 @@ class Stage:
     outputs: tuple[str, ...] = ()
     config_sections: tuple[str, ...] = ()
     version: int = 1
+    extra_key: Callable[[Settings], object] | None = None
