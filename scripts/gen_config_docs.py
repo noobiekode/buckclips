@@ -62,14 +62,22 @@ def _fmt(value: Any) -> str:
     return f"`{value}`"
 
 
-def _section(name: str, model: type[BaseModel], defaults: dict[str, Any]) -> list[str]:
-    lines = [f"## `[{name}]`", "", "| Key | Default | Env variable | Description |"]
+def _section(path: list[str], model: type[BaseModel], defaults: dict[str, Any]) -> list[str]:
+    """Table for one section; nested models become their own ``[a.b]`` sections."""
+    title = ".".join(path)
+    env_prefix = "BUCKCLIPS_" + "__".join(p.upper() for p in path)
+    lines = [f"## `[{title}]`", "", "| Key | Default | Env variable | Description |"]
     lines.append("|---|---|---|---|")
+    nested: list[str] = []
     for field_name, field in model.model_fields.items():
-        env = f"`BUCKCLIPS_{name.upper()}__{field_name.upper()}`"
+        annotation = field.annotation
+        if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+            nested += _section([*path, field_name], annotation, defaults.get(field_name, {}))
+            continue
+        env = f"`{env_prefix}__{field_name.upper()}`"
         desc = (field.description or "").replace("|", "\\|")
         lines.append(f"| `{field_name}` | {_fmt(defaults.get(field_name))} | {env} | {desc} |")
-    return [*lines, ""]
+    return [*lines, "", *nested]
 
 
 def render() -> str:
@@ -80,7 +88,7 @@ def render() -> str:
     for name, field in Settings.model_fields.items():
         annotation = field.annotation
         if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-            parts.extend(_section(name, annotation, defaults.get(name, {})))
+            parts.extend(_section([name], annotation, defaults.get(name, {})))
     parts.append("## `[pricing]`\n")
     parts.append(
         "USD per million tokens, keyed by LiteLLM model string. Overrides LiteLLM's built-in "

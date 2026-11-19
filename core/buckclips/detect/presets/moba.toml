@@ -1,0 +1,12 @@
+# MOBAs: long quiet farming phases, team fights are loud, busy and chat-heavy.
+[weights]
+"audio.loudness" = 1.0
+"audio.onset" = 0.6
+"audio.voice" = 1.0
+"video.motion" = 0.6
+"video.cuts" = 0.1
+"transcript.cues" = 0.8
+"chat.velocity" = 1.3
+"chat.hype" = 1.2
+"external.viewer_clips" = 1.5
+"external.heatmap" = 0.5

@@ -1,0 +1,12 @@
+# Horror: jump scares are sudden audio + screams, often in dark, low-motion scenes.
+[weights]
+"audio.loudness" = 1.2
+"audio.onset" = 1.0
+"audio.voice" = 1.4
+"video.motion" = 0.2
+"video.cuts" = 0.2
+"transcript.cues" = 0.9
+"chat.velocity" = 1.0
+"chat.hype" = 1.1
+"external.viewer_clips" = 1.5
+"external.heatmap" = 0.5

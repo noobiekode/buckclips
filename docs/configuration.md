@@ -71,6 +71,49 @@ max_usd_per_run = 0.50
 | `hop_s` | `0.5` | `BUCKCLIPS_SIGNALS__HOP_S` | Time resolution of every signal series (s). |
 | `disabled` | `[]` | `BUCKCLIPS_SIGNALS__DISABLED` | Signal names to skip, e.g. ["video.cuts"]. |
 
+## `[detect]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `preset` | `"default"` | `BUCKCLIPS_DETECT__PRESET` | Weight preset: default, fps, moba, horror, chatting, … |
+| `weights` | `{}` | `BUCKCLIPS_DETECT__WEIGHTS` | Per-signal weight overrides on top of the preset. |
+| `baseline_window_s` | `600` | `BUCKCLIPS_DETECT__BASELINE_WINDOW_S` | Rolling baseline for normalisation. |
+| `z_cap` | `6.0` | `BUCKCLIPS_DETECT__Z_CAP` | Robust z-score treated as full strength. |
+| `agreement_bonus` | `0.15` | `BUCKCLIPS_DETECT__AGREEMENT_BONUS` | Bonus per extra agreeing signal. |
+| `static_penalty` | `0.7` | `BUCKCLIPS_DETECT__STATIC_PENALTY` | Score reduction on static screens. |
+| `smooth_sigma_s` | `2.0` | `BUCKCLIPS_DETECT__SMOOTH_SIGMA_S` | Gaussian smoothing of the fused score. |
+| `chat_lag_s` | `"auto"` | `BUCKCLIPS_DETECT__CHAT_LAG_S` | Chat delay; auto = estimate per VOD. |
+| `chat_lag_min_s` | `2.0` | `BUCKCLIPS_DETECT__CHAT_LAG_MIN_S` | Lower bound for the estimated lag. |
+| `chat_lag_max_s` | `15.0` | `BUCKCLIPS_DETECT__CHAT_LAG_MAX_S` | Upper bound for the estimated lag. |
+| `chat_lag_default_s` | `6.0` | `BUCKCLIPS_DETECT__CHAT_LAG_DEFAULT_S` | Lag used when estimation is unsure. |
+| `chat_lag_min_correlation` | `0.05` | `BUCKCLIPS_DETECT__CHAT_LAG_MIN_CORRELATION` | Minimum correlation to trust it. |
+
+## `[detect.short]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `count` | `"auto"` | `BUCKCLIPS_DETECT__SHORT__COUNT` | Shorts to produce; "auto" ≈ one per 10 min (4-15). |
+| `min_s` | `15` | `BUCKCLIPS_DETECT__SHORT__MIN_S` | Minimum short length (s). |
+| `max_s` | `90` | `BUCKCLIPS_DETECT__SHORT__MAX_S` | Maximum short length (s). |
+| `candidate_multiplier` | `3` | `BUCKCLIPS_DETECT__SHORT__CANDIDATE_MULTIPLIER` | Candidates kept per wanted clip, for the LLM to choose from. |
+| `min_gap_s` | `45` | `BUCKCLIPS_DETECT__SHORT__MIN_GAP_S` | Minimum distance between two peaks (s). |
+| `pre_roll_min_s` | `3` | `BUCKCLIPS_DETECT__SHORT__PRE_ROLL_MIN_S` | Always show at least this much build-up. |
+| `pre_roll_max_s` | `25` | `BUCKCLIPS_DETECT__SHORT__PRE_ROLL_MAX_S` | Never walk back further than this. |
+| `post_roll_min_s` | `4` | `BUCKCLIPS_DETECT__SHORT__POST_ROLL_MIN_S` | Always keep this much reaction. |
+| `post_roll_max_s` | `20` | `BUCKCLIPS_DETECT__SHORT__POST_ROLL_MAX_S` | Never extend past the peak further. |
+| `calm_fraction` | `0.3` | `BUCKCLIPS_DETECT__SHORT__CALM_FRACTION` | Clip edges are where the score drops below this × peak. |
+| `snap_window_s` | `3` | `BUCKCLIPS_DETECT__SHORT__SNAP_WINDOW_S` | How far a boundary may move to snap (s). |
+| `max_overlap` | `0.25` | `BUCKCLIPS_DETECT__SHORT__MAX_OVERLAP` | Max overlap between kept clips. |
+
+## `[detect.long]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `count` | `"auto"` | `BUCKCLIPS_DETECT__LONG__COUNT` | Long cuts; "auto" ≈ one per 45 min (1-5). |
+| `min_s` | `300` | `BUCKCLIPS_DETECT__LONG__MIN_S` | Minimum long-cut length (s). |
+| `max_s` | `600` | `BUCKCLIPS_DETECT__LONG__MAX_S` | Maximum long-cut length (s). |
+| `static_boundary_s` | `15` | `BUCKCLIPS_DETECT__LONG__STATIC_BOUNDARY_S` | A static screen this long (menu/lobby/BRB) splits segments. |
+
 ## `[render]`
 
 | Key | Default | Env variable | Description |

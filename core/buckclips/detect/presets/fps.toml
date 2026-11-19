@@ -1,0 +1,13 @@
+# Shooters: gunfire and kill-cams make audio onsets and cuts more telling;
+# constant camera motion makes raw motion less telling.
+[weights]
+"audio.loudness" = 1.0
+"audio.onset" = 0.9
+"audio.voice" = 1.1
+"video.motion" = 0.2
+"video.cuts" = 0.5
+"transcript.cues" = 0.8
+"chat.velocity" = 1.2
+"chat.hype" = 1.0
+"external.viewer_clips" = 1.5
+"external.heatmap" = 0.5

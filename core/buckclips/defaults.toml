@@ -41,6 +41,42 @@ api_model = "groq/whisper-large-v3-turbo"
 hop_s = 0.5
 disabled = []
 
+[detect]
+# Weight preset from core/buckclips/detect/presets/<name>.toml.
+preset = "default"
+# Per-signal overrides, e.g. weights = { "chat.velocity" = 2.0 }
+weights = {}
+baseline_window_s = 600
+z_cap = 6.0
+agreement_bonus = 0.15
+static_penalty = 0.7
+smooth_sigma_s = 2.0
+chat_lag_s = "auto"
+chat_lag_min_s = 2.0
+chat_lag_max_s = 15.0
+chat_lag_default_s = 6.0
+chat_lag_min_correlation = 0.05
+
+[detect.short]
+count = "auto"
+min_s = 15
+max_s = 90
+candidate_multiplier = 3
+min_gap_s = 45
+pre_roll_min_s = 3
+pre_roll_max_s = 25
+post_roll_min_s = 4
+post_roll_max_s = 20
+calm_fraction = 0.3
+snap_window_s = 3
+max_overlap = 0.25
+
+[detect.long]
+count = "auto"
+min_s = 300
+max_s = 600
+static_boundary_s = 15
+
 [render]
 max_height = 1080
 max_fps = 60

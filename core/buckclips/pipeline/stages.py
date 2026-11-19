@@ -10,11 +10,12 @@ def default_stages() -> tuple[Stage, ...]:
 
     Imported lazily so ``buckclips.pipeline`` doesn't depend on every stage module.
     """
+    from buckclips.detect import DETECT_CANDIDATES
     from buckclips.ingest import INGEST_STAGES
     from buckclips.signals import SIGNALS
     from buckclips.transcribe import TRANSCRIBE
 
-    return (*INGEST_STAGES, TRANSCRIBE, SIGNALS)
+    return (*INGEST_STAGES, TRANSCRIBE, SIGNALS, DETECT_CANDIDATES)
 
 
 def stages_until(name: str | None) -> tuple[Stage, ...]:

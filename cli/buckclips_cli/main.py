@@ -120,6 +120,42 @@ def _run_stages(ws: Workspace, settings: Settings, stages: tuple[Stage, ...], fo
         else:
             err_console.print(f"[red]Error:[/] {exc}")
         raise typer.Exit(1) from exc
+    _print_summary(ws)
+
+
+def _ts(t: float) -> str:
+    h, rem = divmod(int(t), 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m}:{sec:02d}"
+
+
+def _print_summary(ws: Workspace) -> None:
+    """Show candidates and where to look, if detection has run."""
+    from buckclips.models.candidates import Candidates
+    from buckclips.pipeline import read_model
+
+    path = ws.path("candidates.json")
+    if not path.exists():
+        return
+    cands = read_model(path, Candidates)
+    table = Table(title="Highlight candidates", header_style="bold")
+    for col in ("id", "start", "length", "score", "categories", "why (agreeing signals)"):
+        table.add_column(col)
+    for c in sorted([*cands.short, *cands.long], key=lambda c: (c.kind != "short", -c.score)):
+        table.add_row(
+            c.id,
+            _ts(c.start),
+            f"{c.end - c.start:.0f}s",
+            f"{c.score:.2f}",
+            ", ".join(c.categories) or "-",
+            ", ".join(c.why.agreeing_signals) or "-",
+        )
+    console.print(table)
+    for note in cands.notes:
+        console.print(f"[dim]note: {note}[/]")
+    console.print(
+        f"Timeline: [link=file://{ws.path('timeline.html')}]{ws.path('timeline.html')}[/]"
+    )
 
 
 @app.command()

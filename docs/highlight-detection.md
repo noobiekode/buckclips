@@ -1,24 +1,131 @@
 # Highlight detection
 
-> Written alongside milestones A4–A6. The full design is in [ANALYSIS.md §4](ANALYSIS.md#4-gameplay-highlight-scorer-detailed-design).
+Transcript-only clippers miss most gaming highlights. A clutch play, a jump scare or chat erupting in `KEKW` often comes with few words. buckclips scores **every half-second of the stream** from several independent signals. It proposes clips from that score and only then (optionally) asks an LLM to rank them. Every clip records *why* it was chosen.
 
-In short, the pipeline works like this:
+```mermaid
+flowchart LR
+  S[signals/*.json<br/>raw series] --> N[normalise per stream<br/>robust z-score]
+  N --> L[shift chat by<br/>estimated lag]
+  L --> F[weighted fusion<br/>+ agreement bonus<br/>− static penalty]
+  F --> SM[smooth σ=2s]
+  SM --> SH[short candidates<br/>peaks → build-up → reaction → snap]
+  SM --> LO[long candidates<br/>episodes between menus/game changes]
+  SH & LO --> C[candidates.json<br/>+ why records]
+  C --> R[LLM rerank + vision review<br/>optional]
+```
 
-1. Every signal becomes a time series at 2 Hz.
-2. Each series is normalised against **its own stream's baseline**, using a robust z-score.
-3. The series are fused with configurable weights, with a bonus when independent signals agree.
-4. Peaks and segments become candidate clips.
-5. An LLM reranks the candidates, and a vision model reviews frames from the best ones.
-6. Every clip gets a `why` record explaining its score.
+## 1. Signals
 
-## Signals (implemented)
+Each signal is a raw series with one value per 0.5 s. See [`core/buckclips/signals/README.md`](../core/buckclips/signals/README.md) for the list: loudness, onsets, voice excitement, motion, cuts, static penalty, transcript cues, chat velocity, chat hype and the YouTube heatmap.
 
-Every signal is a raw series with one value per 0.5 s. The built-in set is documented in [`core/buckclips/signals/README.md`](../core/buckclips/signals/README.md):
+## 2. Normalising against the stream itself
 
-- audio: loudness, onsets, voice excitement;
-- video: motion, cuts, and a static-screen penalty;
-- transcript cues;
-- chat: distinct chatters and reaction hype;
-- YouTube heatmap.
+A quiet streamer's shout and a loud streamer's shout have very different dB values. So each signal is compared with **its own recent history**:
 
-To inspect them for a project, open `<project>/signals/<name>.json`. A plotted timeline arrives with the scorer.
+```
+z(t) = (x(t) − rolling_median(x, 10 min)) / (1.4826 × rolling_MAD(x, 10 min))
+s(t) = clip(z(t), 0, 6) / 6
+```
+
+- **Median and MAD**, not mean and standard deviation, so the highlights themselves don't inflate the baseline. The factor 1.4826 makes MAD comparable to a standard deviation.
+- **Rolling over 10 minutes**, so a quiet lobby and a loud match are each judged against themselves.
+- **Clipped at 0:** only above-normal moments count.
+- **Capped at 6:** one absurd outlier, such as a mic peak, can't dominate.
+- **Sparse signals** (a small chat with zero messages most of the time) get a scale floor based on the global spread. A single message can therefore never look like an explosion.
+
+## 3. Chat lag
+
+Chat reacts **after** the moment, because of broadcast delay plus reading and typing time. buckclips estimates the lag per VOD:
+
+1. Take the *rises* (onsets) of chat activity and of the other signals.
+2. Cross-correlate them over 2–15 s.
+3. Take the best lag. If the correlation is weak, fall back to 6 s.
+
+The chat series are then shifted earlier by that lag. We correlate rises, not levels, because a 2 s explosion and a 10 s chat flood only line up unambiguously at their starts.
+
+The lag used is printed in the run notes and recorded in every clip's `why`.
+
+## 4. Fusion
+
+```
+excite(t) = Σ wᵢ·sᵢ(t) / Σ wᵢ                 (over signals available for this VOD)
+agree(t)  = 1 + β·(count − 1)  if count ≥ 2     (count = signals with s > 0.5; β = 0.15)
+H(t)      = smooth( excite · agree · (1 − w_static · static) ,  σ = 2 s )
+```
+
+- **Missing signals don't hurt.** The weights renormalise over what exists, so a VOD without chat is scored from audio, video and transcript alone.
+- **Agreement matters.** Real highlights move several independent signals at once; a loud ad or a barking dog moves one.
+- **Static screens are penalised:** menus, loading, BRB and AFK.
+
+## 5. Candidates
+
+**Short clips (15–90 s, for 9:16):**
+
+1. **Peaks.** The highest points of `H`, at least 45 s apart, taking 3× as many as wanted (the LLM chooses among them later).
+2. **Build-up.** From the peak, walk *back* while the score stays above 30% of the peak, for at most 25 s, and at least 3 s. Gaming clips need the setup.
+3. **Reaction.** Walk *forward* the same way, for at most 20 s and at least 4 s.
+4. **Length.** Too short: grow around the peak, 60% before and 40% after. Too long: keep the 90 s window with the most score around the peak.
+5. **Snapping.** Each boundary moves up to 3 s to the best edit point, in this order: a scene cut, then a pause of 0.3 s or more between words, then a sentence edge. It never lands inside a word.
+6. **De-duplication.** A clip overlapping a better one by more than 25% is dropped.
+
+**Long cuts (5–10 min, for 16:9):**
+
+1. **Hard boundaries:**
+   - chapter changes (on Twitch these are game switches);
+   - static stretches longer than 15 s (menus, lobbies, loading screens, BRB).
+2. **Episodes.** The spans between boundaries. One that is too long is split at its quietest moment (score smoothed over 30 s) until it fits.
+3. **Scoring:** `intensity × (0.6 + 0.2·arc + 0.2·coverage)`.
+   - **intensity:** the mean of the top 20% of the score;
+   - **arc:** 1 if the peak falls in the second half (rising action with a payoff), else 0.5;
+   - **coverage:** the share of time with above-median activity.
+
+## 6. "Why" records
+
+Every candidate carries a `why` record (in `candidates.json`, later in each clip's `why.json`) with:
+
+- the peak time and fused score;
+- the **agreeing signals**;
+- per signal: raw value with unit, robust z, strength, weight and **share of the score**;
+- the static penalty and chat lag;
+- boundary decisions, e.g. `start snapped -1.8s to scene cut`;
+- categories (funny / hype / shock / fail) from chat and transcript events inside the clip.
+
+## 7. Tuning
+
+**Look first.** Every run writes `<project>/timeline.html`. It shows every signal's strength, the fused score and the chosen clips; open it in a browser.
+
+**Presets** set all weights at once, in `buckclips.toml`:
+
+```toml
+[detect]
+preset = "fps"   # default, fps, moba, horror, chatting
+```
+
+| Preset | Emphasises |
+|---|---|
+| `default` | Balanced |
+| `fps` | Audio onsets (gunfire) and cuts (kill-cams); less raw motion |
+| `moba` | Chat and motion during team fights; ignores cuts |
+| `horror` | Sudden audio and screams; motion barely matters |
+| `chatting` | What's said and how chat reacts |
+
+**Single weights** go on top of the preset:
+
+```toml
+[detect.weights]
+"chat.velocity" = 2.0   # my chat is huge and reliable
+"video.motion" = 0       # 0 disables a signal in scoring
+```
+
+**Shape of clips:**
+
+```toml
+[detect.short]
+count = 8           # or "auto"
+max_s = 60          # TikTok-friendly
+pre_roll_max_s = 15 # less build-up
+```
+
+All settings are listed in [configuration.md](configuration.md#detect).
+
+**Adding a preset.** Drop a `<name>.toml` with a `[weights]` table into `core/buckclips/detect/presets/` and send a PR. A preset tuned for one game genre is a great first contribution.

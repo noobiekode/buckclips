@@ -86,6 +86,69 @@ class SignalSettings(_Section):
     )
 
 
+class ShortClipSettings(_Section):
+    count: int | Literal["auto"] = Field(
+        description='Shorts to produce; "auto" ≈ one per 10 min (4-15).'
+    )
+    min_s: float = Field(gt=0, description="Minimum short length (s).")
+    max_s: float = Field(gt=0, description="Maximum short length (s).")
+    candidate_multiplier: float = Field(
+        ge=1, description="Candidates kept per wanted clip, for the LLM to choose from."
+    )
+    min_gap_s: float = Field(ge=0, description="Minimum distance between two peaks (s).")
+    pre_roll_min_s: float = Field(ge=0, description="Always show at least this much build-up.")
+    pre_roll_max_s: float = Field(ge=0, description="Never walk back further than this.")
+    post_roll_min_s: float = Field(ge=0, description="Always keep this much reaction.")
+    post_roll_max_s: float = Field(ge=0, description="Never extend past the peak further.")
+    calm_fraction: float = Field(
+        gt=0, lt=1, description="Clip edges are where the score drops below this × peak."
+    )
+    snap_window_s: float = Field(ge=0, description="How far a boundary may move to snap (s).")
+    max_overlap: float = Field(ge=0, le=1, description="Max overlap between kept clips.")
+
+
+class LongClipSettings(_Section):
+    count: int | Literal["auto"] = Field(description='Long cuts; "auto" ≈ one per 45 min (1-5).')
+    min_s: float = Field(gt=0, description="Minimum long-cut length (s).")
+    max_s: float = Field(gt=0, description="Maximum long-cut length (s).")
+    static_boundary_s: float = Field(
+        gt=0, description="A static screen this long (menu/lobby/BRB) splits segments."
+    )
+
+
+class DetectSettings(_Section):
+    preset: str = Field(description="Weight preset: default, fps, moba, horror, chatting, …")
+    weights: dict[str, float] = Field(
+        default_factory=dict, description="Per-signal weight overrides on top of the preset."
+    )
+    baseline_window_s: float = Field(gt=0, description="Rolling baseline for normalisation.")
+    z_cap: float = Field(gt=0, description="Robust z-score treated as full strength.")
+    agreement_bonus: float = Field(ge=0, description="Bonus per extra agreeing signal.")
+    static_penalty: float = Field(ge=0, le=1, description="Score reduction on static screens.")
+    smooth_sigma_s: float = Field(ge=0, description="Gaussian smoothing of the fused score.")
+    chat_lag_s: float | Literal["auto"] = Field(description="Chat delay; auto = estimate per VOD.")
+    chat_lag_min_s: float = Field(ge=0, description="Lower bound for the estimated lag.")
+    chat_lag_max_s: float = Field(ge=0, description="Upper bound for the estimated lag.")
+    chat_lag_default_s: float = Field(ge=0, description="Lag used when estimation is unsure.")
+    chat_lag_min_correlation: float = Field(description="Minimum correlation to trust it.")
+    short: ShortClipSettings
+    long: LongClipSettings
+
+    def effective_weights(self) -> dict[str, float]:
+        """Preset weights with ``weights`` overrides applied.
+
+        Raises:
+            ValueError: Unknown preset name.
+        """
+        res = resources.files("buckclips.detect").joinpath("presets", f"{self.preset}.toml")
+        if not res.is_file():
+            raise ValueError(f"unknown detect preset '{self.preset}'")
+        preset = tomllib.loads(res.read_text(encoding="utf-8"))
+        weights = {str(k): float(v) for k, v in preset.get("weights", {}).items()}
+        weights.update(self.weights)
+        return weights
+
+
 class RenderSettings(_Section):
     max_height: int = Field(gt=0, description="Maximum output height.")
     max_fps: float = Field(gt=0, description="Source frame rate is kept up to this cap.")
@@ -129,6 +192,7 @@ class Settings(_Section):
     ingest: IngestSettings
     transcribe: TranscribeSettings
     signals: SignalSettings
+    detect: DetectSettings
     render: RenderSettings
     chat: ChatSettings
     models: ModelRoles

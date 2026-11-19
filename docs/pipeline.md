@@ -11,7 +11,8 @@ Stage order for `buckclips run`:
 | 3 | `ingest.chat` | `chat.json` | ✅ A2 (file import, YouTube) |
 | 4 | `transcribe` | `transcript.json` | ✅ A3 |
 | 5 | `signals` | `signals/*.json`, `signals/index.json` | ✅ A4 |
-| 6 | `detect` | `candidates.json`, `plans/*.json` | planned (A5–A6) |
+| 6 | `detect.candidates` | `candidates.json`, `timeline.json`, `timeline.html` | ✅ A5 |
+| 6b | `detect.rank` | `selection.json` (LLM rerank + vision) | planned (A6) |
 | 7 | `ingest.ranges` | `media/ranges/*` | planned (A7) |
 | 8 | `layout` | updates plans with layout | planned (A9) |
 | 9 | `render` | `clips/*/video.mp4` | planned (A7–A8) |
@@ -142,3 +143,24 @@ Each `SignalSeries` contains:
 See [`signals/README.md`](../core/buckclips/signals/README.md) for every built-in signal.
 
 **Fails only when** the stage itself can't read its inputs. An individual signal that fails or has no data is marked unavailable, with a warning or note.
+
+## `detect.candidates`
+
+**What:** fuses the signals into one highlight score and proposes short and long clip candidates.
+
+| | |
+|---|---|
+| Inputs | `source.json`, `transcript.json`, `signals/` (all series) |
+| Outputs | `candidates.json` ([`Candidates`](../core/buckclips/models/candidates.py)), `timeline.json` ([`Timeline`](../core/buckclips/models/candidates.py)), `timeline.html` |
+| Config | `detect` |
+
+Each candidate in `candidates.json` has:
+
+- `id`, `kind` (`short` / `long`), `start`, `end`, `peak`;
+- `signal_score` and `score`;
+- `categories`;
+- `why`: agreeing signals, per-signal contributions, chat lag and boundary notes.
+
+`notes` lists missing signals and shortfalls.
+
+**Never fails** for lack of signals: with none usable, it writes empty candidate lists and a warning. See [highlight-detection.md](highlight-detection.md).
