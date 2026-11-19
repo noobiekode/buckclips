@@ -21,3 +21,15 @@ BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER=chrome buckclips run <url>
 ```
 
 Also make sure a JavaScript runtime (`deno`) is installed, and that yt-dlp is recent (`buckclips doctor` shows its version).
+
+## "This link is a playlist or channel"
+
+buckclips clips one video at a time. Open the specific VOD and copy its URL. On Twitch, that's `https://www.twitch.tv/videos/<id>`.
+
+## "The stream just ended and the platform is still processing the VOD"
+
+Platforms publish an incomplete VOD for a while after a stream ends: formats and chat replay are missing. Wait (usually minutes, sometimes hours) and run again.
+
+## Chat isn't used
+
+Run `cat <project>/chat.json | head`. If `available` is `false`, its `note` says why. YouTube chat replay is fetched automatically. For Twitch or Kick, export the chat with [TwitchDownloader](https://github.com/lay295/TwitchDownloader) (`chatdownload` to JSON) and pass `--chat chat.json`.

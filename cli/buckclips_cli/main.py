@@ -14,6 +14,10 @@ from rich.table import Table
 import buckclips
 from buckclips.config import Settings, load_settings
 from buckclips.doctor import CheckStatus, run_checks
+from buckclips.ingest import INGEST_STAGES, IngestError
+from buckclips.pipeline import PipelineError, Stage, Workspace, run_pipeline
+from buckclips.project import open_project
+from buckclips_cli.progress import StageProgress
 
 app = typer.Typer(
     name="buckclips",
@@ -90,3 +94,51 @@ def config_show() -> None:
     """Print the effective settings (all layers merged) as JSON."""
     # Settings never contain secrets (keys come from env only), so a full dump is safe.
     console.print_json(json.dumps(_settings().model_dump(mode="json")))
+
+
+RIGHTS_NOTICE = "[dim]Reminder: only clip content you own or have permission to use.[/]"
+
+
+def _run_stages(ws: Workspace, settings: Settings, stages: tuple[Stage, ...], force: bool) -> None:
+    console.print(f"Project: [bold]{ws.root}[/]")
+    try:
+        with StageProgress(console) as progress:
+            run_pipeline(
+                ws,
+                settings,
+                stages,
+                force=[s.name for s in stages] if force else (),
+                progress=progress,
+            )
+    except PipelineError as exc:
+        cause = exc.__cause__
+        if isinstance(cause, IngestError):
+            err_console.print(f"[red]Error:[/] {cause.message}")
+            if cause.hint:
+                err_console.print(f"[dim]hint: {cause.hint}[/]")
+        else:
+            err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(1) from exc
+
+
+@app.command()
+def ingest(
+    source: Annotated[
+        str, typer.Argument(help="Video URL (YouTube, Twitch, Kick, …) or local file.")
+    ],
+    chat: Annotated[
+        Path | None,
+        typer.Option(
+            "--chat",
+            exists=True,
+            dir_okay=False,
+            help="Chat replay file (TwitchDownloader JSON, yt-dlp live_chat.json, or JSONL).",
+        ),
+    ] = None,
+    force: Annotated[bool, typer.Option("--force", help="Re-run even if cached.")] = False,
+) -> None:
+    """Download or read a source and prepare analysis media and chat."""
+    settings = _settings()
+    console.print(RIGHTS_NOTICE)
+    ws = open_project(source, settings, chat_file=chat)
+    _run_stages(ws, settings, INGEST_STAGES, force)

@@ -17,6 +17,7 @@ dependencies = [
     "platformdirs>=4.2",
     "python-dotenv>=1.0",
     "numpy>=1.26",
+    "yt-dlp[default]>=2026.10.26",
 ]
 
 [project.optional-dependencies]

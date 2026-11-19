@@ -1,18 +1,18 @@
 # Pipeline stages
 
-> This page grows with each milestone. Each stage section lists its **inputs**, its **output artifact**, its **failure behaviour** and the **config sections** that affect its cache key.
+> This page grows with each milestone. Each stage lists its **inputs**, its **outputs**, its **failure behaviour** and the **config sections** in its cache key. The JSON formats are defined by the Pydantic models in [`core/buckclips/models/`](../core/buckclips/models/).
 
 Stage order for `buckclips run`:
 
 | # | Stage | Output | Status |
 |---|---|---|---|
-| 1 | `ingest.probe` | `source.json` | planned (A2) |
-| 2 | `ingest.analysis` | `media/audio.wav`, `media/proxy.mp4` | planned (A2) |
-| 3 | `ingest.chat` | `chat.json` | planned (A2, A11) |
+| 1 | `ingest.probe` | `source.json` | ✅ A2 |
+| 2 | `ingest.analysis` | `media.json`, `media/audio.wav`, `media/proxy.*` | ✅ A2 |
+| 3 | `ingest.chat` | `chat.json` | ✅ A2 (file import, YouTube) |
 | 4 | `transcribe` | `transcript.json` | planned (A3) |
 | 5 | `signals` | `signals/*.json`, `timeline.json` | planned (A4) |
 | 6 | `detect` | `candidates.json`, `plans/*.json` | planned (A5–A6) |
-| 7 | `ingest.ranges` | `media/ranges/*` | planned (A2/A7) |
+| 7 | `ingest.ranges` | `media/ranges/*` | planned (A7) |
 | 8 | `layout` | updates plans with layout | planned (A9) |
 | 9 | `render` | `clips/*/video.mp4` | planned (A7–A8) |
 | 10 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
@@ -20,5 +20,81 @@ Stage order for `buckclips run`:
 ## General rules
 
 - Artifacts are written atomically. A crash never leaves a half-written JSON file.
-- A stage that fails records `status: failed` and an error message in `manifest.json`. Later stages don't run, and earlier results are kept.
+- A failing stage records `status: failed` plus the error in `manifest.json`. Later stages don't run, and earlier results are kept.
 - Optional inputs (chat, faces, LLM) never fail a run. The stage records a warning and continues.
+
+---
+
+## `ingest.probe`
+
+**What:** reads metadata about the input and decides the download mode.
+
+| | |
+|---|---|
+| Inputs | the project's `source` (URL or path, from `manifest.json`) |
+| Output | `source.json` ([`SourceInfo`](../core/buckclips/models/source.py)) |
+| Config | `ingest` |
+
+`source.json` contains:
+
+- `kind`: `url` or `local`;
+- `input`, `platform`, `video_id`, `title`, `uploader`, `duration`;
+- `live_status`;
+- `chapters`: on Twitch these are game changes;
+- `heatmap`: YouTube "most replayed";
+- `thumbnail_url`;
+- `has_live_chat`;
+- `download_mode`: `local`, `full` or `staged`.
+
+**Fails when:**
+
+- the URL is a playlist or channel;
+- the stream is live or upcoming;
+- the VOD is still processing (`post_live`);
+- the video is private, region-locked or subscriber-only;
+- the platform's bot check triggers (the hint says to use cookies);
+- the local file has no audio track.
+
+## `ingest.analysis`
+
+**What:** produces the media every analysis stage reads.
+
+| | |
+|---|---|
+| Inputs | `source.json` |
+| Outputs | `media.json` ([`MediaFiles`](../core/buckclips/models/source.py)), `media/audio.wav`, `media/proxy.*`, and in `full` mode `media/source.*` |
+| Config | `ingest`, `paths` |
+
+- **`audio.wav`:** 16 kHz mono 16-bit PCM of the main audio track (commentary and dub tracks are skipped).
+- **Proxy:** ≤ `proxy_height` px, ≤ 30 fps, silent.
+- **`render_source`:** where full-quality frames come from: the original file for `local`, `media/source.*` for `full`, and `null` for `staged`.
+
+**Fails when:** the download fails, or ffmpeg can't decode the file.
+
+## `ingest.chat`
+
+**What:** produces normalised chat replay, if any.
+
+| | |
+|---|---|
+| Inputs | `source.json`, `inputs/chat_import` (if the user passed `--chat`) |
+| Output | `chat.json` ([`ChatLog`](../core/buckclips/models/chat.py)), **always written** |
+| Config | `chat` |
+
+The stage tries these, in order:
+
+1. An imported chat file.
+2. Built-in fetchers: YouTube `live_chat` via yt-dlp.
+3. Plugin fetchers. Experimental ones (Twitch, Kick) run only with `chat.experimental_fetchers = true`.
+
+When none of them produce chat, it writes `available: false` with a note.
+
+Each message has:
+
+- `t`: seconds from the start of the VOD;
+- `author`: a hashed name;
+- `text`;
+- `emotes`;
+- `kind`: message, paid, membership or system.
+
+**Fails only when** an explicitly imported chat file can't be parsed. Fetcher errors become warnings.

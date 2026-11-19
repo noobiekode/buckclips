@@ -3,8 +3,8 @@
 Extension points are discovered through Python entry points ([ADR 0010](decisions/0010-job-queue-and-plugin-entry-points.md)), so you can ship an extension as a separate package without forking. Guides are added as each extension point lands.
 
 - [Add a pipeline stage](#add-a-pipeline-stage)
-- Add a download source (A2)
-- Add a chat source plugin (A2 / A11)
+- [Add a download source](#add-a-download-source)
+- [Add a chat source plugin](#add-a-chat-source-plugin)
 - Add a signal to the highlight scorer (A4)
 - Add a layout (A9)
 - Add a caption style (A8)
@@ -67,3 +67,50 @@ def test_word_count(tmp_path, settings):
 - Never read files you didn't declare in `inputs`; otherwise caching becomes wrong.
 - Write only via `write_model` / `write_json_atomic`, which are atomic.
 - Raise on real failure. Use `ctx.warn` for optional inputs that are missing, and `ctx.mark_partial(reason)` when you degrade (e.g. the LLM budget was reached).
+
+## Add a download source
+
+buckclips downloads through [yt-dlp](https://github.com/yt-dlp/yt-dlp), which already supports 1000+ sites. If a site isn't supported:
+
+1. **Best:** add an extractor to yt-dlp upstream, so everyone benefits.
+2. **Local or private sites:** write a [yt-dlp extractor plugin](https://github.com/yt-dlp/yt-dlp#plugins). This is a package with a `yt_dlp_plugins/extractor/` namespace module. Install it into the same environment (`uv pip install ./my-plugin`); yt-dlp loads it automatically and buckclips needs no changes.
+3. **Not a website at all** (for example a capture card or a NAS): export a file and pass its path. Local files are first-class inputs.
+
+## Add a chat source plugin
+
+Chat fetchers implement the `ChatSource` protocol and are registered as an entry point ([ADR 0008](decisions/0008-chat-sources.md)):
+
+```python
+# my_chat_plugin/__init__.py
+from pathlib import Path
+
+from buckclips.config import Settings
+from buckclips.ingest.chat import author_id
+from buckclips.models import ChatMessage, SourceInfo
+
+
+class MyPlatformChat:
+    name = "myplatform"
+    experimental = True  # True if it relies on undocumented endpoints
+
+    def supports(self, source: SourceInfo) -> bool:
+        return source.platform == "MyPlatform"
+
+    def fetch(self, source: SourceInfo, settings: Settings, workdir: Path) -> list[ChatMessage]:
+        rows = ...  # call the platform
+        return [
+            ChatMessage(t=r["offset"], author=author_id(r["user"]), text=r["text"]) for r in rows
+        ]
+```
+
+```toml
+# my_chat_plugin/pyproject.toml
+[project.entry-points."buckclips.chat_sources"]
+myplatform = "my_chat_plugin:MyPlatformChat"
+```
+
+**Rules:**
+
+- Mark anything that uses undocumented or unofficial endpoints `experimental = True`. It then only runs when the user sets `chat.experimental_fetchers = true`.
+- Raise freely: the pipeline catches every plugin exception and continues without chat.
+- Hash author names with `author_id()`. buckclips never stores chatter names.

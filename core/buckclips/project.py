@@ -1,0 +1,61 @@
+"""Create or reopen the workspace for a source.
+
+Front-ends call :func:`open_project` and then :func:`buckclips.pipeline.run_pipeline`;
+this keeps "which folder does this URL live in" in one place.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+
+from buckclips.config import Settings
+from buckclips.ingest import import_chat_file, is_local_source
+from buckclips.pipeline import Workspace, make_project_id
+
+
+def normalise_source(source: str) -> str:
+    """Absolute path for local files (so ``./a.mp4`` and ``a.mp4`` match), URL as-is."""
+    if is_local_source(source):
+        return str(Path(source).expanduser().resolve())
+    return source.strip()
+
+
+def _url_label(url: str) -> str:
+    """Readable label for a URL, e.g. ``youtube-jNQXAC9IVRw`` or ``twitch-videos-123``."""
+    parsed = urlparse(url)
+    host = parsed.netloc.lower().removeprefix("www.").removeprefix("m.")
+    site = host.split(".")[-2] if host.count(".") >= 1 else host
+    video = parse_qs(parsed.query).get("v", [None])[0]
+    if video:
+        return f"{site}-{video}"
+    tail = [p for p in parsed.path.split("/") if p][-2:]
+    return "-".join([site, *tail]) if tail else site
+
+
+def open_project(
+    source: str,
+    settings: Settings,
+    *,
+    project_id: str | None = None,
+    chat_file: Path | None = None,
+) -> Workspace:
+    """Open (or create) the project workspace for ``source``.
+
+    Args:
+        source: URL or local file path.
+        settings: Effective settings (for ``paths.workspace_root``).
+        project_id: Explicit id; defaults to a stable id derived from the source.
+        chat_file: Chat replay file to import (copied into the workspace).
+
+    Returns:
+        The workspace.
+    """
+    normalised = normalise_source(source)
+    title = Path(normalised).stem if is_local_source(normalised) else _url_label(normalised)
+    pid = project_id or make_project_id(normalised, title)
+    root = settings.paths.workspace_root.expanduser() / pid
+    ws = Workspace.open_or_create(root, source=normalised)
+    if chat_file is not None:
+        import_chat_file(ws.root, chat_file)
+    return ws

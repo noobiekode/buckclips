@@ -14,3 +14,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.media`: ffmpeg discovery preferring libass builds, ffprobe wrapper (rotation, VFR, secondary audio tracks), encoder probing (VideoToolbox → NVENC/QSV → x264), two-level filter escaping.
 - `buckclips doctor`: checks Python, ffmpeg/filters/libass, encoder, yt-dlp, JS runtime, transcription backend and API keys, with fixes.
 - Generated configuration reference (`docs/configuration.md`).
+- `buckclips.ingest`: `ingest.probe`, `ingest.analysis`, `ingest.chat` stages; yt-dlp downloads in a killable child process; full / staged / local download modes; 16 kHz audio and low-res proxy derivation; friendly errors for playlists, live/processing VODs, bot checks.
+- Chat import from buckclips JSONL, TwitchDownloader JSON and yt-dlp YouTube `live_chat.json`; YouTube chat fetched automatically; `buckclips.chat_sources` plugin entry point with failure isolation.
+- `buckclips ingest <url-or-file> [--chat FILE]` command with live progress.
+- `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
