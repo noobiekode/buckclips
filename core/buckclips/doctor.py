@@ -18,6 +18,7 @@ from enum import StrEnum
 
 from buckclips.config import Settings
 from buckclips.media import MediaToolError, find_tools, select_encoder
+from buckclips.media.tools import FFMPEG_FULL_DIRS
 
 MIN_FFMPEG_MAJOR = 6
 
@@ -61,6 +62,41 @@ def _brew_or(apt: str, brew: str) -> str:
     return brew if sys.platform == "darwin" else apt
 
 
+def libass_fix(settings: Settings, platform_name: str | None = None) -> str:
+    """The exact steps to get an ffmpeg with libass on this machine.
+
+    Homebrew's ``ffmpeg`` formula has no libass, so every Mac user hits this; the
+    keg-only ``ffmpeg-full`` formula has it and installs alongside without touching
+    PATH, which is why discovery looks in its keg directory (ADR 0019).
+    """
+    plat = platform_name or sys.platform
+    pinned = settings.paths.ffmpeg
+    if pinned is not None:
+        full = next((d / "ffmpeg" for d in FFMPEG_FULL_DIRS if (d / "ffmpeg").is_file()), None)
+        target = f" Use {full}, or remove" if full else " Remove"
+        return (
+            f"paths.ffmpeg is pinned to {pinned}, which has no libass.{target} the "
+            "paths.ffmpeg setting (or BUCKCLIPS_PATHS__FFMPEG) so buckclips can pick a "
+            "build with libass, then re-run `buckclips doctor`."
+        )
+    if plat == "darwin":
+        return (
+            "brew install ffmpeg-full — it installs next to Homebrew's ffmpeg (keg-only: "
+            "nothing to unlink, no PATH change) and buckclips uses it automatically. "
+            "Then re-run `buckclips doctor`."
+        )
+    if plat.startswith("win"):
+        return (
+            "winget install Gyan.FFmpeg (the full build includes libass), open a new "
+            "terminal, then re-run `buckclips doctor`."
+        )
+    return (
+        "Install your distribution's ffmpeg (sudo apt install ffmpeg / sudo dnf install "
+        "ffmpeg; both include libass) or set paths.ffmpeg to a build with libass, then "
+        "re-run `buckclips doctor`."
+    )
+
+
 def check_python() -> Check:
     ver = ".".join(map(str, sys.version_info[:3]))
     return Check("python", CheckStatus.OK, f"{ver} ({platform.machine()})")
@@ -99,13 +135,8 @@ def check_ffmpeg(settings: Settings) -> list[Check]:
             CheckStatus.OK if tools.has_libass else CheckStatus.WARN,
             "subtitles filter available"
             if tools.has_libass
-            else "this ffmpeg has no libass: clips will render without burned-in captions",
-            None
-            if tools.has_libass
-            else _brew_or(
-                "Install an ffmpeg built with --enable-libass.",
-                "brew install ffmpeg-full  (buckclips finds it automatically)",
-            ),
+            else f"{tools.ffmpeg} has no libass: clips will render WITHOUT burned-in captions",
+            None if tools.has_libass else libass_fix(settings),
         )
     )
     choice = select_encoder(tools, settings.resolved_cache_dir(), settings.render.encoder)

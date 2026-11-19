@@ -10,6 +10,7 @@ Most people want the CLI (`pip install buckclips`). Install this package directl
 |---|---|
 | `buckclips.models` | Pydantic models for every artifact and the edit plan |
 | `buckclips.config` | Layered settings (defaults → user → project → env → flags) |
+| `buckclips.redact` | Removes API keys from artifacts, logs and errors (ADR 0020) |
 | `buckclips.pipeline` | Workspace, stage registry, cache keys, runner, progress events |
 | `buckclips.media` | ffmpeg/ffprobe discovery, probing, encoder detection, filter escaping |
 | `buckclips.ingest` | Download sources (yt-dlp, local files) and chat logs |

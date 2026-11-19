@@ -1,7 +1,5 @@
 # AI and transcription providers
 
-> Filled in with milestones A3 (transcription) and A6 (LLM providers).
-
 ## LLM providers
 
 buckclips calls LLMs through [LiteLLM](https://docs.litellm.ai/docs/providers), so any provider LiteLLM supports works once you set its key and model strings. Models are chosen **by role**:
@@ -33,13 +31,18 @@ You can also set them in `.env` with `BUCKCLIPS_MODELS__RANK=...`. Any [LiteLLM 
 
 Every run has an LLM budget, `cost.max_usd_per_run` (default **$1.00**; `0` disables it). It works like this:
 
-- **Before LLM review**, the CLI shows a worst-case estimate. It asks for confirmation when the estimate is above `cost.confirm_above_usd` (default $0.50); `--yes` skips the question.
+- **Before LLM review**, the CLI shows a worst-case estimate. It asks for confirmation when the estimate is above `cost.confirm_above_usd` (default $0.50) and it's running in a terminal. `--yes` skips the question; without a terminal (CI, scripts) it never waits, so automation is never blocked.
+- **`--max-cost USD`** overrides the cap for one run (`0` removes it). `BUCKCLIPS_COST__MAX_USD_PER_RUN` does the same from the environment.
 - **Before each call**, its worst case is checked against what's left of the budget. If the budget runs out, the run finishes **gracefully with partial results**: unreviewed clips keep their signal ranking, and the reason is shown.
 - **Every call is logged** to `<project>/llm_calls.jsonl` (no content), and totals go to `<project>/run_summary.json`.
 
 Prices come from the `[pricing]` table in config, falling back to LiteLLM's built-in price list. A model with no known price is budgeted at a conservative fallback rate (`cost.unpriced_*_per_mtok`), and the CLI warns you.
 
 Typical spend with the defaults is a few US cents per hour of VOD. Most of it is the comparative rerank and the vision review of about 1.5× the number of shorts you asked for.
+
+### API keys
+
+Keys are read from the environment, or from `.env` in the current directory (git-ignored; copy `.env.example`). They are never part of the settings, so `buckclips config show` can't print them. Provider errors sometimes quote a key back; buckclips redacts key values and key-shaped strings from every artifact, `llm_calls.jsonl`, log record and error message before it's written or shown (ADR 0020).
 
 ### Adding a provider
 

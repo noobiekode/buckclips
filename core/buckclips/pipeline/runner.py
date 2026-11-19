@@ -25,6 +25,7 @@ from buckclips.pipeline.events import (
 )
 from buckclips.pipeline.stage import Stage, StageContext
 from buckclips.pipeline.workspace import Workspace
+from buckclips.redact import redact
 
 log = logging.getLogger(__name__)
 
@@ -147,7 +148,7 @@ def run_pipeline(
                 raise RuntimeError(f"stage did not write declared outputs: {missing}")
         except Exception as exc:
             record.status = StageStatus.FAILED
-            record.error = f"{type(exc).__name__}: {exc}"
+            record.error = redact(f"{type(exc).__name__}: {exc}")
             record.warnings = ctx.warnings
             record.finished_at = datetime.now(UTC)
             record.duration_s = round(time.monotonic() - t0, 3)

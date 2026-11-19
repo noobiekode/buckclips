@@ -337,3 +337,22 @@ def test_estimate_cost(ranked_ws: Workspace, settings: Settings, keys: None) -> 
     est = estimate_cost(ranked_ws.root, settings)
     assert est["ready"] and est["total_usd"] > 0
     assert set(est["by_role"]) == {"bulk", "rank", "vision"}
+
+
+def test_rank_stage_never_writes_api_key(
+    ranked_ws: Workspace, settings: Settings, keys: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    key = "sk-ant-api03-LEAKleakLEAKleak0123456789abcdef"
+    monkeypatch.setenv("ANTHROPIC_API_KEY", key)
+
+    def leaky(**_: Any) -> Any:
+        raise litellm.AuthenticationError(
+            message=f"invalid x-api-key {key}", llm_provider="anthropic", model="m"
+        )
+
+    _stub(monkeypatch, leaky)
+    run_pipeline(ranked_ws, settings, [DETECT_RANK])
+    files = [p for p in ranked_ws.root.rglob("*") if p.is_file()]
+    assert ranked_ws.path("llm_calls.jsonl") in files
+    for path in files:
+        assert key.encode() not in path.read_bytes(), path

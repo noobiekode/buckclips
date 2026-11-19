@@ -23,6 +23,7 @@ from pydantic import BaseModel, ValidationError
 
 from buckclips.config import Settings
 from buckclips.providers.cost import BudgetExceededError, CallRecord, CostMeter
+from buckclips.redact import redact
 
 log = logging.getLogger(__name__)
 
@@ -68,7 +69,7 @@ def provider_ready(model: str) -> tuple[bool, list[str]]:
 
         info = litellm.validate_environment(model=model)
     except Exception as exc:  # unknown provider string, etc.
-        return False, [f"cannot validate model '{model}': {exc}"]
+        return False, [redact(f"cannot validate model '{model}': {exc}")]
     return bool(info.get("keys_in_environment")), list(info.get("missing_keys") or [])
 
 
@@ -146,6 +147,9 @@ class LLM:
         """
         import litellm
 
+        # Keeps LiteLLM from printing its own debug banners (which can include request
+        # details) on errors; our redacted error is what the user sees.
+        litellm.suppress_debug_info = True
         model = self.model_for(role)
         ok, reason = self.available(role)
         if not ok:
@@ -192,6 +196,9 @@ class LLM:
                     timeout=600,
                 )
             except Exception as exc:
+                # Provider errors can quote the key back; redact before truncating so a
+                # key cut at the limit can't slip under the pattern length.
+                message = redact(str(exc))
                 self.meter.record(
                     CallRecord(
                         stage=stage,
@@ -199,11 +206,11 @@ class LLM:
                         model=model,
                         status="error",
                         attempt=attempt,
-                        error=str(exc)[:300],
+                        error=message[:300],
                         duration_s=round(time.monotonic() - t0, 2),
                     )
                 )
-                raise ProviderError(f"{model}: {exc}") from exc
+                raise ProviderError(f"{model}: {message}") from exc
 
             usage = getattr(resp, "usage", None)
             in_tok = int(getattr(usage, "prompt_tokens", 0) or est_in)

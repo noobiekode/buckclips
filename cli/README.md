@@ -5,6 +5,7 @@ The command-line interface for buckclips. See the [project README](../README.md)
 ```bash
 buckclips doctor             # check ffmpeg, encoders, optional extras
 buckclips run <url-or-file>  # full pipeline
+buckclips run <url> --yes --max-cost 0.25 --max-height 720   # unattended, capped
 buckclips --help
 ```
 

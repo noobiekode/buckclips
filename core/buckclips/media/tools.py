@@ -18,7 +18,7 @@ from pathlib import Path
 REQUIRED_FILTERS = ("ebur128", "loudnorm", "scdet", "sendcmd", "crop", "scale", "overlay")
 CAPTION_FILTER = "subtitles"  # needs libass
 
-_FULL_BUILD_DIRS = (
+FFMPEG_FULL_DIRS = (
     Path("/opt/homebrew/opt/ffmpeg-full/bin"),
     Path("/usr/local/opt/ffmpeg-full/bin"),
 )
@@ -71,7 +71,7 @@ def _parse_list(output: str) -> frozenset[str]:
 def _candidate_ffmpegs(explicit: Path | None) -> list[Path]:
     if explicit is not None:
         return [explicit]
-    found = [d / "ffmpeg" for d in _FULL_BUILD_DIRS if (d / "ffmpeg").is_file()]
+    found = [d / "ffmpeg" for d in FFMPEG_FULL_DIRS if (d / "ffmpeg").is_file()]
     on_path = shutil.which("ffmpeg")
     if on_path:
         found.append(Path(on_path))

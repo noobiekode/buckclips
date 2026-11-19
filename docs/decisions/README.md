@@ -23,3 +23,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0017](0017-configuration-system.md) | Configure through one typed Settings model, layered from TOML, environment and flags |
 | [0018](0018-face-detection-licensing.md) | Detect faces with OpenCV YuNet, not YOLO/ultralytics |
 | [0019](0019-ffmpeg-build-requirements.md) | Require FFmpeg with libass, and detect and explain missing features |
+| [0020](0020-secret-redaction-at-sinks.md) | Keep API keys out of every output by redacting at the sinks |

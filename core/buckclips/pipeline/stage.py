@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from buckclips.pipeline.events import ProgressCallback, ProgressEvent, ProgressKind
+from buckclips.redact import redact
 
 if TYPE_CHECKING:
     from buckclips.config import Settings
@@ -47,6 +48,7 @@ class StageContext:
 
     def warn(self, message: str) -> None:
         """Record a non-fatal warning (shown to the user, stored in the manifest)."""
+        message = redact(message)
         self.warnings.append(message)
         self._progress(
             ProgressEvent(stage=self.stage_name, kind=ProgressKind.WARNING, message=message)
@@ -54,7 +56,7 @@ class StageContext:
 
     def mark_partial(self, reason: str) -> None:
         """Declare that the stage finished with degraded output (e.g. budget hit)."""
-        self.partial_reason = reason
+        self.partial_reason = redact(reason)
         self.warn(reason)
 
 

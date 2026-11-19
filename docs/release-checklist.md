@@ -1,0 +1,20 @@
+# Release checklist
+
+Work through this before tagging a release. Items marked **(v0.1)** only apply to the first public release.
+
+## Before the first public release (v0.1)
+
+- [ ] **(v0.1)** Replace the placeholder contact address in [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) (`conduct@buckclips.dev`, marked `TODO(maintainer)`) with the dedicated project email.
+- [ ] **(v0.1)** Enable GitHub private vulnerability reporting (referenced by [`SECURITY.md`](../SECURITY.md)).
+- [ ] **(v0.1)** Replace the README demo GIF placeholder.
+- [ ] **(v0.1)** Verify the README quickstart takes under 5 minutes on a clean Mac (milestone A12).
+
+## Every release
+
+- [ ] `uv run ruff check . && uv run ruff format --check . && uv run mypy core cli && uv run pytest --run-slow` pass.
+- [ ] `buckclips doctor` is all `ok` on a clean macOS machine (including `captions (libass)` after `brew install ffmpeg-full`).
+- [ ] `docs/configuration.md` is regenerated (`uv run python scripts/gen_config_docs.py`) and has no diff.
+- [ ] No secrets in the repository: `git ls-files | xargs grep -nE 'sk-ant-|sk-proj-|gsk_|AIza'` finds nothing, and `.env` is untracked.
+- [ ] `grep -rn "TODO(maintainer)\|TODO(v0" .` shows nothing that blocks this release.
+- [ ] `CHANGELOG.md`: move *Unreleased* to the new version with today's date.
+- [ ] Version bumped in `core/pyproject.toml` and `cli/pyproject.toml` (`buckclips.__version__` reads it from package metadata).

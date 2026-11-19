@@ -10,6 +10,8 @@ from typing import Any, TypeVar
 
 from pydantic import BaseModel
 
+from buckclips.redact import redact
+
 M = TypeVar("M", bound=BaseModel)
 
 
@@ -17,8 +19,10 @@ def write_text_atomic(path: Path, text: str) -> None:
     """Write ``text`` to ``path`` so readers never observe a partial file.
 
     The data goes to a temporary file in the same directory (same filesystem,
-    so ``os.replace`` is atomic) and is then renamed over the target.
+    so ``os.replace`` is atomic) and is then renamed over the target. Secrets are
+    redacted first (see :mod:`buckclips.redact`): every artifact goes through here.
     """
+    text = redact(text)
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
     try:

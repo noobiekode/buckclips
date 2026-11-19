@@ -28,7 +28,7 @@ An LLM then ranks the best candidates and reviews their frames. Every clip recor
 > Coming with v0.1. Planned flow:
 
 ```bash
-# macOS
+# macOS (ffmpeg-full, not ffmpeg: Homebrew's plain ffmpeg can't burn in captions)
 brew install uv ffmpeg-full deno
 git clone https://github.com/noobiekode/buckclips && cd buckclips
 cp .env.example .env              # add ANTHROPIC_API_KEY (or any LiteLLM provider key)
@@ -37,13 +37,23 @@ uv run buckclips doctor           # checks ffmpeg, encoders, keys
 uv run buckclips run "https://www.twitch.tv/videos/..."
 ```
 
+> **macOS and captions:** Homebrew's `ffmpeg` is built without libass, so captions can't be burned in. Install `ffmpeg-full` as above; it sits next to `ffmpeg` and buckclips finds it automatically. `buckclips doctor` tells you if this is missing. See [troubleshooting](docs/troubleshooting.md#captions-are-missing--ffmpeg-has-no-libass).
+
+Useful flags for `buckclips run`:
+
+| Flag | What it does |
+|---|---|
+| `--yes` | Don't ask before LLM spending. Without a terminal it never asks anyway. |
+| `--max-cost 2.50` | LLM spend cap for this run in USD (default $1.00 from config; `0` = no cap). |
+| `--max-height 720` | Highest resolution downloaded and rendered (default 1080). |
+
 ## Features (v0.1 target)
 
 - Download with yt-dlp (YouTube, Twitch, Kick and 1000+ sites), or use local files. Long VODs use a staged download, so only the needed parts are fetched at full quality.
 - Chat replay: YouTube via yt-dlp, any platform via chat-file import, and experimental Twitch/Kick fetchers.
 - Local transcription: mlx-whisper (Apple Silicon), faster-whisper (CUDA/CPU), or hosted APIs.
 - Multi-signal highlight scoring with configurable weights and genre presets.
-- Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap.
+- Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap. API keys stay in your environment and are redacted from every log and output file.
 - 9:16 layouts: facecam stacked over gameplay, gameplay with a facecam inset, motion-aware center crop. Automatic facecam detection with manual override.
 - Hardware encoding: VideoToolbox, NVENC, or x264.
 - Every clip is a JSON edit plan. Tweak it and re-render without re-running detection.
@@ -62,6 +72,7 @@ uv run buckclips run "https://www.twitch.tv/videos/..."
 - [Extending buckclips](docs/extending.md)
 - [Deployment](docs/deployment.md)
 - [Troubleshooting](docs/troubleshooting.md)
+- [Release checklist](docs/release-checklist.md)
 - [Architecture decisions](docs/decisions/)
 
 ## Contributing

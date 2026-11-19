@@ -10,5 +10,5 @@ In short:
 
 ## Reporting
 
-Report unacceptable behaviour privately to the maintainers at **conduct@buckclips.dev** <!-- TODO(maintainer): confirm contact address -->.
+Report unacceptable behaviour privately to the maintainers at **conduct@buckclips.dev** <!-- TODO(maintainer): placeholder, replace with the dedicated project email before v0.1 (docs/release-checklist.md) -->.
 All reports are reviewed promptly and kept confidential. Maintainers may remove, edit or reject contributions, and may temporarily or permanently ban contributors who violate this code, following the Contributor Covenant's enforcement guidelines.

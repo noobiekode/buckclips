@@ -24,7 +24,13 @@ All notable changes to this project are documented here. The format follows [Kee
 - `detect.rank` stage: batch scoring (bulk model), comparative rerank with line-id-only boundary moves and hooks (rank model), 8-frame contact-sheet vision review rejecting menus/lobbies/BRB (vision model), configurable final-score weights; graceful fallback to signal ranking without a key, on budget exhaustion, or on provider errors.
 - `buckclips run` shows an LLM cost estimate and asks above `cost.confirm_above_usd` (`--yes` to skip), shares one cost cap across the run, writes `run_summary.json` and prints spend.
 
+- API key redaction (ADR 0020): secret env values and key-shaped strings are removed from every artifact, `llm_calls.jsonl`, stage errors and warnings, log records (including LiteLLM's) and CLI errors.
+- `buckclips run --max-cost USD` overrides the per-run LLM cap; `--max-height PX` sets the download and render resolution cap (default 1080).
+- `docs/release-checklist.md`, including replacing the Code of Conduct contact placeholder before v0.1.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.
+- `buckclips doctor` gives an exact, platform-specific libass fix (macOS: `brew install ffmpeg-full`, keg-only, found automatically) and detects a `paths.ffmpeg` pin that blocks it.
+- The cost-confirmation prompt is documented as never blocking non-interactive runs; the budget error now mentions `--max-cost`.
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.

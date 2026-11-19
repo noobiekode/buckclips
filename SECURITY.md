@@ -18,7 +18,7 @@ We aim to acknowledge reports within 72 hours and to agree on a disclosure timel
 
 Things we treat as security issues:
 
-- Leaking API keys, for example into logs, artifacts or error messages.
+- Leaking API keys, for example into logs, artifacts or error messages. Keys are redacted at every output sink (ADR 0020); a leak past that is a bug.
 - Command or filter injection through URLs, file names, titles or chat content passed to FFmpeg or a shell.
 - Path traversal when writing workspace files.
 - Server-side request forgery or unauthenticated access in `buckclips serve` (Phase B).

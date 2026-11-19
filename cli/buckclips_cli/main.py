@@ -22,6 +22,7 @@ from buckclips.pipeline import PipelineError, Stage, Workspace, run_pipeline
 from buckclips.pipeline.stages import stages_until
 from buckclips.project import open_project, write_run_summary
 from buckclips.providers import CostMeter
+from buckclips.redact import install_log_redaction, redact
 from buckclips_cli.progress import StageProgress
 
 app = typer.Typer(
@@ -47,9 +48,9 @@ class _State:
     config_path: Path | None = None
 
 
-def _settings() -> Settings:
+def _settings(overrides: dict[str, Any] | None = None) -> Settings:
     try:
-        return load_settings(_State.config_path)
+        return load_settings(_State.config_path, overrides)
     except (ValidationError, FileNotFoundError) as exc:
         err_console.print(f"[red]Invalid configuration:[/] {exc}")
         raise typer.Exit(2) from exc
@@ -75,6 +76,7 @@ def main(
     ] = False,
 ) -> None:
     """buckclips command group."""
+    install_log_redaction()
     _State.config_path = config
 
 
@@ -125,11 +127,11 @@ def _run_stages(
     except PipelineError as exc:
         cause = exc.__cause__
         if isinstance(cause, IngestError):
-            err_console.print(f"[red]Error:[/] {cause.message}")
+            err_console.print(f"[red]Error:[/] {redact(cause.message)}")
             if cause.hint:
                 err_console.print(f"[dim]hint: {cause.hint}[/]")
         else:
-            err_console.print(f"[red]Error:[/] {exc}")
+            err_console.print(f"[red]Error:[/] {redact(str(exc))}")
         raise typer.Exit(1) from exc
 
 
@@ -240,11 +242,39 @@ def run(
         bool, typer.Option("--force", help="Re-run all stages even if cached.")
     ] = False,
     yes: Annotated[
-        bool, typer.Option("--yes", "-y", help="Don't ask before LLM spending.")
+        bool,
+        typer.Option(
+            "--yes", "-y", help="Don't ask before LLM spending (the cost cap still applies)."
+        ),
     ] = False,
+    max_cost: Annotated[
+        float | None,
+        typer.Option(
+            "--max-cost",
+            min=0,
+            metavar="USD",
+            help="LLM spend cap for this run, overriding cost.max_usd_per_run (0 = no cap).",
+        ),
+    ] = None,
+    max_height: Annotated[
+        int | None,
+        typer.Option(
+            "--max-height",
+            min=144,
+            metavar="PX",
+            help="Highest resolution downloaded and rendered, e.g. 720 or 1440 "
+            "(default from config: 1080).",
+        ),
+    ] = None,
 ) -> None:
     """Run the pipeline on a source (re-uses cached stages)."""
-    settings = _settings()
+    overrides: dict[str, Any] = {}
+    if max_cost is not None:
+        overrides["cost"] = {"max_usd_per_run": max_cost}
+    if max_height is not None:
+        overrides["ingest"] = {"max_height": max_height}
+        overrides["render"] = {"max_height": max_height}
+    settings = _settings(overrides)
     try:
         stages = stages_until(until)
     except ValueError as exc:

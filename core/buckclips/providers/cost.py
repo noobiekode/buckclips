@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from buckclips.config import ModelPrice, Settings
+from buckclips.redact import redact
 
 log = logging.getLogger(__name__)
 
@@ -113,7 +114,7 @@ class CostMeter:
             if cap is not None and self.spent_usd + worst > cap:
                 raise BudgetExceededError(
                     f"LLM budget reached (${self.spent_usd:.3f} spent, next call up to "
-                    f"${worst:.3f}, cap ${cap:.2f}); set cost.max_usd_per_run to raise it"
+                    f"${worst:.3f}, cap ${cap:.2f}); raise cost.max_usd_per_run or pass --max-cost"
                 )
         return worst
 
@@ -124,7 +125,7 @@ class CostMeter:
             if self._log_path is not None:
                 self._log_path.parent.mkdir(parents=True, exist_ok=True)
                 with self._log_path.open("a", encoding="utf-8") as fh:
-                    fh.write(json.dumps(rec.__dict__) + "\n")
+                    fh.write(redact(json.dumps(rec.__dict__)) + "\n")
 
     def summary(self) -> dict[str, Any]:
         """Totals per role and model, for ``run_summary.json`` and the CLI."""
