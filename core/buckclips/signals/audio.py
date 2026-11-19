@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 
 from buckclips.models.signals import SignalSeries
-from buckclips.signals.base import FloatArray, SignalInputs, series, unavailable
+from buckclips.signals.base import FloatArray, SignalInputs, mask_to_ranges, series, unavailable
 from buckclips.transcribe.audio import load_wav
 
 _N_FFT = 1024  # 64 ms at 16 kHz
@@ -104,8 +104,17 @@ class AudioSignals:
                 speech[inputs.bin_of(seg_.start) : inputs.bin_of(seg_.end) + 1] = True
         if speech.any():
             floor = float(np.percentile(voice_energy[speech], 10))
+            # The floor is only filler for plotting. ``active`` tells detection to
+            # baseline against speech bins alone: otherwise, in stretches where the
+            # streamer talks less, the floor became the rolling median and any speech
+            # at all scored as yelling (measured: p95 z 0.9 -> 4.7 when speech
+            # coverage fell from 65 % to 48 %, pulling every pick into that stretch).
             voice_series = series(
-                "audio.voice", np.where(speech, voice_energy, floor), hop_s, unit="log-mag"
+                "audio.voice",
+                np.where(speech, voice_energy, floor),
+                hop_s,
+                unit="log-mag",
+                active=mask_to_ranges(speech, hop_s),
             )
         else:
             voice_series = unavailable("audio.voice", hop_s, "no speech in transcript")

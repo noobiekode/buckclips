@@ -86,6 +86,7 @@ DETECT_CANDIDATES = Stage(
     inputs=("source.json", "transcript.json", "signals"),
     outputs=(CANDIDATES_JSON, TIMELINE_JSON, TIMELINE_HTML),
     config_sections=("detect",),
+    version=2,  # 2: gated signals are baselined on their active bins only
 )
 
 

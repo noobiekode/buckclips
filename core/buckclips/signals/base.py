@@ -81,6 +81,7 @@ def series(
     note: str | None = None,
     penalty: bool = False,
     events: list | None = None,  # type: ignore[type-arg]
+    active: list[tuple[float, float]] | None = None,
 ) -> SignalSeries:
     """Build an available series, rounding values to keep JSON compact."""
     arr = np.nan_to_num(np.asarray(values, dtype=np.float64), nan=0.0)
@@ -93,7 +94,18 @@ def series(
         note=note,
         penalty=penalty,
         events=events or [],
+        active=active,
     )
+
+
+def mask_to_ranges(mask: npt.NDArray[np.bool_], hop_s: float) -> list[tuple[float, float]]:
+    """Contiguous runs of ``True`` bins as ``[start, end)`` second ranges."""
+    padded = np.concatenate([[False], mask, [False]]).astype(np.int8)
+    edges = np.flatnonzero(np.diff(padded))
+    return [
+        (round(float(a) * hop_s, 3), round(float(b) * hop_s, 3))
+        for a, b in zip(edges[::2], edges[1::2], strict=True)
+    ]
 
 
 def unavailable(name: str, hop_s: float, note: str) -> SignalSeries:

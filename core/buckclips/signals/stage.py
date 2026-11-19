@@ -72,4 +72,5 @@ SIGNALS = Stage(
     inputs=("source.json", "media.json", "media/audio.wav", "transcript.json", "chat.json"),
     outputs=(INDEX_JSON,),
     config_sections=("signals",),
+    version=2,  # 2: audio.voice records its speech gate (``active``)
 )

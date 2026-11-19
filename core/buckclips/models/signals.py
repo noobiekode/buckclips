@@ -34,6 +34,12 @@ class SignalSeries(Artifact):
     events: list[SignalEvent] = Field(default_factory=list)
     # Some signals are penalties (high = less interesting, e.g. a static BRB screen).
     penalty: bool = False
+    active: list[tuple[float, float]] | None = Field(
+        None,
+        description="For gated signals (e.g. voice, only meaningful while someone talks): "
+        "the [start, end) ranges in seconds where values are real. Outside them the value "
+        "is filler; detection ignores it for the baseline and scores it as neutral.",
+    )
 
 
 class SignalIndex(Artifact):

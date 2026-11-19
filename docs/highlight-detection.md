@@ -29,6 +29,7 @@ s(t) = clip(z(t), 0, 6) / 6
 
 - **Median and MAD**, not mean and standard deviation, so the highlights themselves don't inflate the baseline. The factor 1.4826 makes MAD comparable to a standard deviation.
 - **Rolling over 10 minutes**, so a quiet lobby and a loud match are each judged against themselves.
+- **Gated signals use their active bins only.** `audio.voice` only means something while someone is talking, so it records its speech ranges (`active`). The baseline is computed from speech bins alone, and silence scores as neutral. Before this, the filler value outside speech became the rolling median whenever the streamer talked less. Any speech then looked like yelling: on a live Hindi stream, p95 z went from 0.9 to 4.7 when speech coverage fell from 65 % to 48 %, and 12 of 15 picks landed in the last 40 minutes.
 - **Clipped at 0:** only above-normal moments count.
 - **Capped at 6:** one absurd outlier, such as a mic peak, can't dominate.
 - **Sparse signals** (a small chat with zero messages most of the time) get a scale floor based on the global spread. A single message can therefore never look like an explosion.

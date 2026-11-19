@@ -218,3 +218,23 @@ def test_detect_finds_synthetic_highlights(tmp_path: Path, settings: Settings) -
     assert "funny" in best.categories or "hype" in best.categories or "shock" in best.categories
     html = ws.path("timeline.html").read_text()
     assert "<canvas" in html and "FUSED" in html
+
+
+def test_gated_signal_baseline_ignores_filler() -> None:
+    """Less talking must not make ordinary speech look like yelling (live-run bug)."""
+    from buckclips.detect.fusion import robust_z
+
+    rng = np.random.default_rng(0)
+    n, window = 12_000, 1_200
+    x = rng.normal(8.0, 0.5, n)
+    mask = np.ones(n, dtype=bool)
+    mask[6_000:] = rng.random(n - 6_000) < 0.45  # talks half as much in the second half
+    floor = float(np.percentile(x[mask], 10))
+    gated = np.where(mask, x, floor)
+    naive = robust_z(gated, window)
+    fixed = robust_z(gated, window, mask)
+    # Same speech, same distribution: z-scores of speech bins shouldn't jump.
+    first, second = fixed[:6_000][mask[:6_000]], fixed[6_000:][mask[6_000:]]
+    assert abs(np.percentile(second, 95) - np.percentile(first, 95)) < 0.5
+    assert np.percentile(naive[6_000:][mask[6_000:]], 95) > np.percentile(second, 95) + 0.5
+    assert (fixed[~mask] == 0).all()

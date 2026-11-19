@@ -20,6 +20,7 @@ from buckclips.detect.candidates import wanted_counts
 from buckclips.media import find_tools, run_ffmpeg
 from buckclips.models import Chapter, MediaFiles, Segment, SourceInfo, Transcript
 from buckclips.models.candidates import Candidate, Candidates, ClipKind, Selection
+from buckclips.models.signals import SignalIndex
 from buckclips.pipeline import Stage, StageContext, read_model, write_model
 from buckclips.providers import (
     LLM,
@@ -229,6 +230,11 @@ def _run(ctx: StageContext) -> None:
     transcript = read_model(tpath, Transcript) if tpath.exists() else None
     n_short, n_long = wanted_counts(settings.detect, source.duration)
     language = (transcript.language if transcript else None) or "the stream's language"
+    index_path = ctx.workspace.path("signals/index.json")
+    available = read_model(index_path, SignalIndex).signals if index_path.exists() else {}
+    header = prompts.stream_header(
+        source.title, transcript.language if transcript else None, available
+    )
 
     meter = meter_from(ctx.resources, settings, ws.path(LLM_LOG))
     llm = LLM(settings, meter)
@@ -263,7 +269,7 @@ def _run(ctx: StageContext) -> None:
                     "bulk",
                     stage=ctx.stage_name,
                     system=prompts.SYSTEM,
-                    user=f"Stream: {source.title}\n\n{prompts.SCORE_TASK}\n\n"
+                    user=f"{header}\n\n{prompts.SCORE_TASK}\n\n"
                     + "\n\n".join(card.text for card in batch),
                     schema=prompts.BatchScores,
                     max_tokens=cfg.max_tokens_bulk,
@@ -297,7 +303,7 @@ def _run(ctx: StageContext) -> None:
                     "rank",
                     stage=ctx.stage_name,
                     system=prompts.SYSTEM,
-                    user=f"Stream: {source.title}\n\n"
+                    user=f"{header}\n\n"
                     + prompts.RERANK_TASK.format(language=language)
                     + "\n\n"
                     + "\n\n".join(cards[c.id].text for c in pool),
@@ -375,7 +381,7 @@ def _run(ctx: StageContext) -> None:
                     "bulk",
                     stage=ctx.stage_name,
                     system=prompts.SYSTEM,
-                    user=f"Stream: {source.title}\n\nThese are 5-10 minute 16:9 segments "
+                    user=f"{header}\n\nThese are 5-10 minute 16:9 segments "
                     "(e.g. a full match or boss fight), not shorts. Judge them as a "
                     "self-contained long video.\n\n"
                     + prompts.SCORE_TASK
@@ -445,8 +451,9 @@ def _keys_present(settings: Settings) -> object:
 DETECT_RANK = Stage(
     name="detect.rank",
     run=_run,
-    inputs=("source.json", "transcript.json", "candidates.json", "media.json"),
+    inputs=("source.json", "transcript.json", "candidates.json", "media.json", "signals"),
     outputs=(SELECTION_JSON,),
     config_sections=("detect", "models"),
     extra_key=_keys_present,
+    version=2,  # 2: prompts say which signals were measured
 )

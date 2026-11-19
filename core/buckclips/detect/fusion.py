@@ -34,16 +34,26 @@ FloatArray = npt.NDArray[np.float64]
 CHAT_SIGNALS = ("chat.velocity", "chat.hype")
 STATIC_SIGNAL = "video.static"
 _MAD_SCALE = 1.4826  # makes MAD comparable to a standard deviation for normal data
+# A gated signal's local baseline needs this many active bins in its window (20 bins
+# = 10 s of speech at the default hop); sparser windows borrow from their neighbours.
+_MIN_ACTIVE = 20
 
 
 def rolling_baseline(
-    x: FloatArray, window: int, step: int | None = None
+    x: FloatArray,
+    window: int,
+    step: int | None = None,
+    mask: npt.NDArray[np.bool_] | None = None,
 ) -> tuple[FloatArray, FloatArray]:
     """Rolling median and MAD, computed on a coarse grid and interpolated.
 
     Exact per-bin rolling medians on a 6 h VOD (43 200 bins × 1 200-bin window)
     would need ~400 MB; sampling the baseline every ``step`` bins is visually and
     numerically indistinguishable because baselines change slowly.
+
+    With ``mask``, only masked-in bins form the baseline. Grid points whose window
+    holds fewer than ``_MIN_ACTIVE`` of them are interpolated from their neighbours
+    (or take the global masked baseline if there are none).
     """
     n = len(x)
     if n == 0:
@@ -51,31 +61,57 @@ def rolling_baseline(
     step = step or max(1, window // 20)
     half = window // 2
     centres = np.arange(0, n, step)
-    med = np.empty(len(centres))
-    mad = np.empty(len(centres))
+    med = np.full(len(centres), np.nan)
+    mad = np.full(len(centres), np.nan)
     for i, c in enumerate(centres):
-        w = x[max(0, c - half) : min(n, c + half + 1)]
+        lo, hi = max(0, c - half), min(n, c + half + 1)
+        w = x[lo:hi] if mask is None else x[lo:hi][mask[lo:hi]]
+        if len(w) < (1 if mask is None else _MIN_ACTIVE):
+            continue
         m = np.median(w)
         med[i] = m
         mad[i] = np.median(np.abs(w - m))
+    ok = ~np.isnan(med)
+    if not ok.any():
+        pool = x if mask is None or not mask.any() else x[mask]
+        centre = float(np.median(pool))
+        return np.full(n, centre), np.full(n, float(np.median(np.abs(pool - centre))))
     grid = np.arange(n)
-    return np.interp(grid, centres, med), np.interp(grid, centres, mad)
+    return np.interp(grid, centres[ok], med[ok]), np.interp(grid, centres[ok], mad[ok])
 
 
-def robust_z(x: FloatArray, window_bins: int) -> FloatArray:
+def robust_z(
+    x: FloatArray, window_bins: int, mask: npt.NDArray[np.bool_] | None = None
+) -> FloatArray:
     """Rolling robust z-score with a scale floor.
 
     A sparse signal (e.g. chat in a small channel) has MAD = 0 almost everywhere,
     which would turn a single message into z = ∞. The floor uses the *global*
     spread so one message can never look like an explosion.
+
+    With ``mask`` (a gated signal's active bins), the baseline and spread come from
+    active bins only, and inactive bins get z = 0 (neutral).
     """
-    med, mad = rolling_baseline(x, window_bins)
-    global_mad = float(np.median(np.abs(x - np.median(x))))
-    global_spread = global_mad if global_mad > 0 else float(np.std(x))
+    med, mad = rolling_baseline(x, window_bins, mask=mask)
+    pool = x if mask is None or not mask.any() else x[mask]
+    global_mad = float(np.median(np.abs(pool - np.median(pool)))) if len(pool) else 0.0
+    global_spread = global_mad if global_mad > 0 else float(np.std(pool)) if len(pool) else 0.0
     floor = max(0.5 * _MAD_SCALE * global_spread, 1e-6)
     scale = np.maximum(_MAD_SCALE * mad, floor)
     result: FloatArray = (x - med) / scale
+    if mask is not None:
+        result = np.where(mask, result, 0.0)
     return result
+
+
+def active_mask(s: SignalSeries, n_bins: int) -> npt.NDArray[np.bool_] | None:
+    """Bins inside a gated signal's ``active`` ranges, or ``None`` if it isn't gated."""
+    if s.active is None:
+        return None
+    mask = np.zeros(n_bins, dtype=bool)
+    for start, end in s.active:
+        mask[int(start / s.hop_s) : int(np.ceil(end / s.hop_s))] = True
+    return mask
 
 
 def strength(z: FloatArray, cap: float) -> FloatArray:
@@ -174,7 +210,7 @@ def fuse(series: dict[str, SignalSeries], cfg: DetectSettings, n_bins: int, hop_
     result = Fusion(hop_s=hop_s, weights={n: weights[n] for n in usable})
     for name, s in usable.items():
         raw = as_array(s)
-        z = robust_z(raw, window)
+        z = robust_z(raw, window, active_mask(s, n_bins))
         result.raw[name], result.z[name], result.units[name] = raw, z, s.unit
         result.strengths[name] = strength(z, cfg.z_cap)
 

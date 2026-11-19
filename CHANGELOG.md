@@ -37,6 +37,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - The hosted-API transcription backend checks for its key up front with an actionable message.
 - `buckclips doctor` gives an exact, platform-specific libass fix (macOS: `brew install ffmpeg-full`, keg-only, found automatically) and detects a `paths.ffmpeg` pin that blocks it.
 - Repetition checks are script-aware: Whisper's compression threshold is scaled for non-Latin scripts and the hallucination filter uses a script-neutral ratio, so ordinary Hindi is no longer re-decoded (3–6× faster) or dropped as a "loop".
+- Gated signals (`audio.voice`) carry their active ranges, and detection baselines them on active bins only. Picks no longer cluster in stretches where the streamer talks less (signals and detect.candidates stage version 2).
+- Ranking prompts state which signals were measured and which weren't (e.g. no chat replay), and that transcripts may be garbled. Models had been inventing chat reactions (detect.rank stage version 2).
 - Lexicon matching treats Indic letters as word characters and folds nukta/chandrabindu spelling variants.
 - The cost-confirmation prompt is documented as never blocking non-interactive runs; the budget error now mentions `--max-cost`.
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
