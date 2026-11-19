@@ -1,0 +1,25 @@
+# Architecture Decision Records
+
+Each significant design decision gets a short record covering its context, the decision, the alternatives considered and the consequences. To add one, copy [`0000-template.md`](0000-template.md), take the next number, and link it here. If a decision changes, write a new ADR and mark the old one *superseded*; never rewrite history.
+
+| # | Decision |
+|---|---|
+| [0001](0001-monorepo-uv-workspace.md) | Use a monorepo with a uv workspace |
+| [0002](0002-litellm-and-model-roles.md) | Call LLMs through LiteLLM, selected by role in config |
+| [0003](0003-artifact-pipeline-and-workspace.md) | Run the pipeline as stages over JSON artifacts in a project workspace |
+| [0004](0004-edit-plan-format.md) | Represent every clip as a declarative edit plan |
+| [0005](0005-ffmpeg-only-rendering.md) | Render with one FFmpeg filtergraph per clip, using auto-detected encoders |
+| [0006](0006-original-code-and-licensing-policy.md) | Write all code originally; keep dependencies permissive |
+| [0007](0007-staged-download-and-quality-defaults.md) | Use staged downloads for long sources and render at up to 1080p60 |
+| [0008](0008-chat-sources.md) | Make chat optional: import by default, experimental fetchers as plugins |
+| [0009](0009-llm-cost-control.md) | Estimate LLM cost up front, enforce a per-run cap and log actual spend |
+| [0010](0010-job-queue-and-plugin-entry-points.md) | Use a SQLite job queue locally, and entry-point plugins for anything the hosted version swaps |
+| [0011](0011-platform-support.md) | Support macOS Apple Silicon first, Linux second and Windows on a best-effort basis |
+| [0012](0012-languages.md) | Transcribe and caption in the source language; make cue lexicons per language |
+| [0013](0013-no-platform-uploading-in-mvp.md) | Leave platform uploading out of v0.1 |
+| [0014](0014-web-ui-delivery-and-versioned-api.md) | Serve the web UI as a static Next.js export behind a versioned HTTP API |
+| [0015](0015-test-media.md) | Generate synthetic test media; never commit third-party footage |
+| [0016](0016-twitch-viewer-clips-signal.md) | Use Twitch viewer clips as an optional signal (official API) |
+| [0017](0017-configuration-system.md) | Configure through one typed Settings model, layered from TOML, environment and flags |
+| [0018](0018-face-detection-licensing.md) | Detect faces with OpenCV YuNet, not YOLO/ultralytics |
+| [0019](0019-ffmpeg-build-requirements.md) | Require FFmpeg with libass, and detect and explain missing features |

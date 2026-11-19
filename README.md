@@ -1,1 +1,73 @@
 # buckclips
+
+**An open-source AI clipper for gaming streams and VODs.** Paste a Twitch, YouTube or Kick link, or a local file. buckclips finds the best moments and exports:
+
+- **Shorts** (15–90 s, 9:16) for TikTok, Reels and YouTube Shorts, with your facecam stacked over the gameplay and burned-in captions.
+- **Long cuts** (5–10 min, 16:9): a whole match, round, boss fight or story arc, with clean starts and ends.
+
+Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine using your own API keys. It runs well on Apple Silicon Macs, and no NVIDIA GPU is needed.
+
+> **Status: early development (v0.1 in progress).** The CLI is being built step by step; see the [roadmap](docs/ANALYSIS.md#5-roadmap). Not ready for end users yet.
+
+<!-- TODO(v0.1): demo GIF -->
+
+## Why buckclips?
+
+Most AI clippers pick moments by reading the transcript. In gaming, the best moments are often a clutch play, a scream or chat exploding in `KEKW`, with few words spoken. buckclips scores every second of the stream from **multiple signals**:
+
+- audio loudness and screams
+- chat message velocity and emotes (when chat is available)
+- motion and scene changes
+- what the streamer says (transcript cues)
+- crowd signals such as Twitch viewer clips and YouTube "most replayed"
+
+An LLM then ranks the best candidates and reviews their frames. Every clip records **why** it was chosen. See [docs/highlight-detection.md](docs/highlight-detection.md).
+
+## Quickstart
+
+> Coming with v0.1. Planned flow:
+
+```bash
+# macOS
+brew install uv ffmpeg-full deno
+git clone https://github.com/noobiekode/buckclips && cd buckclips
+cp .env.example .env              # add ANTHROPIC_API_KEY (or any LiteLLM provider key)
+uv sync --extra mac               # mlx-whisper + face detection
+uv run buckclips doctor           # checks ffmpeg, encoders, keys
+uv run buckclips run "https://www.twitch.tv/videos/..."
+```
+
+## Features (v0.1 target)
+
+- Download with yt-dlp (YouTube, Twitch, Kick and 1000+ sites), or use local files. Long VODs use a staged download, so only the needed parts are fetched at full quality.
+- Chat replay: YouTube via yt-dlp, any platform via chat-file import, and experimental Twitch/Kick fetchers.
+- Local transcription: mlx-whisper (Apple Silicon), faster-whisper (CUDA/CPU), or hosted APIs.
+- Multi-signal highlight scoring with configurable weights and genre presets.
+- Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap.
+- 9:16 layouts: facecam stacked over gameplay, gameplay with a facecam inset, motion-aware center crop. Automatic facecam detection with manual override.
+- Hardware encoding: VideoToolbox, NVENC, or x264.
+- Every clip is a JSON edit plan. Tweak it and re-render without re-running detection.
+
+## Your responsibility
+
+**Only clip content you own or have permission to use.** Respect the platforms' terms of service and the creators whose streams you process. buckclips is a tool, and you are responsible for how you use it and what you publish.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Pipeline stages and artifacts](docs/pipeline.md)
+- [Configuration](docs/configuration.md)
+- [AI and transcription providers](docs/providers.md)
+- [Highlight detection](docs/highlight-detection.md)
+- [Extending buckclips](docs/extending.md)
+- [Deployment](docs/deployment.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Architecture decisions](docs/decisions/)
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). AI coding agents should read [AGENTS.md](AGENTS.md).
+
+## License
+
+MIT; see [LICENSE](LICENSE). Third-party licences are listed in [NOTICE](NOTICE).

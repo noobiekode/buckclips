@@ -1,0 +1,53 @@
+# Workspace root. Not a distributable package: it only ties the members together
+# and holds shared dev tooling config. See docs/decisions/0001-monorepo-uv-workspace.md.
+[project]
+name = "buckclips-workspace"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = ["buckclips-core", "buckclips"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["core", "cli"]
+
+[tool.uv.sources]
+buckclips-core = { workspace = true }
+buckclips = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=5.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PTH", "N"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # allow unicode in strings/comments (captions, emotes)
+
+[tool.ruff.lint.isort]
+known-first-party = ["buckclips", "buckclips_cli"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["yt_dlp.*", "litellm.*", "cv2.*", "mlx_whisper.*", "faster_whisper.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "slow: needs real models or network; skipped unless --run-slow",
+    "ffmpeg: needs an ffmpeg binary",
+]
