@@ -13,6 +13,7 @@ def default_stages() -> tuple[Stage, ...]:
     from buckclips.detect import DETECT_CANDIDATES, DETECT_RANK
     from buckclips.ingest import INGEST_STAGES
     from buckclips.ingest.ranges import RANGES
+    from buckclips.layout import LAYOUT
     from buckclips.render import PLAN, RENDER
     from buckclips.signals import SIGNALS
     from buckclips.transcribe import TRANSCRIBE
@@ -23,6 +24,7 @@ def default_stages() -> tuple[Stage, ...]:
         SIGNALS,
         DETECT_CANDIDATES,
         DETECT_RANK,
+        LAYOUT,
         PLAN,
         RANGES,
         RENDER,

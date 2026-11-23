@@ -39,28 +39,68 @@ class CropKey(BaseModel):
     x: float = Field(ge=0, le=1, description="Horizontal centre as a fraction of source width.")
 
 
+class Box(BaseModel):
+    """A rectangle as fractions of the source frame (resolution-independent)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    w: float = Field(gt=0, le=1)
+    h: float = Field(gt=0, le=1)
+
+    @model_validator(mode="after")
+    def _inside(self) -> Self:
+        if self.x + self.w > 1.0001 or self.y + self.h > 1.0001:
+            raise ValueError("box extends outside the frame")
+        return self
+
+    @classmethod
+    def from_pixels(cls, x: float, y: float, w: float, h: float, fw: int, fh: int) -> Box:
+        """From pixel coordinates in an ``fw`` x ``fh`` frame (clamped to the frame)."""
+        x0, y0 = max(0.0, x / fw), max(0.0, y / fh)
+        x1, y1 = min(1.0, (x + w) / fw), min(1.0, (y + h) / fh)
+        return cls(x=round(x0, 4), y=round(y0, 4), w=round(x1 - x0, 4), h=round(y1 - y0, 4))
+
+    def to_pixels(self, fw: int, fh: int) -> tuple[int, int, int, int]:
+        """``(x, y, w, h)`` in whole, even pixels of an ``fw`` x ``fh`` frame."""
+        x, y = int(self.x * fw) // 2 * 2, int(self.y * fh) // 2 * 2
+        w = min(fw - x, max(2, int(self.w * fw) // 2 * 2))
+        h = min(fh - y, max(2, int(self.h * fh) // 2 * 2))
+        return x, y, w, h
+
+
 class Layout(BaseModel):
     """How source pixels become output pixels.
 
     ``fit``: scale the whole frame to fit the output and pad with black.
     ``crop``: cut a full-height window of the output aspect out of the source, its
     centre following ``crop_track``.
+    ``stacked`` (9:16): the facecam on top (``cam_share`` of the height), gameplay
+    below, cropped full-height and following ``crop_track``.
+    ``inset`` (9:16): gameplay as in ``crop``, with the facecam overlaid at the top.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["fit", "crop"]
+    kind: Literal["fit", "crop", "stacked", "inset"]
     crop_track: list[CropKey] = Field(
-        default_factory=list, description="Keys in time order (crop only)."
+        default_factory=list, description="Keys in time order (crop, stacked, inset)."
     )
     tracking: Literal["center", "motion", "manual"] | None = Field(
         None, description="How crop_track was made; informational."
     )
+    facecam: Box | None = Field(None, description="Facecam rectangle (stacked, inset).")
+    cam_share: float = Field(
+        0.35, gt=0.1, lt=0.6, description="Stacked: share of the output height for the cam."
+    )
 
     @model_validator(mode="after")
     def _track_matches_kind(self) -> Self:
-        if self.kind == "crop" and not self.crop_track:
-            raise ValueError("a crop layout needs at least one crop_track key")
+        if self.kind != "fit" and not self.crop_track:
+            raise ValueError(f"a {self.kind} layout needs at least one crop_track key")
+        if self.kind in ("stacked", "inset") and self.facecam is None:
+            raise ValueError(f"a {self.kind} layout needs a facecam box")
         times = [k.t for k in self.crop_track]
         if times != sorted(times):
             raise ValueError("crop_track keys must be in time order")
@@ -223,3 +263,20 @@ class RenderedClips(Artifact):
 
     clips: list[RenderedClip] = Field(default_factory=list)
     notes: list[str] = Field(default_factory=list)
+
+
+class FacecamInfo(Artifact):
+    """``facecam.json``: the streamer's webcam overlay, if any (ADR 0025)."""
+
+    found: bool
+    box: Box | None = None
+    source: Literal["auto", "manual", "none"] = Field(
+        "auto", description="auto = detected; manual = --facecam; none = disabled by the user."
+    )
+    confidence: float = Field(0.0, ge=0, le=1)
+    face: Box | None = Field(None, description="The recurring face the box was grown from.")
+    sides_with_border: int = Field(0, ge=0, le=4)
+    frames_with_face: int = 0
+    frames_used: int = 0
+    reason: str = ""
+    debug_image: str | None = Field(None, description="Workspace-relative annotated frame.")

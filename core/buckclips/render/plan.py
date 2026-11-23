@@ -8,15 +8,19 @@ covers (burned in from milestone A8) and the loudness targets.
 from __future__ import annotations
 
 import re
+from typing import Literal
 
 from buckclips.config import Settings
+from buckclips.layout.facecam import FaceDetector, YuNetDetector, face_in_box, read_frames
 from buckclips.media import find_tools
 from buckclips.models import (
     AudioPlan,
+    Box,
     CaptionPlan,
     ClipFormat,
     CropKey,
     EditPlan,
+    FacecamInfo,
     Layout,
     MediaFiles,
     PlanEntry,
@@ -31,6 +35,7 @@ from buckclips.models.candidates import Candidate, Selection
 from buckclips.pipeline import Stage, StageContext, read_model, write_model
 from buckclips.providers import LLM, BudgetExceededError, ProviderError, meter_from, provider_ready
 from buckclips.render import romanize
+from buckclips.render.graph import cam_aspect, game_aspect
 from buckclips.render.reframe import crop_fraction, motion_track
 
 PLANS_DIR = "plans"
@@ -65,34 +70,131 @@ def words_in(transcript: Transcript | None, r: TimeRange) -> list[Word]:
     return [w for w in transcript.words() if w.end > r.start and w.start < r.end]
 
 
+def cam_crop(facecam: Box, face: Box | None, aspect: float, src_w: int, src_h: int) -> Box:
+    """The part of the facecam box shown in the layout, at the cam area's ``aspect``.
+
+    Anchored on the face (eyes about 40 % down) when the face is known, so a box that
+    is a little too generous never shows what's next to the cam; centred otherwise.
+    """
+    bx, by, bw, bh = (facecam.x * src_w, facecam.y * src_h, facecam.w * src_w,
+                      facecam.h * src_h)  # fmt: skip
+    w, h = bw, bw / aspect
+    if face is not None:
+        # Head-and-shoulders framing: about 3.2 face-heights tall, if the box allows.
+        h = min(bh, max(face.h * src_h * 3.2, h if h <= bh else 0))
+        w = h * aspect
+    if w > bw:
+        w, h = bw, bw / aspect
+    if h > bh:
+        h, w = bh, bh * aspect
+    if face is not None:
+        cx = (face.x + face.w / 2) * src_w
+        cy = (face.y + face.h / 2) * src_h
+        x, y = cx - w / 2, cy - 0.4 * h
+    else:
+        x, y = bx + (bw - w) / 2, by + (bh - h) / 2
+    x = min(max(x, bx), bx + bw - w)
+    y = min(max(y, by), by + bh - h)
+    return Box.from_pixels(x, y, w, h, src_w, src_h)
+
+
+class FacecamCheck:
+    """Whether the facecam is on screen during a clip (streams switch scenes)."""
+
+    def __init__(self, ctx: StageContext, media: MediaFiles, cam: FacecamInfo) -> None:
+        self.ctx, self.media, self.cam = ctx, media, cam
+        self._detector: FaceDetector | None = None
+
+    def visible(self, r: TimeRange) -> bool:
+        info = self.media.proxy_media
+        if self.cam.source == "manual" or self.cam.box is None:
+            return self.cam.box is not None  # the user said so
+        if self.media.proxy is None or info is None or info.video is None:
+            return True
+        if self._detector is None:
+            self._detector = YuNetDetector()
+        tools = find_tools(self.ctx.settings.paths.ffmpeg, self.ctx.settings.paths.ffprobe)
+        w, h = info.video.width, info.video.height
+        times = [r.start + r.duration * q for q in (0.2, 0.5, 0.8)]
+        frames = read_frames(tools, self.ctx.workspace.path(self.media.proxy), times, w, h)
+        return any(face_in_box(self._detector.detect(f), self.cam.box, w, h) for _, f in frames)
+
+
+def avoid_box(track: list[CropKey], box: Box, half_width: float) -> list[CropKey]:
+    """Keep a full-height crop off a side overlay where the crop is narrow enough.
+
+    The facecam is shown on its own in facecam layouts (and isn't the action in a
+    plain crop), so a gameplay crop that slides over it would show it twice.
+    """
+    width = 2 * half_width
+    if box.x >= 0.5 and box.x >= width:  # overlay on the right: crop must end before it
+        hi = box.x - half_width
+        return [k.model_copy(update={"x": min(k.x, hi)}) for k in track]
+    if box.x + box.w <= 0.5 and 1 - (box.x + box.w) >= width:  # overlay on the left
+        lo = box.x + box.w + half_width
+        return [k.model_copy(update={"x": max(k.x, lo)}) for k in track]
+    return track
+
+
 def build_layout(
-    ctx: StageContext, media: MediaFiles, video: VideoStream, fmt: ClipFormat, r: TimeRange
+    ctx: StageContext,
+    media: MediaFiles,
+    video: VideoStream,
+    fmt: ClipFormat,
+    r: TimeRange,
+    cam: FacecamInfo | None = None,
+    check: FacecamCheck | None = None,
 ) -> Layout:
-    """Fit for long clips (and sources already as narrow as the output); crop otherwise."""
+    """Pick and fill the layout for one clip.
+
+    Long clips are letterboxed (``fit``), as are sources already as narrow as the
+    output. Shorts get the facecam layout (``render.short_layout``) when a facecam was
+    found and is visible during the clip, otherwise a full-height ``crop``. The
+    gameplay crop follows the action, ignoring the facecam area.
+    """
     settings = ctx.settings.render
-    frac = crop_fraction(video.width, video.height, fmt.aspect)
-    if fmt is ClipFormat.LONG_16X9 or frac >= 1.0:
+    if fmt is ClipFormat.LONG_16X9 or crop_fraction(video.width, video.height, fmt.aspect) >= 1:
         return Layout(kind="fit")
-    centre = [CropKey(t=r.start, x=0.5)]
-    if settings.short_crop == "center" or media.proxy is None:
-        return Layout(kind="crop", crop_track=centre, tracking="center")
-    tools = find_tools(ctx.settings.paths.ffmpeg, ctx.settings.paths.ffprobe)
-    try:
-        track = motion_track(
-            tools,
-            ctx.workspace.path(media.proxy),
-            r.start,
-            r.end,
-            video.width,
-            video.height,
-            half_width=frac / 2,
-            dead_zone=settings.crop_dead_zone,
-            max_speed=settings.crop_max_speed,
-        )
-    except Exception as exc:  # tracking is a nicety; a centred crop is still a clip
-        ctx.warn(f"motion tracking failed ({exc}); using a centred crop")
-        return Layout(kind="crop", crop_track=centre, tracking="center")
-    return Layout(kind="crop", crop_track=track, tracking="motion")
+    kind: Literal["crop", "stacked", "inset"] = "crop"
+    box = cam.box if cam is not None and cam.found else None
+    if box is not None and settings.short_layout != "crop":
+        if check is None or check.visible(r):
+            kind = "inset" if settings.short_layout == "inset" else "stacked"
+        else:
+            ctx.warn(f"no facecam visible {r.start:.0f}-{r.end:.0f}s; that clip uses the crop")
+    probe = Layout(kind="crop", crop_track=[CropKey(t=r.start, x=0.5)])
+    if kind != "crop":
+        probe = Layout(kind=kind, crop_track=probe.crop_track, facecam=box,
+                       cam_share=settings.cam_share)  # fmt: skip
+    aspect = game_aspect(fmt, probe)
+    frac = min(1.0, (video.height * aspect) / video.width)
+    track = probe.crop_track
+    tracking: Literal["center", "motion"] = "center"
+    if settings.short_crop == "motion" and media.proxy is not None and frac < 1.0:
+        tools = find_tools(ctx.settings.paths.ffmpeg, ctx.settings.paths.ffprobe)
+        try:
+            track = motion_track(
+                tools,
+                ctx.workspace.path(media.proxy),
+                r.start,
+                r.end,
+                video.width,
+                video.height,
+                half_width=frac / 2,
+                dead_zone=settings.crop_dead_zone,
+                max_speed=settings.crop_max_speed,
+                exclude=box,
+            )
+            tracking = "motion"
+        except Exception as exc:  # tracking is a nicety; a centred crop is still a clip
+            ctx.warn(f"motion tracking failed ({exc}); using a centred crop")
+    if box is not None:
+        track = avoid_box(track, box, frac / 2)
+    if kind == "crop" or box is None or cam is None:
+        return Layout(kind="crop", crop_track=track, tracking=tracking)
+    shown = cam_crop(box, cam.face, cam_aspect(probe), video.width, video.height)
+    return Layout(kind=kind, crop_track=track, tracking=tracking, facecam=shown,
+                  cam_share=settings.cam_share)  # fmt: skip
 
 
 def make_plan(
@@ -103,6 +205,8 @@ def make_plan(
     media: MediaFiles,
     video: VideoStream,
     transcript: Transcript | None,
+    cam: FacecamInfo | None = None,
+    check: FacecamCheck | None = None,
 ) -> EditPlan:
     """Edit plan for one selected candidate."""
     r = TimeRange(start=c.start, end=c.end)
@@ -113,7 +217,7 @@ def make_plan(
         id=clip_id,
         format=fmt,
         segments=[r],
-        layout=build_layout(ctx, media, video, fmt, r),
+        layout=build_layout(ctx, media, video, fmt, r, cam, check),
         captions=CaptionPlan(words=words) if words else None,
         audio=AudioPlan(target_lufs=rs.target_lufs, true_peak_db=rs.true_peak_db, lra=rs.lra),
         provenance=Provenance(
@@ -200,6 +304,9 @@ def _run(ctx: StageContext) -> None:
         write_model(ws.path(PLAN_INDEX), index)
         return
 
+    cam_path = ws.path("facecam.json")
+    cam = read_model(cam_path, FacecamInfo) if cam_path.exists() else None
+    check = FacecamCheck(ctx, media, cam) if cam is not None and cam.found else None
     romanizer = Romanizer(ctx) if wants_roman(ctx.settings, transcript) else None
     if romanizer is not None and romanizer.llm is None:
         ctx.warn(f"romanized captions use built-in rules: {romanizer.reason}")
@@ -210,7 +317,7 @@ def _run(ctx: StageContext) -> None:
     for i, (c, fmt) in enumerate(work):
         ctx.progress(i / max(1, len(work)), f"planning {c.id}")
         clip_id = _safe_id(c.id, used)
-        plan = make_plan(ctx, c, clip_id, fmt, media, video, transcript)
+        plan = make_plan(ctx, c, clip_id, fmt, media, video, transcript, cam, check)
         if romanizer is not None and plan.captions is not None and plan.captions.words:
             display, source = romanizer(plan.captions.words)
             plan.captions = plan.captions.model_copy(
@@ -241,6 +348,8 @@ def _plan_settings(settings: Settings) -> object:
         "package_model": settings.models.package,
         "package_ready": provider_ready(settings.models.package)[0],
         "short_crop": r.short_crop,
+        "short_layout": r.short_layout,
+        "cam_share": r.cam_share,
         "crop_dead_zone": r.crop_dead_zone,
         "crop_max_speed": r.crop_max_speed,
         "loudness": [r.target_lufs, r.true_peak_db, r.lra],
@@ -250,7 +359,7 @@ def _plan_settings(settings: Settings) -> object:
 PLAN = Stage(
     name="plan",
     run=_run,
-    inputs=("selection.json", "transcript.json", "media.json"),
+    inputs=("selection.json", "transcript.json", "media.json", "facecam.json"),
     outputs=(PLAN_INDEX,),
     extra_key=_plan_settings,
 )

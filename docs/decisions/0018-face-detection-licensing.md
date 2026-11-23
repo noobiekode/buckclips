@@ -1,6 +1,6 @@
 # 0018. Detect faces with OpenCV YuNet, not YOLO/ultralytics
 
-- Status: accepted
+- Status: accepted, amended by [0025](0025-facecam-layouts.md) (model bundled, not downloaded)
 - Date: 2026-11-19
 
 ## Context

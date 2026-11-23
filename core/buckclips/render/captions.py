@@ -151,6 +151,7 @@ def build_ass(
     height: int,
     settings: CaptionSettings,
     words: list[Word] | None = None,
+    position: float | None = None,
 ) -> str | None:
     """The ASS file for a plan, or None when it has no words to show.
 
@@ -160,6 +161,8 @@ def build_ass(
         height: Output height in pixels.
         settings: Caption settings (style, page limits, position).
         words: Words to use instead of ``plan.captions.words`` (e.g. romanized).
+        position: Vertical centre for shorts (fraction of height), overriding
+            ``settings.short_position``; the stacked layout puts captions on the seam.
     """
     if words is None:
         if plan.captions is None:
@@ -185,10 +188,11 @@ def build_ass(
     if short:
         # Middle-centre anchor at an explicit point: below the faces, above the
         # platform's buttons and description.
-        position = f"{{\\an5\\pos({width // 2},{round(height * settings.short_position)})}}"
+        y = position if position is not None else settings.short_position
+        position_tag = f"{{\\an5\\pos({width // 2},{round(height * y)})}}"
         margin_v = 0
     else:
-        position = ""  # bottom-centre via the style's alignment and margin
+        position_tag = ""  # bottom-centre via the style's alignment and margin
         margin_v = round(height * 0.07)
     border_style = 3 if style.box else 1  # 3 = opaque box sized by Outline
     back = _ass_colour("000000", 0x60 if style.box else 0x80)
@@ -232,5 +236,5 @@ def build_ass(
             if end - start < 0.01:
                 continue
             text = _page_text(page, active, style)
-            events.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Main,,0,0,0,,{position}{text}")
+            events.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Main,,0,0,0,,{position_tag}{text}")
     return header + "\n" + "\n".join(events) + "\n"

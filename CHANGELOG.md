@@ -42,6 +42,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Romanized Hinglish captions (A8, ADR 0022): `captions.script` (`auto`/`roman`/`native`); the `package` model romanizes each clip's words one for one (English loanwords back to English), with a dependency-free Devanagari fallback (schwa deletion, everyday Hinglish spellings) when there's no key or budget. Stored per plan as `captions.display`, editable.
 
+- Facecam layouts (A9, ADR 0025): `layout` stage finds the webcam overlay once per stream (YuNet faces, still-image rejection, room-region outline) and writes `facecam.json` + `facecam_debug.jpg`; shorts use `stacked` (cam on top, captions on the seam) or `inset`, checked per clip and falling back to the crop when the cam isn't visible; the cam is cropped around the face; gameplay tracking ignores the cam and stays off it; `--facecam x,y,w,h|none|auto` on `run` and `render`; `render.short_layout`, `render.cam_share`; `docs/layouts.md`.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.

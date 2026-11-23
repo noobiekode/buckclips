@@ -13,9 +13,9 @@ Stage order for `buckclips run`:
 | 5 | `signals` | `signals/*.json`, `signals/index.json` | ✅ A4 |
 | 6 | `detect.candidates` | `candidates.json`, `timeline.json`, `timeline.html` | ✅ A5 |
 | 7 | `detect.rank` | `selection.json`, `llm_calls.jsonl` | ✅ A6 |
+| 7b | `layout` | `facecam.json`, `facecam_debug.jpg` | ✅ A9 |
 | 8 | `plan` | `plans/<id>.json`, `plans/index.json` | ✅ A7 |
 | 9 | `ingest.ranges` | `ranges.json`, `media/ranges/*` (staged) | ✅ A7 |
-| 10 | `layout` | updates plans with facecam layouts | planned (A9) |
 | 11 | `render` | `clips/<id>/video.mp4`, `clips/index.json` | ✅ A7, captions A8 |
 | 12 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
 
@@ -191,13 +191,25 @@ Each candidate in `candidates.json` has:
 
 ---
 
+## `layout`
+
+**What:** finds the streamer's facecam overlay once per source ([ADR 0025](decisions/0025-facecam-layouts.md), [layouts.md](layouts.md)).
+
+| | |
+|---|---|
+| Inputs | `media.json` (the proxy), `inputs/facecam_override.json` (from `--facecam`) |
+| Outputs | `facecam.json` ([`FacecamInfo`](../core/buckclips/models/edit_plan.py)), `facecam_debug.jpg` |
+| Config | none (detector version in the cache key) |
+
+`facecam.json` has `found`, the `box` (fractions of the frame), `source` (`auto`, `manual`, `none`), `confidence`, the recurring `face`, and a `reason` when nothing was found. **Never fails the run:** a detector error leaves `found: false` with a warning.
+
 ## `plan`
 
 **What:** turns each selected candidate into an edit plan ([ADR 0004](decisions/0004-edit-plan-format.md), [ADR 0023](decisions/0023-render-v1.md)).
 
 | | |
 |---|---|
-| Inputs | `selection.json`, `transcript.json`, `media.json` (the proxy, for motion tracking) |
+| Inputs | `selection.json`, `transcript.json`, `media.json` (the proxy, for motion tracking and facecam checks), `facecam.json` |
 | Outputs | `plans/<id>.json` ([`EditPlan`](../core/buckclips/models/edit_plan.py)), `plans/index.json` |
 | Config | only the plan-relevant `render` settings (`short_crop`, `crop_dead_zone`, `crop_max_speed`, loudness targets), `captions.script`, the `package` model and whether its key is present |
 

@@ -28,7 +28,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from buckclips.media import FFmpegTools
-from buckclips.models import CropKey
+from buckclips.models import Box, CropKey
 
 FloatArray = NDArray[np.float64]
 
@@ -52,7 +52,13 @@ def crop_fraction(src_w: int, src_h: int, aspect: tuple[int, int]) -> float:
 
 
 def decode_motion_columns(
-    tools: FFmpegTools, proxy: Path, start: float, end: float, src_w: int, src_h: int
+    tools: FFmpegTools,
+    proxy: Path,
+    start: float,
+    end: float,
+    src_w: int,
+    src_h: int,
+    exclude: Box | None = None,
 ) -> tuple[FloatArray, FloatArray]:
     """Decode ``[start, end)`` of the proxy as small grey frames.
 
@@ -75,7 +81,13 @@ def decode_motion_columns(
     if n < 2:
         return np.zeros(0), np.zeros((0, w))
     frames = data[: n * w * h].reshape(n, h, w).astype(np.float64)
-    columns: FloatArray = np.abs(np.diff(frames, axis=0)).mean(axis=1)
+    diff = np.abs(np.diff(frames, axis=0))
+    if exclude is not None:
+        # The facecam moves (the streamer talks, gestures) but isn't the action; left
+        # in, it pulls the gameplay crop towards the corner it sits in.
+        x, y, bw, bh = exclude.to_pixels(w, h)
+        diff[:, y : y + bh, x : x + bw] = 0.0
+    columns: FloatArray = diff.mean(axis=1)
     times: FloatArray = start + np.arange(1, n) / TRACK_FPS
     return times, columns
 
@@ -216,9 +228,13 @@ def motion_track(
     half_width: float,
     dead_zone: float,
     max_speed: float,
+    exclude: Box | None = None,
 ) -> list[CropKey]:
-    """Crop keys following the action in ``[start, end)`` of the proxy."""
-    times, columns = decode_motion_columns(tools, proxy, start, end, src_w, src_h)
+    """Crop keys following the action in ``[start, end)`` of the proxy.
+
+    ``exclude`` (e.g. the facecam) is ignored when looking for motion.
+    """
+    times, columns = decode_motion_columns(tools, proxy, start, end, src_w, src_h, exclude)
     return track_from_columns(
         times,
         columns,

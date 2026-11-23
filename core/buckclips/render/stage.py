@@ -139,11 +139,11 @@ def render_plan(
     cmd_files: list[Path | None] = []
     lefts: list[float] = []
     for i, seg in enumerate(plan.segments):
-        if plan.layout.kind != "crop":
+        if plan.layout.kind == "fit":
             cmd_files.append(None)
             lefts.append(0.0)
             continue
-        cw, _ = crop_size(plan.format, src)
+        cw, _ = crop_size(plan.format, src, plan.layout)
         left, script = sendcmd_script(plan.layout.crop_track, seg, f"crop@c{i}", src.width, cw)
         lefts.append(left)
         cmd_file = side / f"crop{i}.cmd" if script else None
@@ -221,7 +221,10 @@ def _write_captions(
     if not settings.captions.enabled or not tools.has_libass:
         path.unlink(missing_ok=True)
         return None
-    text = build_ass(plan, width, height, settings.captions)
+    # Stacked layouts put captions on the seam between cam and gameplay, the usual
+    # look, which keeps text off both the face and the action.
+    seam = plan.layout.cam_share if plan.layout.kind == "stacked" else None
+    text = build_ass(plan, width, height, settings.captions, position=seam)
     if text is None:
         path.unlink(missing_ok=True)
         return None

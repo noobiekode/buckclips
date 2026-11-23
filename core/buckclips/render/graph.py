@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from buckclips.media import escape_filter_value
-from buckclips.models import ClipFormat, CropKey, EditPlan, TimeRange
+from buckclips.models import ClipFormat, CropKey, EditPlan, Layout, TimeRange
 
 AUDIO_RATE = 48000
 
@@ -71,10 +71,54 @@ def output_spec(
     return OutputSpec(width=w, height=h, fps=round(fps, 3))
 
 
-def crop_size(fmt: ClipFormat, src: SourceFacts) -> tuple[int, int]:
-    """Full-height crop window of the output aspect, in source pixels."""
+# Inset layout: the cam is this share of the output width, 4:3, near the top.
+INSET_WIDTH = 0.46
+INSET_ASPECT = 4 / 3
+INSET_TOP = 0.05
+
+
+@dataclass(frozen=True)
+class Composition:
+    """Where gameplay and the facecam go in the output, in output pixels."""
+
+    game_w: int
+    game_h: int
+    game_y: int
+    cam: tuple[int, int, int, int] | None  # x, y, w, h
+
+
+def composition(layout: Layout, out: OutputSpec) -> Composition:
+    """Output regions for a layout (stacked: cam band on top; inset: cam overlay)."""
+    if layout.kind == "stacked":
+        cam_h = _even(out.height * layout.cam_share)
+        return Composition(out.width, out.height - cam_h, cam_h, (0, 0, out.width, cam_h))
+    if layout.kind == "inset":
+        cw = _even(out.width * INSET_WIDTH)
+        ch = _even(cw / INSET_ASPECT)
+        x = (out.width - cw) // 4 * 2
+        return Composition(out.width, out.height, 0, (x, _even(out.height * INSET_TOP), cw, ch))
+    return Composition(out.width, out.height, 0, None)
+
+
+def game_aspect(fmt: ClipFormat, layout: Layout) -> float:
+    """Width/height of the gameplay area (the source crop must match it)."""
     aw, ah = fmt.aspect
-    return min(src.width, _even(src.height * aw / ah)), src.height
+    if layout.kind == "stacked":
+        return (aw / ah) / (1 - layout.cam_share)
+    return aw / ah
+
+
+def cam_aspect(layout: Layout) -> float:
+    """Width/height of the facecam area in the output (for cropping the cam)."""
+    if layout.kind == "stacked":
+        return (9 / 16) / layout.cam_share
+    return INSET_ASPECT
+
+
+def crop_size(fmt: ClipFormat, src: SourceFacts, layout: Layout | None = None) -> tuple[int, int]:
+    """Full-height gameplay crop window, in source pixels."""
+    aspect = game_aspect(fmt, layout) if layout is not None else fmt.aspect[0] / fmt.aspect[1]
+    return min(src.width, _even(src.height * aspect)), src.height
 
 
 def x_at(track: list[CropKey], t: float) -> float:
@@ -121,7 +165,7 @@ def sendcmd_script(
     return initial, "\n".join(lines) + "\n"
 
 
-def video_chain(
+def segment_video(
     plan: EditPlan,
     seg_index: int,
     src: SourceFacts,
@@ -129,25 +173,37 @@ def video_chain(
     cmd_file: Path | None,
     crop_left: float,
 ) -> str:
-    """Filters for one segment's video, from re-timing to the final pixel format."""
-    parts = ["setpts=PTS-STARTPTS"]
-    if plan.layout.kind == "crop":
-        cw, ch = crop_size(plan.format, src)
-        if cmd_file is not None:
-            parts.append(f"sendcmd=f={escape_filter_value(str(cmd_file))}")
-        # Named instance so sendcmd can address this segment's crop.
-        parts.append(f"crop@c{seg_index}=w={cw}:h={ch}:x={crop_left:.2f}:y=0")
-        parts.append(f"scale={out.width}:{out.height}:flags=lanczos")
-    else:
-        # Letterbox: scale to fit inside the output, then pad to the exact size.
-        parts.append(
-            f"scale={out.width}:{out.height}:force_original_aspect_ratio=decrease:flags=lanczos"
-        )
-        parts.append(f"pad={out.width}:{out.height}:(ow-iw)/2:(oh-ih)/2:color=black")
+    """Filter chains taking segment ``seg_index``'s video to the label ``[v<i>]``."""
+    i = seg_index
+    head = f"[{i}:{src.video_index}]setpts=PTS-STARTPTS"
     # Square pixels and one constant frame rate per segment, so concat accepts them
     # and phones don't stutter on variable-frame-rate OBS captures.
-    parts += ["setsar=1", f"fps={out.fps:g}", "format=yuv420p"]
-    return ",".join(parts)
+    tail = f"setsar=1,fps={out.fps:g},format=yuv420p[v{i}]"
+    layout = plan.layout
+    if layout.kind == "fit":
+        # Letterbox: scale to fit inside the output, then pad to the exact size.
+        return (
+            f"{head},scale={out.width}:{out.height}:force_original_aspect_ratio=decrease"
+            f":flags=lanczos,pad={out.width}:{out.height}:(ow-iw)/2:(oh-ih)/2:color=black,{tail}"
+        )
+    comp = composition(layout, out)
+    cw, ch = crop_size(plan.format, src, layout)
+    game = []
+    if cmd_file is not None:
+        game.append(f"sendcmd=f={escape_filter_value(str(cmd_file))}")
+    # Named instance so sendcmd can address this segment's crop.
+    game.append(f"crop@c{i}=w={cw}:h={ch}:x={crop_left:.2f}:y=0")
+    game.append(f"scale={comp.game_w}:{comp.game_h}:flags=lanczos,setsar=1")
+    if layout.kind == "crop" or comp.cam is None or layout.facecam is None:
+        return f"{head},{','.join(game)},{tail}"
+    # Two copies of the frame: one cropped to the gameplay, one to the facecam.
+    fx, fy, fw, fh = layout.facecam.to_pixels(src.width, src.height)
+    cx, cy, cam_w, cam_h = comp.cam
+    cam = f"crop={fw}:{fh}:{fx}:{fy},scale={cam_w}:{cam_h}:flags=lanczos,setsar=1"
+    split = f"{head},split=2[g{i}][c{i}];[g{i}]{','.join(game)}[gs{i}];[c{i}]{cam}[cs{i}]"
+    if layout.kind == "stacked":
+        return f"{split};[cs{i}][gs{i}]vstack=inputs=2,{tail}"
+    return f"{split};[gs{i}][cs{i}]overlay=x={cx}:y={cy},{tail}"
 
 
 def audio_chain() -> str:
@@ -226,10 +282,7 @@ def filter_graph(
     pads: list[str] = []
     for i, _ in enumerate(plan.segments):
         if video:
-            chains.append(
-                f"[{i}:{src.video_index}]"
-                f"{video_chain(plan, i, src, out, cmd_files[i], crop_lefts[i])}[v{i}]"
-            )
+            chains.append(segment_video(plan, i, src, out, cmd_files[i], crop_lefts[i]))
             pads.append(f"[v{i}]")
         chains.append(f"[{i}:{src.audio_index}]{audio_chain()}[a{i}]")
         pads.append(f"[a{i}]")

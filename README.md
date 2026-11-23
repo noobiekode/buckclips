@@ -46,6 +46,7 @@ Useful flags for `buckclips run`:
 | `--yes` | Don't ask before LLM spending. Without a terminal it never asks anyway. |
 | `--max-cost 2.50` | LLM spend cap for this run in USD (default $1.00 from config; `0` = no cap). |
 | `--max-height 720` | Highest resolution downloaded and rendered (default 1080). |
+| `--facecam 0.75,0,0.25,0.3` | Set the facecam rectangle (fractions or pixels); `none` disables facecam layouts. Normally detected for you. |
 | `--language hi` | Spoken language (default: detected). Use `hi` for Hindi/Hinglish streams. |
 
 Clips land in `buckclips-projects/<project>/clips/<id>/video.mp4`. Each clip is described by an edit plan in `plans/<id>.json`. Edit one (trim the times, move the crop) and re-render just the changed clips:
@@ -61,7 +62,7 @@ uv run buckclips render buckclips-projects/<project>
 - Local transcription: mlx-whisper (Apple Silicon), faster-whisper (CUDA/CPU), or hosted APIs.
 - Multi-signal highlight scoring with configurable weights and genre presets.
 - Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap. API keys stay in your environment and are redacted from every log and output file.
-- 9:16 layouts: facecam stacked over gameplay, gameplay with a facecam inset, motion-aware center crop. Automatic facecam detection with manual override.
+- 9:16 layouts: facecam stacked over gameplay (default when there's a cam), gameplay with a facecam inset, or a crop that follows the action. Automatic facecam detection with a debug picture and manual override.
 - Hardware encoding: VideoToolbox, NVENC, or x264.
 - Word-by-word captions with highlighted active word, four styles, Latin and Devanagari (Hindi/Hinglish).
 - Every clip is a JSON edit plan. Tweak it and re-render without re-running detection.
@@ -76,6 +77,7 @@ uv run buckclips render buckclips-projects/<project>
 - [Pipeline stages and artifacts](docs/pipeline.md)
 - [Configuration](docs/configuration.md)
 - [Captions](docs/captions.md)
+- [Layouts and the facecam](docs/layouts.md)
 - [AI and transcription providers](docs/providers.md)
 - [Highlight detection](docs/highlight-detection.md)
 - [Extending buckclips](docs/extending.md)

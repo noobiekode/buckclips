@@ -145,6 +145,8 @@ max_usd_per_run = 0.50
 | `encoder` | `"auto"` | `BUCKCLIPS_RENDER__ENCODER` | "auto" or an ffmpeg encoder name such as "libx264". |
 | `quality` | `"high"` | `BUCKCLIPS_RENDER__QUALITY` | Encoder quality preset. |
 | `short_crop` | `"motion"` | `BUCKCLIPS_RENDER__SHORT_CROP` | 9:16 crop tracking for shorts. |
+| `short_layout` | `"auto"` | `BUCKCLIPS_RENDER__SHORT_LAYOUT` | Shorts layout when there's a facecam (auto = stacked if found). |
+| `cam_share` | `0.35` | `BUCKCLIPS_RENDER__CAM_SHARE` | Stacked: output height share of cam. |
 | `crop_dead_zone` | `0.1` | `BUCKCLIPS_RENDER__CROP_DEAD_ZONE` | Motion crop holds until the action is this far off-centre. |
 | `crop_max_speed` | `0.25` | `BUCKCLIPS_RENDER__CROP_MAX_SPEED` | Fastest motion-crop pan, widths per second. |
 | `target_lufs` | `-14.0` | `BUCKCLIPS_RENDER__TARGET_LUFS` | Integrated loudness target (LUFS). |

@@ -205,6 +205,16 @@ def _print_summary(ws: Workspace) -> None:
     _print_clips(ws)
 
 
+def _apply_facecam(ws: Workspace, value: str | None) -> None:
+    from buckclips.layout import set_facecam_override
+
+    try:
+        set_facecam_override(ws.root, value)
+    except ValueError as exc:
+        err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(2) from exc
+
+
 def _print_clips(ws: Workspace) -> None:
     """List rendered clips, if the render stage has run."""
     from buckclips.models import RenderedClips
@@ -214,6 +224,18 @@ def _print_clips(ws: Workspace) -> None:
     if not path.exists():
         return
     rendered = read_model(path, RenderedClips)
+    cam_path = ws.path("facecam.json")
+    if cam_path.exists():
+        from buckclips.models import FacecamInfo
+
+        cam = read_model(cam_path, FacecamInfo)
+        if cam.found and cam.box is not None:
+            b = cam.box
+            console.print(f"Facecam ({cam.source}): {b.x:.3f},{b.y:.3f},{b.w:.3f},{b.h:.3f}"
+                          + (f"  [dim]check: {ws.path(cam.debug_image)}[/]"
+                             if cam.debug_image else ""))  # fmt: skip
+        else:
+            console.print(f"[dim]No facecam layout: {cam.reason}[/]")
     if rendered.clips:
         table = Table(title="Rendered clips", header_style="bold")
         for col in ("id", "format", "size", "length", "file"):
@@ -291,6 +313,15 @@ def run(
             "(default: detected from samples across the stream).",
         ),
     ] = None,
+    facecam: Annotated[
+        str | None,
+        typer.Option(
+            "--facecam",
+            metavar="X,Y,W,H|none|auto",
+            help="Facecam rectangle as fractions (0.75,0,0.25,0.3) or source pixels; "
+            "'none' disables facecam layouts, 'auto' returns to detection.",
+        ),
+    ] = None,
     max_height: Annotated[
         int | None,
         typer.Option(
@@ -320,6 +351,7 @@ def run(
     console.print(RIGHTS_NOTICE)
     ws = open_project(source, settings, chat_file=chat)
     console.print(f"Project: [bold]{ws.root}[/]")
+    _apply_facecam(ws, facecam)
     meter = CostMeter(settings, ws.path("llm_calls.jsonl"))
     resources: dict[str, Any] = {"cost_meter": meter}
 
@@ -355,6 +387,15 @@ def render(
     force: Annotated[
         bool, typer.Option("--force", help="Re-render every clip, even unchanged ones.")
     ] = False,
+    facecam: Annotated[
+        str | None,
+        typer.Option(
+            "--facecam",
+            metavar="X,Y,W,H|none|auto",
+            help="Facecam rectangle as fractions (0.75,0,0.25,0.3) or source pixels; "
+            "'none' disables facecam layouts, 'auto' returns to detection.",
+        ),
+    ] = None,
 ) -> None:
     """Re-render a project's clips from its edit plans (after editing them by hand).
 
@@ -362,7 +403,8 @@ def render(
     media downloaded for a staged project, the missing range is fetched first.
     """
     from buckclips.ingest.ranges import RANGES
-    from buckclips.render import RENDER
+    from buckclips.layout import LAYOUT
+    from buckclips.render import PLAN, RENDER
 
     root = target.resolve()
     if root.is_file():
@@ -378,5 +420,11 @@ def render(
     if force:
         index = ws.path("clips/index.json")
         index.unlink(missing_ok=True)  # forget render keys so every clip re-renders
-    _run_stages(ws, settings, (RANGES, RENDER), force=False)
+    stages: tuple[Stage, ...] = (RANGES, RENDER)
+    if facecam is not None:
+        # A new facecam changes layouts, so plans are made again (hand edits to the
+        # affected plans are replaced).
+        _apply_facecam(ws, facecam)
+        stages = (LAYOUT, PLAN, RANGES, RENDER)
+    _run_stages(ws, settings, stages, force=False)
     _print_clips(ws)

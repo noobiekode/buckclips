@@ -119,6 +119,12 @@ short_crop = "motion"
 # Motion crop: the window holds still until the action is this far (fraction of
 # source width) from its centre, then pans no faster than crop_max_speed
 # (source widths per second). Calm, deliberate pans read better than jitter.
+# Shorts layout when the stream has a facecam overlay (ADR 0025): "auto" stacks the
+# cam above the gameplay when one is found; "stacked", "inset" (cam overlaid at the
+# top) or "crop" force one. Without a facecam, shorts always use "crop".
+short_layout = "auto"
+# Stacked: share of the output height given to the cam.
+cam_share = 0.35
 crop_dead_zone = 0.10
 crop_max_speed = 0.25
 # EBU R128 loudness targets; -14 LUFS matches YouTube, TikTok and Instagram.

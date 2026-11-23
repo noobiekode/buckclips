@@ -187,6 +187,10 @@ class RenderSettings(_Section):
     encoder: str = Field(description='"auto" or an ffmpeg encoder name such as "libx264".')
     quality: Literal["high", "draft"] = Field(description="Encoder quality preset.")
     short_crop: Literal["motion", "center"] = Field(description="9:16 crop tracking for shorts.")
+    short_layout: Literal["auto", "stacked", "inset", "crop"] = Field(
+        description="Shorts layout when there's a facecam (auto = stacked if found)."
+    )
+    cam_share: float = Field(gt=0.1, lt=0.6, description="Stacked: output height share of cam.")
     crop_dead_zone: float = Field(
         ge=0, le=0.5, description="Motion crop holds until the action is this far off-centre."
     )
