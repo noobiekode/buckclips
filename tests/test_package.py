@@ -44,6 +44,14 @@ def test_only_viewer_facing_categories_become_hashtags() -> None:
     assert public_categories(["shock", "profanity", "other", "fail"]) == ["shock", "fail"]
 
 
+def test_thumbnail_text_drops_emoji() -> None:
+    from buckclips.package.thumbnail import strip_emoji
+
+    assert strip_emoji("Police mere peeche pad gayi! 😱") == "Police mere peeche pad gayi!"
+    assert strip_emoji("Timer ⏳ check 👨\u200d👩\u200d👧 done") == "Timer check done"
+    assert strip_emoji("भाई ये क्या हो गया") == "भाई ये क्या हो गया"
+
+
 def test_fallback_text() -> None:
     assert fallback_title("Parry window is insanely tight", "", []) == (
         "Parry window is insanely tight")  # fmt: skip

@@ -8,6 +8,7 @@ platforms don't put their own buttons.
 
 from __future__ import annotations
 
+import unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -57,12 +58,22 @@ def sharpest_time(
     return max(scores)[1] if scores else peak
 
 
+def strip_emoji(text: str) -> str:
+    """Remove emoji and pictographs (libass can't draw colour emoji: they'd be boxes).
+
+    The emoji stays in the post's title; only the thumbnail drops it.
+    """
+    kept = [c for c in text if not (unicodedata.category(c) == "So" or ord(c) > 0xFFFF
+                                    or 0xFE00 <= ord(c) <= 0xFE0F or c == "\u200d")]  # fmt: skip
+    return " ".join("".join(kept).split())
+
+
 def title_ass(title: str, width: int, height: int, short: bool) -> str:
     """One full-frame ASS event drawing ``title`` (sanitised) in the caption font."""
     size = round(height * (0.042 if short else 0.085))
     outline = round(size * 0.1, 1)
     y = round(height * (0.62 if short else 0.80))
-    text = clean_text(title)
+    text = clean_text(strip_emoji(title))
     return "\n".join([
         "[Script Info]", "ScriptType: v4.00+", f"PlayResX: {width}", f"PlayResY: {height}",
         "WrapStyle: 0", "ScaledBorderAndShadow: yes", "",
