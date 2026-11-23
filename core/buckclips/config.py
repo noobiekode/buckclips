@@ -216,6 +216,14 @@ class CaptionSettings(_Section):
     )
 
 
+class PackageSettings(_Section):
+    enabled: bool = Field(description="Write titles, descriptions and hashtags.")
+    batch_size: int = Field(ge=1, le=20, description="Clips per package-model call.")
+    max_hashtags: int = Field(ge=0, le=15, description="Most hashtags per clip.")
+    thumbnail: bool = Field(description="Make a thumbnail per clip.")
+    thumbnail_text: bool = Field(description="Draw the title on the thumbnail.")
+
+
 class ChatSettings(_Section):
     experimental_fetchers: bool = Field(
         description="Enable undocumented Twitch/Kick chat fetchers (ADR 0008)."
@@ -256,6 +264,7 @@ class Settings(_Section):
     detect: DetectSettings
     render: RenderSettings
     captions: CaptionSettings
+    package: PackageSettings
     chat: ChatSettings
     models: ModelRoles
     cost: CostSettings

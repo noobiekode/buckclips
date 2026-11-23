@@ -276,36 +276,49 @@ class Romanizer:
             self.reason = why
 
     def __call__(self, words: list[Word]) -> tuple[list[str], str]:
-        if self.llm is not None:
+        if self.llm is None:
+            return romanize.romanize_words(words), "rules"
+        out: list[str] = []
+        used_rules = False
+        llm_batches = 0
+        for i in range(0, len(words), romanize.BATCH):
+            batch = words[i : i + romanize.BATCH]
+            if self.llm is None:  # the budget ran out part-way through this clip
+                out += romanize.romanize_words(batch)
+                used_rules = True
+                continue
             try:
-                out: list[str] = []
-                for i in range(0, len(words), romanize.BATCH):
-                    batch = words[i : i + romanize.BATCH]
-                    res = self.llm.complete_json(
-                        "package",
-                        stage=self.ctx.stage_name,
-                        system=romanize.SYSTEM,
-                        user=romanize.TASK.format(n=len(batch), words=romanize.numbered(batch)),
-                        schema=romanize.romanized_schema(len(batch)),
-                        # Measured ~14 output tokens per word (JSON quoting
-                        # included); twice that leaves room for long words.
-                        max_tokens=256 + len(batch) * romanize.TOKENS_PER_WORD,
-                    )
-                    out += [str(t).strip() for t in res.model_dump()["words"]]
-                return out, "llm"
+                res = self.llm.complete_json(
+                    "package",
+                    stage=self.ctx.stage_name,
+                    system=romanize.SYSTEM,
+                    user=romanize.TASK.format(n=len(batch), words=romanize.numbered(batch)),
+                    schema=romanize.romanized_schema(len(batch)),
+                    # Measured ~14 output tokens per word (JSON quoting included);
+                    # twice that leaves room for long words.
+                    max_tokens=256 + len(batch) * romanize.TOKENS_PER_WORD,
+                )
+                out += [str(t).strip() for t in res.model_dump()["words"]]
+                llm_batches += 1
             except (ProviderUnavailableError, BudgetExceededError) as exc:
-                # No key or no budget: every later clip would fail the same way.
+                # No key or no budget: every later batch would fail the same way.
                 self.llm = None
                 self.reason = str(exc)
                 self.ctx.warn(
                     f"romanized captions fall back to built-in rules ({exc}); English words "
                     "spelled in Devanagari may look odd"
                 )
+                out += romanize.romanize_words(batch)
+                used_rules = True
             except ProviderError as exc:
-                # A bad reply for this clip (truncated, wrong count after repairs, a
-                # refusal): only this clip uses the rules.
-                self.ctx.warn(f"romanized captions for one clip use built-in rules ({exc})")
-        return romanize.romanize_words(words), "rules"
+                # A bad reply (truncated, miscounted after repairs, refused): only this
+                # batch of words uses the rules.
+                self.ctx.warn(f"romanized captions: {len(batch)} words use built-in rules ({exc})")
+                out += romanize.romanize_words(batch)
+                used_rules = True
+        if not used_rules:
+            return out, "llm"
+        return out, "rules" if llm_batches == 0 else "mixed"
 
 
 def _run(ctx: StageContext) -> None:
@@ -383,5 +396,5 @@ PLAN = Stage(
     inputs=("selection.json", "transcript.json", "media.json", "facecam.json"),
     outputs=(PLAN_INDEX,),
     extra_key=_plan_settings,
-    version=3,  # 2: romanization budget and per-clip fallback; 3: cam crop margin
+    version=4,  # 2: romanization budget; 3: cam crop margin; 4: 60-word batches
 )

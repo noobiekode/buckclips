@@ -44,6 +44,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Facecam layouts (A9, ADR 0025): `layout` stage finds the webcam overlay once per stream (YuNet faces, still-image rejection, room-region outline) and writes `facecam.json` + `facecam_debug.jpg`; shorts use `stacked` (cam on top, captions on the seam) or `inset`, checked per clip and falling back to the crop when the cam isn't visible; the cam is cropped around the face; gameplay tracking ignores the cam and stays off it; `--facecam x,y,w,h|none|auto` on `run` and `render`; `render.short_layout`, `render.cam_share`; `docs/layouts.md`.
 
+- Packaging (A10, ADR 0026): `package` stage writes a title, description and hashtags per clip with the `package` model (batched; romanized Hinglish for Hindi streams; plan metadata wins; no-key fallback) and a thumbnail from the sharpest frame near the peak, rendered in the clip's own layout with the title drawn on; `clips/<id>/metadata.json` with ready-to-paste `post_text`; per-clip keys so unchanged clips are never re-sent; `[package]` settings.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.
@@ -56,6 +58,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- Romanized captions for long clips: 150-word batches were miscounted by the cheap model and the whole clip fell back to rules; batches are now 60 words and only a failing batch falls back (`display_source: mixed`).
 - Romanized captions: the output budget was too small for real clips (~14 tokens per word), and one bad reply switched the whole run to rule-based captions. Now the budget fits, and only a missing key or spent budget falls back for the rest of the run; other failures affect just that clip.
 - Workspaces store an absolute root. With the default relative `paths.workspace_root`, yt-dlp's absolute file paths made `ingest.ranges` (staged) and full-mode downloads fail with "is not in the subpath".
 - LiteLLM no longer loads a `.env` on its own. On import it searched upward from its install directory and found the checkout's `.env`, so runs and tests meant to have no API key made real, paid calls. buckclips now sets `LITELLM_MODE=PRODUCTION` (which only disables that loading) and keeps loading `./.env` itself.

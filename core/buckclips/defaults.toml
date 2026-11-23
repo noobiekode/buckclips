@@ -154,6 +154,17 @@ pause_break_s = 0.6
 # 0.70 keeps clear of the faces above and of TikTok/Reels/Shorts buttons below.
 short_position = 0.70
 
+[package]
+# Write a title, description and hashtags for every clip (package model, ADR 0026).
+enabled = true
+# Clips per model call.
+batch_size = 6
+max_hashtags = 5
+# A thumbnail per clip from the sharpest frame near its peak; optionally with the
+# title drawn on it.
+thumbnail = true
+thumbnail_text = true
+
 [chat]
 # Undocumented-endpoint fetchers for Twitch/Kick (ADR 0008). Off by default.
 experimental_fetchers = false

@@ -269,12 +269,14 @@ def filter_graph(
     audio_filter: str,
     *,
     video: bool = True,
+    audio: bool = True,
     captions: Path | None = None,
     fonts: Path | None = None,
 ) -> str:
     """The complete ``-filter_complex`` string. Outputs ``[vout]`` and ``[aout]``.
 
-    With ``video=False`` only the audio graph is built (the loudness-measuring pass).
+    With ``video=False`` only the audio graph is built (the loudness-measuring pass);
+    with ``audio=False`` only the video graph (single-segment thumbnails).
     ``captions`` is an ASS file in *output* time, burned in after concatenation so
     pages flow across segment joins; ``fonts`` is the bundled font directory.
     """
@@ -284,14 +286,20 @@ def filter_graph(
         if video:
             chains.append(segment_video(plan, i, src, out, cmd_files[i], crop_lefts[i]))
             pads.append(f"[v{i}]")
-        chains.append(f"[{i}:{src.audio_index}]{audio_chain()}[a{i}]")
-        pads.append(f"[a{i}]")
+        if audio:
+            chains.append(f"[{i}:{src.audio_index}]{audio_chain()}[a{i}]")
+            pads.append(f"[a{i}]")
     n = len(plan.segments)
     post = "null"  # no-op, so the output label is always [vout]
     if captions is not None:
         post = f"subtitles=filename={escape_filter_value(str(captions))}"
         if fonts is not None:
             post += f":fontsdir={escape_filter_value(str(fonts))}"
+    if not audio:
+        if n != 1:
+            raise ValueError("a video-only graph takes exactly one segment")
+        chains.append(f"[v0]{post}[vout]")
+        return ";".join(chains)
     if n == 1:
         acat = "[a0]"
         if video:

@@ -49,7 +49,7 @@ Useful flags for `buckclips run`:
 | `--facecam 0.75,0,0.25,0.3` | Set the facecam rectangle (fractions or pixels); `none` disables facecam layouts. Normally detected for you. |
 | `--language hi` | Spoken language (default: detected). Use `hi` for Hindi/Hinglish streams. |
 
-Clips land in `buckclips-projects/<project>/clips/<id>/video.mp4`. Each clip is described by an edit plan in `plans/<id>.json`. Edit one (trim the times, move the crop) and re-render just the changed clips:
+Clips land in `buckclips-projects/<project>/clips/<id>/`: `video.mp4`, `thumbnail.jpg` and `metadata.json` (title, description, hashtags). Each clip is described by an edit plan in `plans/<id>.json`. Edit one (trim the times, move the crop) and re-render just the changed clips:
 
 ```bash
 uv run buckclips render buckclips-projects/<project>
@@ -65,6 +65,7 @@ uv run buckclips render buckclips-projects/<project>
 - 9:16 layouts: facecam stacked over gameplay (default when there's a cam), gameplay with a facecam inset, or a crop that follows the action. Automatic facecam detection with a debug picture and manual override.
 - Hardware encoding: VideoToolbox, NVENC, or x264.
 - Word-by-word captions with highlighted active word, four styles, Latin and Devanagari (Hindi/Hinglish).
+- A title, description, hashtags and thumbnail for every clip, ready to post (`clips/<id>/metadata.json`).
 - Every clip is a JSON edit plan. Tweak it and re-render without re-running detection.
 
 ## Your responsibility

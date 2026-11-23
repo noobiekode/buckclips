@@ -175,7 +175,9 @@ Words:
 {words}
 """
 
-BATCH = 150  # words per call: small enough for a cheap model to keep count
+# Words per call. At 150 the cheap model miscounted (148) on a real stream even
+# after repairs; 60 keeps the one-for-one count reliable.
+BATCH = 60
 TOKENS_PER_WORD = 28  # output budget; replies measured ~14 tokens per word
 
 

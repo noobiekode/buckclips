@@ -121,8 +121,10 @@ class CaptionPlan(BaseModel):
     display: list[str] | None = Field(
         None, description="Text shown for each word, same length as words; edit to fix typos."
     )
-    display_source: Literal["llm", "rules", "manual"] | None = Field(
-        None, description="Who wrote display: the package model, the rule-based fallback, or you."
+    display_source: Literal["llm", "rules", "mixed", "manual"] | None = Field(
+        None,
+        description="Who wrote display: the package model, the rule-based fallback, both "
+        "(some batches fell back), or you.",
     )
 
     @model_validator(mode="after")

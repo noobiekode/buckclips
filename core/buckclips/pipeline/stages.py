@@ -14,6 +14,7 @@ def default_stages() -> tuple[Stage, ...]:
     from buckclips.ingest import INGEST_STAGES
     from buckclips.ingest.ranges import RANGES
     from buckclips.layout import LAYOUT
+    from buckclips.package import PACKAGE
     from buckclips.render import PLAN, RENDER
     from buckclips.signals import SIGNALS
     from buckclips.transcribe import TRANSCRIBE
@@ -28,6 +29,7 @@ def default_stages() -> tuple[Stage, ...]:
         PLAN,
         RANGES,
         RENDER,
+        PACKAGE,
     )
 
 

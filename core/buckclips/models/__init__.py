@@ -27,6 +27,7 @@ from buckclips.models.edit_plan import (
 )
 from buckclips.models.manifest import Manifest, StageRecord, StageStatus
 from buckclips.models.media import AudioStream, MediaInfo, VideoStream
+from buckclips.models.package import ClipPackage, Packages
 from buckclips.models.source import (
     Chapter,
     HeatmapPoint,
@@ -49,6 +50,7 @@ __all__ = [
     "ChatMessage",
     "ClipFormat",
     "ClipMetadata",
+    "ClipPackage",
     "CropKey",
     "EditPlan",
     "FacecamInfo",
@@ -58,6 +60,7 @@ __all__ = [
     "Manifest",
     "MediaFiles",
     "MediaInfo",
+    "Packages",
     "PlanEntry",
     "PlanIndex",
     "Provenance",

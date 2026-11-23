@@ -17,7 +17,7 @@ Stage order for `buckclips run`:
 | 8 | `plan` | `plans/<id>.json`, `plans/index.json` | ✅ A7 |
 | 9 | `ingest.ranges` | `ranges.json`, `media/ranges/*` (staged) | ✅ A7 |
 | 11 | `render` | `clips/<id>/video.mp4`, `clips/index.json` | ✅ A7, captions A8 |
-| 12 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
+| 12 | `package` | `package.json`, `clips/<id>/metadata.json`, `clips/<id>/thumbnail.jpg` | ✅ A10 |
 
 ## General rules
 
@@ -251,4 +251,16 @@ A source without video produces no plans and a note.
 - Captions: word-by-word ASS captions (`clips/<id>/captions.ass`) burned in with libass, using bundled fonts ([captions.md](captions.md)). Without libass the clip renders uncaptioned, with a note.
 - Encoder: probed (VideoToolbox → NVENC/QSV → libx264) or `render.encoder`.
 - **Fails** when a plan reaches outside its media or FFmpeg errors; the message names the clip.
+
+## `package`
+
+**What:** title, description, hashtags and thumbnail per rendered clip ([ADR 0026](decisions/0026-packaging.md)).
+
+| | |
+|---|---|
+| Inputs | `clips/index.json`, `plans/`, `selection.json`, `ranges.json` (plus `source.json`, `media.json`, `transcript.json`) |
+| Outputs | `package.json` ([`Packages`](../core/buckclips/models/package.py)); per clip `metadata.json` and `thumbnail.jpg`; appends to `llm_calls.jsonl` |
+| Config | `package`, plus whether the `package` model's key is present |
+
+`metadata.json` has `title`, `caption`, `hashtags` and `post_text` (caption plus hashtags, ready to paste). **Never fails because of the model:** without a key, budget or a working provider, a simple fallback writes the text, with a note.
 

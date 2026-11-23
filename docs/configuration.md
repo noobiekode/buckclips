@@ -167,6 +167,16 @@ max_usd_per_run = 0.50
 | `pause_break_s` | `0.6` | `BUCKCLIPS_CAPTIONS__PAUSE_BREAK_S` | A pause this long starts a new page. |
 | `short_position` | `0.7` | `BUCKCLIPS_CAPTIONS__SHORT_POSITION` | Vertical centre of captions on shorts (fraction). |
 
+## `[package]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `enabled` | `true` | `BUCKCLIPS_PACKAGE__ENABLED` | Write titles, descriptions and hashtags. |
+| `batch_size` | `6` | `BUCKCLIPS_PACKAGE__BATCH_SIZE` | Clips per package-model call. |
+| `max_hashtags` | `5` | `BUCKCLIPS_PACKAGE__MAX_HASHTAGS` | Most hashtags per clip. |
+| `thumbnail` | `true` | `BUCKCLIPS_PACKAGE__THUMBNAIL` | Make a thumbnail per clip. |
+| `thumbnail_text` | `true` | `BUCKCLIPS_PACKAGE__THUMBNAIL_TEXT` | Draw the title on the thumbnail. |
+
 ## `[chat]`
 
 | Key | Default | Env variable | Description |

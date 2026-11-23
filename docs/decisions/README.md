@@ -29,3 +29,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0023](0023-render-v1.md) | Render v1: plan stage, motion crop with sendcmd ramps, audio-aligned staged ranges, two-pass loudness |
 | [0024](0024-captions.md) | Burn word-by-word ASS captions with bundled Poppins fonts |
 | [0025](0025-facecam-layouts.md) | Facecam detection and stacked/inset 9:16 layouts (amends 0018: model bundled) |
+| [0026](0026-packaging.md) | Package clips with model-written text and layout-matched thumbnails |

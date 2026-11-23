@@ -74,7 +74,7 @@ class TimedWord:
     text: str
 
 
-def _clean(text: str) -> str:
+def clean_text(text: str) -> str:
     # Braces start ASS override blocks and backslashes start escapes; transcript text
     # must never be able to restyle or move captions.
     return text.strip().replace("{", "(").replace("}", ")").replace("\\", "/")
@@ -88,7 +88,7 @@ def output_words(words: list[Word], segments: list[TimeRange]) -> list[TimedWord
         for w in words:
             if w.end <= seg.start or w.start >= seg.end:
                 continue
-            text = _clean(w.text)
+            text = clean_text(w.text)
             start = max(w.start, seg.start) - seg.start + offset
             end = min(w.end, seg.end) - seg.start + offset
             if text and end > start:
@@ -128,7 +128,7 @@ def _ts(t: float) -> str:
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 
-def _ass_colour(rgb: str, alpha: int = 0) -> str:
+def ass_colour(rgb: str, alpha: int = 0) -> str:
     # ASS colours are &HAABBGGRR (alpha 00 = opaque).
     r, g, b = rgb[0:2], rgb[2:4], rgb[4:6]
     return f"&H{alpha:02X}{b}{g}{r}".upper()
@@ -140,7 +140,7 @@ def _page_text(page: list[TimedWord], active: int | None, style: CaptionStyle) -
         text = w.text.upper() if style.uppercase else w.text
         if i == active and style.highlight is not None:
             grow = r"\fscx112\fscy112" if style.pop else ""
-            text = f"{{\\c{_ass_colour(style.highlight)}{grow}}}{text}{{\\r}}"
+            text = f"{{\\c{ass_colour(style.highlight)}{grow}}}{text}{{\\r}}"
         parts.append(text)
     return " ".join(parts)
 
@@ -195,7 +195,7 @@ def build_ass(
         position_tag = ""  # bottom-centre via the style's alignment and margin
         margin_v = round(height * 0.07)
     border_style = 3 if style.box else 1  # 3 = opaque box sized by Outline
-    back = _ass_colour("000000", 0x60 if style.box else 0x80)
+    back = ass_colour("000000", 0x60 if style.box else 0x80)
     header = "\n".join([
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -210,8 +210,8 @@ def build_ass(
         "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         # Bold=0: the weight comes from the font file; faux bold would smear it.
-        f"Style: Main,{style.font},{size},{_ass_colour(style.text)},{_ass_colour(style.text)},"
-        f"{_ass_colour('000000')},{back},0,0,0,0,100,100,0,0,{border_style},{outline},"
+        f"Style: Main,{style.font},{size},{ass_colour(style.text)},{ass_colour(style.text)},"
+        f"{ass_colour('000000')},{back},0,0,0,0,100,100,0,0,{border_style},{outline},"
         f"{shadow},2,{margin_lr},{margin_lr},{margin_v},1",
         "",
         "[Events]",

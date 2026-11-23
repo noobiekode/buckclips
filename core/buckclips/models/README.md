@@ -10,6 +10,7 @@
 | `TimeRange` | n/a | Half-open `[start, end)` in source seconds; `duration`, `overlap()` |
 | `Manifest`, `StageRecord`, `StageStatus` | `manifest.json` | Per-stage status, cache key, timings, warnings |
 | `MediaInfo`, `VideoStream`, `AudioStream` | inside `source.json` | ffprobe facts; `main_audio()` skips commentary/dub tracks |
+| `Packages`, `ClipPackage` | `package.json` | Title, caption, hashtags and thumbnail per clip, with a key that skips rework |
 | `FacecamInfo`, `Box` | `facecam.json` | The detected (or `--facecam`) webcam overlay; `Box` is a rectangle in frame fractions |
 | `EditPlan`, `Layout`, `CropKey`, `CaptionPlan`, `AudioPlan` | `plans/<id>.json` | One clip: segments in source time, layout, caption words, loudness, provenance (ADR 0004, 0023) |
 | `PlanIndex` | `plans/index.json` | Plans written by the `plan` stage, best first |

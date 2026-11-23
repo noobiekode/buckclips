@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +11,7 @@ from pydantic import ValidationError
 
 import buckclips.providers.llm as llm_mod
 import buckclips.render.plan as plan_mod
+import buckclips.render.romanize as romanize_mod
 from buckclips.config import Settings, load_settings
 from buckclips.models import (
     CaptionPlan,
@@ -173,3 +175,32 @@ def test_one_bad_reply_only_affects_that_clip(
                for e in read_model(ws.path("plans/index.json"), PlanIndex).plans}  # fmt: skip
     assert sources == {"s01": "rules", "s02": "llm"}
     assert calls[-1]["max_tokens"] >= 256 + 6 * 28
+
+
+def test_long_clips_are_romanized_in_batches(
+    tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A miscounted batch falls back alone; other batches keep the model's text."""
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(plan_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(romanize_mod, "BATCH", 4)
+    calls: list[int] = []
+
+    def completion(**kwargs: Any) -> Any:
+        n = int(re.findall(r"exactly (\d+) strings", kwargs["messages"][1]["content"])[0])
+        calls.append(n)
+        # The 4-word batch is always miscounted (its call and both repairs).
+        words = ["x"] * (n - 1 if n == 4 else n)
+        return litellm.ModelResponse(
+            choices=[{"message": {"role": "assistant", "content": json.dumps({"words": words})},
+                      "finish_reason": "stop"}],
+            usage={"prompt_tokens": 100, "completion_tokens": 20, "total_tokens": 120},
+        )  # fmt: skip
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    ws = _project(tmp_path)  # 6 words -> batches of 4 and 2
+    run_pipeline(ws, settings, [PLAN])
+    cap = _plan(ws).captions
+    assert cap is not None and cap.display_source == "mixed"
+    assert cap.display == ["bhai", "ye", "kya", "ho", "x", "x"]  # rules, then the model
+    assert calls == [4, 4, 4, 2]  # one call + two repairs for the bad batch
