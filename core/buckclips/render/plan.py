@@ -376,4 +376,5 @@ PLAN = Stage(
     inputs=("selection.json", "transcript.json", "media.json", "facecam.json"),
     outputs=(PLAN_INDEX,),
     extra_key=_plan_settings,
+    version=2,  # 2: romanization budget and per-clip fallback fixed
 )
