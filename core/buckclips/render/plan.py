@@ -77,6 +77,9 @@ def words_in(transcript: Transcript | None, r: TimeRange) -> list[Word]:
     return [w for w in transcript.words() if w.end > r.start and w.start < r.end]
 
 
+_CAM_MARGIN = 0.04
+
+
 def cam_crop(facecam: Box, face: Box | None, aspect: float, src_w: int, src_h: int) -> Box:
     """The part of the facecam box shown in the layout, at the cam area's ``aspect``.
 
@@ -85,6 +88,10 @@ def cam_crop(facecam: Box, face: Box | None, aspect: float, src_w: int, src_h: i
     """
     bx, by, bw, bh = (facecam.x * src_w, facecam.y * src_h, facecam.w * src_w,
                       facecam.h * src_h)  # fmt: skip
+    # Stay a little inside the box: a detected edge a few pixels too far out shows a
+    # strip of gameplay under the cam, which looks like a mistake.
+    mx, my = bw * _CAM_MARGIN, bh * _CAM_MARGIN
+    bx, by, bw, bh = bx + mx, by + my, bw - 2 * mx, bh - 2 * my
     w, h = bw, bw / aspect
     if face is not None:
         # Head-and-shoulders framing: about 3.2 face-heights tall, if the box allows.
@@ -376,5 +383,5 @@ PLAN = Stage(
     inputs=("selection.json", "transcript.json", "media.json", "facecam.json"),
     outputs=(PLAN_INDEX,),
     extra_key=_plan_settings,
-    version=2,  # 2: romanization budget and per-clip fallback fixed
+    version=3,  # 2: romanization budget and per-clip fallback; 3: cam crop margin
 )
