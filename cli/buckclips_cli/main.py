@@ -622,5 +622,11 @@ def live(
         s.chat_messages = chat_started[0].count
         write_model(ws.path("live/session.json"), s)
     console.print(status(s).split("   ")[0])
+    missed = sum(g.end - g.start for g in s.gaps)
+    if missed >= 1:
+        got = s.recorded_s - missed
+        msg = (f"Recorded {got / 60:.1f} of {s.recorded_s / 60:.1f} minutes; "
+               f"{missed / 60:.1f} min missed while the stream was unreachable.")  # fmt: skip
+        console.print(f"[yellow]{msg}[/]")
     console.print(f"Ended: {s.end_reason}. Recording: [bold]{ws.path('live')}[/]")
     console.print("[dim]Clipping during the stream comes next (live clipping step L3).[/]")

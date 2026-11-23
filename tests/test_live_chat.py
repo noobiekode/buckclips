@@ -6,6 +6,8 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
+import pytest
+
 from buckclips.live.chat import (
     CHAT_RAW,
     ChatSink,
@@ -128,3 +130,43 @@ def test_chat_log_places_messages_on_the_stream_timeline(tmp_path: Path) -> None
     assert [(m.t, m.text) for m in log.messages] == [(10.5, "a"), (30.0, "b"), (100.0, "late")]
     assert [m.text for m in chat_log(ws, start=20, end=60).messages] == ["b"]
     assert log.available and log.source == "live"
+
+
+def test_a_silent_chat_connection_is_detected_and_redialled(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """When the internet dropped, the reader sat on a dead socket forever (real run)."""
+    import buckclips.live.chat as chat_mod
+
+    monkeypatch.setattr(chat_mod, "_SILENCE_S", 2.5)  # > the 1 s read timeout, as live
+    monkeypatch.setattr(chat_mod, "_PING_EVERY_S", 0.3)
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(2)
+    port = server.getsockname()[1]
+    accepted: list[socket.socket] = []
+
+    def serve() -> None:
+        for _ in range(2):  # accept, then stay silent: a dead link looks like this
+            conn, _ = server.accept()
+            accepted.append(conn)
+
+    threading.Thread(target=serve, daemon=True).start()
+    sink = ChatSink(tmp_path / "c.jsonl")
+    stop = threading.Event()
+    warnings: list[str] = []
+    reader = threading.Thread(target=run_twitch_chat, args=("chan", sink, stop, warnings.append),
+                              kwargs={"host": "127.0.0.1", "port": port, "use_tls": False},
+                              daemon=True)  # fmt: skip
+    reader.start()
+    for _ in range(100):
+        if len(accepted) >= 2:
+            break
+        threading.Event().wait(0.1)
+    stop.set()
+    reader.join(5)
+    server.close()
+    assert len(accepted) == 2  # it gave up on the silent connection and dialled again
+    assert any("no data from chat" in w for w in warnings)
+    first = accepted[0].recv(65536).decode(errors="replace")
+    assert "PING :buckclips" in first  # it probed the connection before giving up

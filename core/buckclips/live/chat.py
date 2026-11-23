@@ -36,6 +36,8 @@ from buckclips.pipeline import Workspace, read_model
 
 CHAT_RAW = "live/chat_raw.jsonl"
 TWITCH_HOST, TWITCH_PORT = "irc.chat.twitch.tv", 6697
+_PING_EVERY_S = 60.0
+_SILENCE_S = 90.0
 
 WarnFn = Callable[[str], None]
 
@@ -142,13 +144,23 @@ def run_twitch_chat(channel: str, sink: ChatSink, stop: threading.Event, warn: W
                 sock.sendall(f"{cmd}\r\n".encode())
             backoff = 1.0
             buf = b""
+            last_rx = last_ping = time.monotonic()
             while not stop.is_set():
+                now = time.monotonic()
+                # A dead connection (e.g. the internet dropping) is just silence; our
+                # own PING every minute gets a PONG back on a live one.
+                if now - last_rx > _SILENCE_S:
+                    raise ConnectionError(f"no data from chat for {_SILENCE_S:.0f} s")
+                if now - last_ping > _PING_EVERY_S:
+                    sock.sendall(b"PING :buckclips\r\n")
+                    last_ping = now
                 try:
                     data = sock.recv(65536)
                 except TimeoutError:
                     continue
                 if not data:
                     raise ConnectionError("chat server closed the connection")
+                last_rx = time.monotonic()
                 buf += data
                 *lines, buf = buf.split(b"\r\n")
                 for raw_line in lines:

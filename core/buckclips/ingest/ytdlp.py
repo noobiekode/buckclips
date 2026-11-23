@@ -42,7 +42,9 @@ class _QuietLogger:
         log.info("yt-dlp: %s", msg)
 
     def error(self, msg: str) -> None:
-        log.warning("yt-dlp: %s", msg)
+        # Errors are raised and shown as friendly IngestErrors; logging them as well
+        # printed long raw tracebacks twice during a live network outage.
+        log.debug("yt-dlp: %s", msg)
 
 
 JS_RUNTIMES = ("deno", "node", "bun", "qjs")
@@ -87,6 +89,12 @@ def base_options(settings: Settings) -> dict[str, Any]:
     return opts
 
 
+# Seen during a real outage: DNS failing, refused and timed-out connections.
+_NETWORK_MARKERS = ("failed to resolve", "nodename nor servname", "name resolution",
+                    "timed out", "connection refused", "network is unreachable",
+                    "connection reset", "transporterror")  # fmt: skip
+
+
 def _friendly_error(exc: Exception) -> IngestError:
     text = str(exc)
     lower = text.lower()
@@ -104,6 +112,11 @@ def _friendly_error(exc: Exception) -> IngestError:
         return IngestError("This video is private.")
     if "not available in your country" in lower or "geo" in lower:
         return IngestError("This video is region-locked.")
+    if any(m in lower for m in _NETWORK_MARKERS):
+        return IngestError(
+            "Can't reach the platform right now (network problem).",
+            hint="Check your internet connection; buckclips retries on its own while live.",
+        )
     if "unsupported url" in lower:
         return IngestError(
             "This URL isn't supported by yt-dlp.", hint="Check the link or pass a local file."

@@ -289,6 +289,7 @@ class Recorder:
         """Record until the stream ends, the time limit, or ``stop`` is set."""
         offline_since: float | None = None
         last_run_end_wall: float | None = None
+        last_warning: str | None = None
         attempt = 0
         self._emit("starting")
         while not stop.is_set():
@@ -301,7 +302,9 @@ class Recorder:
                     self.session.status = "failed"
                     break
                 except IngestError as exc:
-                    self.on_event(f"warning:{exc.message}", self.session)
+                    if exc.message != last_warning:  # once per kind of problem, not per retry
+                        self.on_event(f"warning:{exc.message}", self.session)
+                        last_warning = exc.message
                     stream = None
                     if offline_since is None:
                         offline_since = time.monotonic()
@@ -330,6 +333,7 @@ class Recorder:
                                              reason="reconnect"))  # fmt: skip
                 self._append_silence(gap)
                 self.session.recorded_s = offset
+            last_warning = None
             run = self._start_run(stream, offset)
             self.session.status = "recording"
             self._emit("recording")

@@ -194,3 +194,29 @@ def test_permanent_errors_end_the_session_at_once(tmp_path: Path, settings: Sett
     )
     assert session.status == "failed" and "format is not available" in (session.end_reason or "")
     assert len(calls) == 1 and time.monotonic() - started < 5
+
+
+def test_offline_warnings_are_not_repeated(tmp_path: Path, settings: Settings) -> None:
+    script: list[object] = [
+        IngestError("Can't reach the platform right now (network problem).")
+    ] * 3
+    script.append(IngestError("This isn't a live stream (or it has ended)."))
+
+    def resolve(url: str, s: Settings) -> LiveStream:
+        item = script.pop(0)
+        assert isinstance(item, Exception)
+        raise item
+
+    import buckclips.live.recorder as rec_mod
+
+    warnings: list[str] = []
+    ws = Workspace.open_or_create(tmp_path / "p", source="u")
+    original = rec_mod._BACKOFF_S
+    rec_mod._BACKOFF_S = (0.05,)
+    try:
+        Recorder(ws, settings, "u", "url", find_tools(), resolve=resolve,
+                 on_event=lambda k, s: warnings.append(k) if k.startswith("warning") else None,
+                 ).run(threading.Event())  # fmt: skip
+    finally:
+        rec_mod._BACKOFF_S = original
+    assert len([w for w in warnings if "network problem" in w]) == 1

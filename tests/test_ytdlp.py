@@ -172,3 +172,14 @@ def test_installed_js_runtimes_are_passed_to_ytdlp(monkeypatch: pytest.MonkeyPat
     monkeypatch.setattr(ytdlp_mod.shutil, "which", lambda exe: None)
     assert "js_runtimes" not in ytdlp_mod.base_options(
         load_settings(environ={}, load_dotenv_file=False))  # fmt: skip
+
+
+def test_network_failures_get_a_plain_message() -> None:
+    """A real outage printed raw TransportError tracebacks; now it says what's wrong."""
+    from buckclips.ingest.ytdlp import _friendly_error
+
+    raw = ("ERROR: [twitch:stream] x: Unable to download JSON metadata: HTTPSConnection("
+           "host='gql.twitch.tv', port=443): Failed to resolve 'gql.twitch.tv' ([Errno 8] "
+           "nodename nor servname provided, or not known)")  # fmt: skip
+    err = _friendly_error(RuntimeError(raw))
+    assert "network problem" in err.message and "internet" in (err.hint or "")
