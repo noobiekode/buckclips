@@ -377,3 +377,26 @@ def test_stream_header_says_what_is_missing() -> None:
             "external.heatmap": True,
         },
     )
+
+
+def test_litellm_never_loads_dotenv_on_its_own() -> None:
+    """Importing LiteLLM must not load a .env by itself.
+
+    In its default mode it searched upward from its own install directory, found the
+    checkout's .env, and so "no key" runs and tests made real, paid calls.
+    """
+    import os
+    import subprocess
+    import sys
+
+    code = (
+        "import dotenv\n"
+        "calls = []\n"
+        "dotenv.load_dotenv = lambda *a, **k: calls.append(1)\n"
+        "import buckclips, litellm\n"
+        "print(len(calls))\n"
+    )
+    env = {k: v for k, v in os.environ.items() if k != "LITELLM_MODE"}
+    out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
+                         text=True, check=True)  # fmt: skip
+    assert out.stdout.strip().splitlines()[-1] == "0"

@@ -42,3 +42,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - Lexicon matching treats Indic letters as word characters and folds nukta/chandrabindu spelling variants.
 - The cost-confirmation prompt is documented as never blocking non-interactive runs; the budget error now mentions `--max-cost`.
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
+
+### Fixed
+- LiteLLM no longer loads a `.env` on its own. On import it searched upward from its install directory and found the checkout's `.env`, so runs and tests meant to have no API key made real, paid calls. buckclips now sets `LITELLM_MODE=PRODUCTION` (which only disables that loading) and keeps loading `./.env` itself.
+
