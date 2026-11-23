@@ -31,3 +31,9 @@ out/
 .DS_Store
 .idea/
 .vscode/
+
+# Built web UI (made from web/ by pnpm build; shipped in release wheels)
+server/buckclips_server/static/
+web/node_modules/
+web/.next/
+web/out/

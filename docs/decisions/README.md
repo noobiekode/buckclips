@@ -31,3 +31,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0025](0025-facecam-layouts.md) | Facecam detection and stacked/inset 9:16 layouts (amends 0018: model bundled) |
 | [0026](0026-packaging.md) | Package clips with model-written text and layout-matched thumbnails |
 | [0027](0027-live-clipping.md) | Live-stream clipping: recorder, two-speed detection, live chat |
+| [0028](0028-local-server.md) | Local server: jobs in child processes, localhost-only API, UI built on demand |

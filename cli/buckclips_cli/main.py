@@ -519,15 +519,15 @@ def live(
         bool, typer.Option("--no-clips", help="Only record; don't make clips while live.")
     ] = False,
 ) -> None:
-    """Record a live stream and its chat, and clip it while it runs (live clipping L1–L3)."""
+    """Record a live stream and its chat, and clip it while it runs."""
     import threading
-    from datetime import datetime
 
     from rich.live import Live
 
-    from buckclips.live import Recorder, open_session, rtmp_url
+    from buckclips.ingest import IngestError
+    from buckclips.live.run import LiveOptions, LiveRun
     from buckclips.media import find_tools
-    from buckclips.models import LiveSession
+    from buckclips.models import LiveClip, LiveSession
 
     if (url is None) == (not obs):
         err_console.print("[red]Error:[/] give a live URL, or use --obs (not both).")
@@ -537,30 +537,57 @@ def live(
         overrides["ingest"] = {"max_height": max_height}
     settings = _settings(overrides)
     tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
-    source = rtmp_url(settings.live.rtmp_port) if obs else str(url)
     console.print(RIGHTS_NOTICE)
-    label = "obs" if obs else None
-    found_platform, found_page = "", None
-    if not obs:
-        # Look the stream up before creating anything: a bad or ended link fails here
-        # with a clear message and no empty session folder, and the folder gets the
-        # channel's name instead of a video id.
-        from buckclips.ingest import IngestError
-        from buckclips.live import resolve_live
+    view_ref: list[Live] = []
 
-        try:
-            found = resolve_live(source, settings)
-        except IngestError as exc:
-            err_console.print(f"[red]Error:[/] {redact(exc.message)}")
-            if exc.hint:
-                err_console.print(f"[dim]hint: {exc.hint}[/]")
-            raise typer.Exit(1) from exc
-        label = found.channel
-        found_platform, found_page = found.platform, found.page_url
-        console.print(f"Live: [bold]{found.title}[/]" + (f" ({found.channel})" if found.channel
-                                                          else ""))  # fmt: skip
-    # Local time in the folder name: it's for people, and UTC looks wrong after midnight.
-    ws = open_session(source, settings, datetime.now().astimezone(), label)
+    def status(s: LiveSession) -> str:
+        h, rem = divmod(int(s.recorded_s), 3600)
+        m, sec = divmod(rem, 60)
+        dot = {"recording": "[red]●[/] REC", "reconnecting": "[yellow]●[/] reconnecting"}.get(
+            s.status, f"[dim]●[/] {s.status}"
+        )
+        gaps = f" · {len(s.gaps)} reconnect(s)" if s.gaps else ""
+        chat_part = f" · {s.chat_messages} chat" if s.chat_messages else ""
+        return (f"{dot}  {h}:{m:02d}:{sec:02d} recorded · {s.segments} segments{chat_part} · "
+                f"{s.disk_bytes / 1e9:.2f} GB{gaps}   [dim]Ctrl+C to stop[/]")  # fmt: skip
+
+    def on_status(s: LiveSession) -> None:
+        if view_ref:
+            view_ref[0].update(status(s))
+
+    def on_clip(c: LiveClip) -> None:
+        at = f"{int(c.start // 60)}:{int(c.start % 60):02d}"
+        path = live_run.ws.path(c.video or "") if live_run.ws else c.video
+        if c.status == "ready" and c.kind in ("draft", "manual"):
+            label = "draft" if c.kind == "draft" else "your clip"
+            how = f"{c.trigger} spike, " if c.kind == "draft" else ""
+            console.print(f"[green]✂ {label}[/] {c.id} ({how}from {at}): {c.title or ''}  "
+                          f"[dim]{path}[/]")  # fmt: skip
+        elif c.kind == "final" and c.status == "ready":
+            console.print(f"[bold green]✂ clip[/] {c.id} (from {at}): {c.title or ''}  "
+                          f"[dim]{path}[/]")  # fmt: skip
+        elif c.kind == "draft":
+            console.print(f"[dim]  draft {c.id}: {c.status}"
+                          + (f" ({c.note})" if c.note else "") + "[/]")  # fmt: skip
+
+    def on_message(level: str, text: str) -> None:
+        style = "yellow" if level == "warning" else "dim"
+        console.print(f"[{style}]{text}[/]")
+
+    live_run = LiveRun(settings, tools,
+                  LiveOptions(source=url, obs=obs, minutes=minutes, chat=chat, no_chat=no_chat,
+                              no_clips=no_clips),
+                  on_status=on_status, on_clip=on_clip, on_message=on_message)  # fmt: skip
+    try:
+        ws = live_run.prepare()
+    except IngestError as exc:
+        err_console.print(f"[red]Error:[/] {redact(exc.message)}")
+        if exc.hint:
+            err_console.print(f"[dim]hint: {exc.hint}[/]")
+        raise typer.Exit(1) from exc
+    if live_run.found is not None:
+        channel = f" ({live_run.found.channel})" if live_run.found.channel else ""
+        console.print(f"Live: [bold]{live_run.found.title}[/]{channel}")
     console.print(f"Session: [bold]{ws.root}[/]")
     if obs:
         console.print(
@@ -568,113 +595,44 @@ def live(
             f"[bold]rtmp://127.0.0.1:{settings.live.rtmp_port}/live[/], Stream Key "
             "[bold]stream[/]. Then Start Streaming. (Only this computer can connect.)"
         )
+    live_run.start()
+    if live_run.clipper is not None and sys.stdin.isatty():
+        clip_s = settings.live.manual_clip_s
 
-    stop = threading.Event()
-    chat_started = None
-    chat_url = chat or (None if obs else (found_page or source))
-    if chat_url and not no_chat:
-        from buckclips.live.chat import start_chat
+        def keys() -> None:
+            # "Clip that!": each Enter saves the last clip_s seconds.
+            for _line in sys.stdin:
+                if not live_run.recording:
+                    return
+                live_run.request_clip(clip_s)
+                console.print(f"[green]✂ clipping the last {clip_s:g} s…[/]")
 
-        chat_started = start_chat(ws, settings, chat_url, found_platform, stop,
-                                  lambda msg: console.print(f"[yellow]chat:[/] {msg}"))  # fmt: skip
-        if chat_started is None:
-            console.print(f"[dim]No live chat reader for {chat_url}; recording without chat.[/]")
-
-    def status(s: LiveSession) -> str:
-        if chat_started is not None:
-            s.chat_messages = chat_started[0].count
-        h, rem = divmod(int(s.recorded_s), 3600)
-        m, sec = divmod(rem, 60)
-        dot = {"recording": "[red]●[/] REC", "reconnecting": "[yellow]●[/] reconnecting"}.get(
-            s.status, f"[dim]●[/] {s.status}"
-        )
-        gaps = f" · {len(s.gaps)} reconnect(s)" if s.gaps else ""
-        chat_part = f" · {s.chat_messages} chat" if chat_started is not None else ""
-        return (f"{dot}  {h}:{m:02d}:{sec:02d} recorded · {s.segments} segments{chat_part} · "
-                f"{s.disk_bytes / 1e9:.2f} GB{gaps}   [dim]Ctrl+C to stop[/]")  # fmt: skip
-
-    clipper = None
-    recording_done = threading.Event()
-    abort = threading.Event()
-    clip_thread = None
-    if settings.live.clip_while_live and not no_clips:
-        from buckclips.live.clipper import LiveClipper
-        from buckclips.models import LiveClip
-
-        def on_clip(c: LiveClip) -> None:
-            at = f"{int(c.start // 60)}:{int(c.start % 60):02d}"
-            if c.kind == "draft" and c.status == "ready":
-                console.print(f"[green]✂ draft[/] {c.id} ({c.trigger} spike, from {at}): "
-                              f"{c.title or ''}  [dim]{ws.path(c.video or '')}[/]")  # fmt: skip
-            elif c.kind == "final" and c.status == "ready":
-                console.print(f"[bold green]✂ clip[/] {c.id} (from {at}): {c.title or ''}  "
-                              f"[dim]{ws.path(c.video or '')}[/]")  # fmt: skip
-            elif c.kind == "draft":
-                console.print(f"[dim]  draft {c.id}: {c.status}"
-                              + (f" ({c.note})" if c.note else "") + "[/]")  # fmt: skip
-
-        clipper = LiveClipper(ws, settings, tools, on_clip=on_clip,
-                              warn=lambda m: console.print(f"[yellow]clips:[/] {m}"))  # fmt: skip
-        clip_thread = threading.Thread(target=clipper.run, args=(recording_done, abort),
-                                       name="live-clips", daemon=True)  # fmt: skip
-        clip_thread.start()
-        if sys.stdin.isatty():
-            clip_s = settings.live.manual_clip_s
-            live_clipper = clipper
-
-            def keys() -> None:
-                # "Clip that!": each Enter saves the last clip_s seconds.
-                for _line in sys.stdin:
-                    if recording_done.is_set():
-                        return
-                    live_clipper.request_clip(clip_s)
-                    console.print(f"[green]✂ clipping the last {clip_s:g} s…[/]")
-
-            threading.Thread(target=keys, name="clip-keys", daemon=True).start()
-            console.print(f"[dim]Press Enter any time to clip the last {clip_s:g} s.[/]")
+        threading.Thread(target=keys, name="clip-keys", daemon=True).start()
+        console.print(f"[dim]Press Enter any time to clip the last {clip_s:g} s.[/]")
 
     with Live(console=console, refresh_per_second=2, transient=True) as view:
-
-        def on_event(kind: str, s: LiveSession) -> None:
-            if kind.startswith("warning:"):
-                console.print(f"[yellow]warning:[/] {kind.split(':', 1)[1]}")
-            view.update(status(s))
-
-        recorder = Recorder(ws, settings, source, "rtmp" if obs else "url", tools,
-                            on_event=on_event,
-                            max_duration_s=minutes * 60 if minutes else None)  # fmt: skip
-        result: list[LiveSession] = []
-        worker = threading.Thread(target=lambda: result.append(recorder.run(stop)), daemon=True)
-        worker.start()
+        view_ref.append(view)
         try:
-            while worker.is_alive():
-                worker.join(0.5)
+            while not live_run.wait(0.5):
+                pass
         except KeyboardInterrupt:
-            stop.set()
+            live_run.stop()
             console.print("[dim]stopping: finishing the current segment…[/]")
-            worker.join(30)
-    stop.set()  # also ends the chat reader
-    recording_done.set()
-    if chat_started is not None:
-        chat_started[1].join(10)
-    if clip_thread is not None:
+            live_run.wait(30)
+    view_ref.clear()
+    live_run.end_recording()
+    if live_run.reviewing():
         console.print("[dim]Reviewing the last stretch of the stream for clips… "
                       "(Ctrl+C to skip)[/]")  # fmt: skip
         try:
-            while clip_thread.is_alive():
-                clip_thread.join(0.5)
+            while live_run.reviewing():
+                threading.Event().wait(0.5)
         except KeyboardInterrupt:
-            abort.set()
-            clip_thread.join(30)
-    if not result:
+            live_run.abort_review()
+    s = live_run.finish()
+    if s is None:
         err_console.print("[red]Error:[/] the recorder did not finish cleanly.")
         raise typer.Exit(1)
-    s = result[0]
-    if chat_started is not None:
-        from buckclips.pipeline import write_model
-
-        s.chat_messages = chat_started[0].count
-        write_model(ws.path("live/session.json"), s)
     console.print(status(s).split("   ")[0])
     missed = sum(g.end - g.start for g in s.gaps)
     if missed >= 1:
@@ -685,13 +643,13 @@ def live(
     console.print(f"Ended: {s.end_reason}. Recording: [bold]{ws.path('live')}[/]")
     console.print(f"[dim]Best of the whole stream (full quality, ranked together): "
                   f"buckclips best-of {ws.root}[/]")  # fmt: skip
-    if clipper is not None:
-        made = clipper.clips.clips
+    if live_run.clipper is not None:
+        made = live_run.clipper.clips.clips
         ready = [c for c in made if c.status in ("ready", "confirmed")]
         drafts = sum(1 for c in ready if c.kind == "draft")
-        console.print(f"Clips: [bold]{len(ready) - drafts}[/] final, {drafts} drafts kept"
-                      f" · AI spend ${clipper.clips.spent_usd:.3f}"
-                      f" · list: {ws.path('live/clips.json')}")  # fmt: skip
+        console.print(f"Clips: [bold]{len(ready) - drafts}[/] final or yours, {drafts} drafts "
+                      f"kept · AI spend ${live_run.clipper.clips.spent_usd:.3f} · "
+                      f"gallery: buckclips gallery {ws.root} --serve --open")  # fmt: skip
 
 
 @app.command()
