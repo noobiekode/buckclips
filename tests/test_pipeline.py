@@ -113,6 +113,15 @@ def test_partial_status(ws: Workspace, settings: Settings) -> None:
     assert records["p"].status is StageStatus.PARTIAL
 
 
+def test_workspace_root_is_absolute(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Relative workspace roots broke ``relative_to`` on yt-dlp's absolute paths."""
+    monkeypatch.chdir(tmp_path)
+    ws = Workspace(Path("projects/p1"))
+    downloaded = (tmp_path / "projects/p1/media/ranges/s01.mp4").resolve()
+    assert ws.root.is_absolute()
+    assert downloaded.relative_to(ws.root) == Path("media/ranges/s01.mp4")
+
+
 def test_workspace_rejects_escaping_paths(ws: Workspace) -> None:
     with pytest.raises(ValueError):
         ws.path("../outside.json")

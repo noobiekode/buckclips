@@ -43,7 +43,9 @@ class Workspace:
     """
 
     def __init__(self, root: Path) -> None:
-        self.root = root
+        # Absolute, so paths from tools that report absolute paths (yt-dlp) can be
+        # made workspace-relative with ``relative_to`` whatever the current directory.
+        self.root = root.resolve()
 
     @classmethod
     def open_or_create(cls, root: Path, *, source: str | None = None) -> Workspace:
