@@ -448,6 +448,7 @@ def gallery(
     port: Annotated[int, typer.Option("--port", help="Port for --serve (0 = any free).")] = 0,
 ) -> None:
     """(Re)build a project's gallery.html: watch, check and copy every clip."""
+    import signal
     import webbrowser
 
     from buckclips.package import build_gallery
@@ -468,6 +469,13 @@ def gallery(
         console.print(f"Serving at [bold][link={url}]{url}[/][/] (Ctrl+C to stop)")
         if open_page:
             webbrowser.open(url)
+
+        # Stop cleanly on SIGTERM too (a plain `kill`, an app closing its child
+        # process), not only on Ctrl+C.
+        def _stop(signum: int, frame: object) -> None:
+            raise KeyboardInterrupt
+
+        signal.signal(signal.SIGTERM, _stop)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

@@ -31,3 +31,17 @@ def test_invalid_config_exits_2(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     (tmp_path / "buckclips.toml").write_text("[render]\nbogus = 1\n")
     result = CliRunner().invoke(app, ["config", "show"])
     assert result.exit_code == 2
+
+
+def test_caption_font_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import buckclips.render.captions as captions
+    from buckclips.config import load_settings
+    from buckclips.doctor import CheckStatus, check_caption_font, check_face_model
+    from buckclips.media import find_tools
+
+    settings = load_settings(user_config=tmp_path / "x", environ={}, load_dotenv_file=False)
+    if find_tools().has_libass:
+        assert check_caption_font(settings).status is CheckStatus.OK
+    assert check_face_model().status is CheckStatus.OK
+    monkeypatch.setattr(captions, "fonts_dir", lambda: tmp_path)  # fonts missing
+    assert check_caption_font(settings).status is CheckStatus.FAIL

@@ -233,7 +233,7 @@ def _package_key(settings: Settings) -> object:
 
 
 PACKAGE = Stage(
-    version=3,  # 2: budget, per-batch fallback, romanized fallback, hashtags; 3: no emoji boxes
+    version=4,  # 2: budget/fallbacks/hashtags; 3: no emoji boxes; 4: no gender, no doubts
     name="package",
     run=_run,
     inputs=("clips/index.json", "plans", "selection.json", "ranges.json"),

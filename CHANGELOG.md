@@ -48,6 +48,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - `gallery.html` per project (written by `package`): every clip playable in the browser with its title, description, hashtags, "why this clip" and copy buttons; `buckclips gallery <project> [--serve] [--open]` rebuilds it and can serve it on 127.0.0.1 with HTTP range support so videos seek in any browser.
 
+- `buckclips doctor` checks the bundled caption font (a one-frame libass render that must pick Poppins) and the bundled face detector.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.
@@ -60,6 +62,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- Titles no longer guess the streamer's gender or repeat the ranking's doubts ("setup thoda confusing"); `buckclips gallery --serve` stops cleanly on SIGTERM, not only Ctrl+C.
 - Packaging on the GTA test stream: the title reply was cut off (budget now ~550 tokens per clip) and one failure sent every clip to the fallback (now per batch); fallback titles for romanized streams are romanized too; internal labels (`other`, `profanity`) no longer become hashtags.
 - Romanized captions for long clips: 150-word batches were miscounted by the cheap model and the whole clip fell back to rules; batches are now 60 words and only a failing batch falls back (`display_source: mixed`).
 - Romanized captions: the output budget was too small for real clips (~14 tokens per word), and one bad reply switched the whole run to rule-based captions. Now the budget fits, and only a missing key or spent budget falls back for the rest of the run; other failures affect just that clip.

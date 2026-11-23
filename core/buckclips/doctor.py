@@ -231,11 +231,76 @@ def check_api_keys(settings: Settings, environ: dict[str, str] | None = None) ->
     return results
 
 
+def check_caption_font(settings: Settings) -> Check:
+    """Render one caption frame and confirm libass picked the bundled font.
+
+    Without the bundled font, captions silently fall back to a system font: they still
+    appear, but look different and may lack Devanagari.
+    """
+    import subprocess
+    import tempfile
+    from pathlib import Path
+
+    from buckclips.media import escape_filter_value
+    from buckclips.render.captions import fonts_dir
+
+    label = "caption font"
+    fonts = fonts_dir()
+    if not (fonts / "Poppins-ExtraBold.ttf").is_file():
+        return Check(label, CheckStatus.FAIL, f"bundled font missing in {fonts}",
+                     "Reinstall buckclips (uv sync --reinstall).")  # fmt: skip
+    try:
+        tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
+    except MediaToolError:
+        return Check(label, CheckStatus.WARN, "skipped: ffmpeg not found")
+    if not tools.has_libass:
+        return Check(label, CheckStatus.WARN, "skipped: no libass (see captions above)")
+    with tempfile.TemporaryDirectory() as tmp:
+        ass = Path(tmp) / "t.ass"
+        ass.write_text(
+            "[Script Info]\nScriptType: v4.00+\nPlayResX: 320\nPlayResY: 180\n\n"
+            "[V4+ Styles]\nFormat: Name, Fontname, Fontsize\nStyle: Main,Poppins ExtraBold,40\n\n"
+            "[Events]\nFormat: Layer, Start, End, Style, Text\n"
+            "Dialogue: 0,0:00:00.00,0:00:01.00,Main,भाई ok\n",
+            encoding="utf-8",
+        )
+        vf = (f"subtitles=filename={escape_filter_value(str(ass))}"
+              f":fontsdir={escape_filter_value(str(fonts))}")  # fmt: skip
+        proc = subprocess.run(
+            [str(tools.ffmpeg), "-hide_banner", "-v", "verbose", "-f", "lavfi", "-i",
+             "color=s=320x180:d=0.1", "-vf", vf, "-frames:v", "1", "-f", "null", "-"],
+            capture_output=True, text=True, check=False, timeout=30,
+        )  # fmt: skip
+    picked = [line for line in proc.stderr.splitlines() if "fontselect:" in line]
+    if proc.returncode == 0 and any("Poppins-ExtraBold" in line for line in picked):
+        return Check(label, CheckStatus.OK, "bundled Poppins used by libass")
+    return Check(
+        label,
+        CheckStatus.WARN,
+        "libass did not use the bundled font; captions will use a system font",
+        "Check that fontconfig is installed (Linux: apt install fontconfig).",
+    )
+
+
+def check_face_model() -> Check:
+    """The bundled face detector loads (facecam layouts need it)."""
+    try:
+        from buckclips.layout.facecam import YuNetDetector
+
+        YuNetDetector()
+    except Exception as exc:  # optional feature: report, don't crash doctor
+        return Check("face detector", CheckStatus.WARN, f"unavailable: {exc}",
+                     "Facecam layouts will be skipped. Try `uv sync --reinstall`.")  # fmt: skip
+    return Check("face detector", CheckStatus.OK, "YuNet (bundled)")
+
+
 def run_checks(settings: Settings) -> list[Check]:
     """Run every check, in display order."""
     return [
         check_python(),
         *check_ffmpeg(settings),
+        check_caption_font(settings),
+        check_face_model(),
         check_package("yt-dlp", "yt-dlp", "uv sync"),
         check_js_runtime(),
         check_transcription(),
