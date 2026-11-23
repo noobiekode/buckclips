@@ -67,10 +67,13 @@ class LiveClip(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     id: str = Field(description='"d003" for drafts, "w002-s01" for smart-window clips.')
-    kind: Literal["draft", "final"]
+    kind: Literal["draft", "final", "manual"] = Field(
+        description="draft: from a spike; final: from a smart window; manual: you asked "
+        "(manual clips are never dropped by a window)."
+    )
     start: float = Field(description="Stream time (s).")
     end: float
-    trigger: str = Field("", description='What made it: "chat", "audio", "window".')
+    trigger: str = Field("", description='What made it: "chat", "audio", "window", "manual".')
     project: str = Field(description="Workspace-relative folder of the clip's project.")
     video: str | None = Field(None, description="Workspace-relative path of the video.")
     title: str | None = None

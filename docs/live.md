@@ -1,6 +1,6 @@
 # Live streams
 
-> **Status:** live clipping steps L1–L3 ([ADR 0027](decisions/0027-live-clipping.md)): buckclips **records** a live stream and its chat **and makes clips while it runs**. Still to come: a "clip that!" command (L4) and a best-of pass when the stream ends (L5).
+> **Status:** live clipping steps L1–L3 ([ADR 0027](decisions/0027-live-clipping.md)): buckclips **records** a live stream and its chat **and makes clips while it runs**. "Clip that!" (L4) is in; a best-of pass when the stream ends (L5) is next.
 
 ## Record a YouTube or Twitch stream that's live now
 
@@ -32,6 +32,17 @@ When a window covers a draft, the draft is marked **confirmed** if the AI picked
 AI spend is capped at **$0.50 per hour of stream** (`live.max_usd_per_hour`), shared out per window. Clips render at draft quality while live (`live.quality`), which keeps the laptop usable. `--no-clips` only records.
 
 Every clip is listed in `live/clips.json`; each lives in its own small project under `live/projects/<id>/` (the same layout as a VOD project, so `buckclips render` and `buckclips gallery` work on it).
+
+## "Clip that!"
+
+Saw something worth keeping? Press **Enter** in the `buckclips live` terminal: the last 60 seconds become a clip straight away (captions, layout, title, thumbnail), with no AI deciding. From another terminal:
+
+```bash
+uv run buckclips clip buckclips-projects/live-<channel>-<date>-<time>            # last 60 s
+uv run buckclips clip buckclips-projects/live-<channel>-<date>-<time> --last 30
+```
+
+While the stream runs, the request goes to the running session (it shows up in its terminal); after the stream it's made directly. Manual clips (`m001`, `m002`…) are never dropped by an AI window. The length is `live.manual_clip_s`.
 
 ## Live chat
 
@@ -79,6 +90,7 @@ If the connection drops, buckclips finds the stream again (live URLs expire, so 
 | `live.clips_per_window` | 2 | Clips per window |
 | `live.max_usd_per_hour` | 0.50 | AI spend cap per hour of stream |
 | `live.quality` | draft | Render quality while live |
+| `live.manual_clip_s` | 60 | Length of a "clip that!" clip |
 | `live.segment_s` | 10 | Length of the recorded pieces (seconds) |
 | `live.max_disk_gb` | 20 | Disk cap per session; beyond it the oldest pieces are deleted (never the newest), with a warning |
 | `live.reconnect_timeout_s` | 300 | Give up after this long unreachable |

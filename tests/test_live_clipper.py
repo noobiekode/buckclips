@@ -12,7 +12,7 @@ from buckclips.config import Settings, TranscribeSettings, load_settings
 from buckclips.ingest.errors import IngestError
 from buckclips.live import LiveStream, Recorder
 from buckclips.live.chat import CHAT_RAW, ChatSink
-from buckclips.live.clipper import CLIPS_JSON, LiveClipper
+from buckclips.live.clipper import CLIPS_JSON, REQUESTS_DIR, LiveClipper
 from buckclips.live.fastpath import SpikeDetector
 from buckclips.media import find_tools, probe_media
 from buckclips.models import LiveClips, LiveSession
@@ -103,6 +103,11 @@ def test_live_session_gets_a_draft_then_a_confirming_final(
     for i in range(45):
         sink.add(session.wall_start + 74 + i * 0.15, f"hype{i}", "KEKW KEKW", ["KEKW"])
 
+    # "Clip that!" from another terminal: a request file the session picks up.
+    req = ws.path(REQUESTS_DIR)
+    req.mkdir(parents=True)
+    (req / "1.json").write_text('{"seconds": 20}')
+
     events = []
     clipper = LiveClipper(ws, settings, tools, on_clip=lambda c: events.append((c.id, c.status)))
     done = threading.Event()
@@ -124,3 +129,14 @@ def test_live_session_gets_a_draft_then_a_confirming_final(
             info = probe_media(tools, ws.path(c.video or "missing"))
             assert info.video is not None and (info.video.width, info.video.height) == (180, 320)
     assert read_model(ws.path("live/session.json"), LiveSession).segments > 0
+
+    manual = [c for c in clips.clips if c.kind == "manual"]
+    assert len(manual) == 1 and manual[0].status == "ready"  # never dropped by a window
+    assert manual[0].end == pytest.approx(session.recorded_s, abs=0.5)
+    assert manual[0].end - manual[0].start == pytest.approx(20, abs=0.5)
+    assert not list(req.glob("*.json"))  # the request was consumed
+
+    # After the stream: `buckclips clip` makes it directly.
+    later = LiveClipper(ws, settings, tools).clip_now(30)
+    assert later is not None and later.id == "m002" and later.video
+    assert probe_media(tools, ws.path(later.video)).duration == pytest.approx(30, abs=0.6)

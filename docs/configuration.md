@@ -197,6 +197,7 @@ max_usd_per_run = 0.50
 | `clips_per_window` | `2` | `BUCKCLIPS_LIVE__CLIPS_PER_WINDOW` | Clips per smart window. |
 | `max_usd_per_hour` | `0.5` | `BUCKCLIPS_LIVE__MAX_USD_PER_HOUR` | AI spend cap per hour of stream. |
 | `quality` | `"draft"` | `BUCKCLIPS_LIVE__QUALITY` | Render quality while live. |
+| `manual_clip_s` | `60` | `BUCKCLIPS_LIVE__MANUAL_CLIP_S` | "Clip that!" length (s). |
 
 ## `[chat]`
 

@@ -194,6 +194,8 @@ clips_per_window = 2
 max_usd_per_hour = 0.50
 # Render quality during the stream: "draft" is faster and keeps the laptop usable.
 quality = "draft"
+# "Clip that!" (Enter in the live terminal, or `buckclips clip`): seconds kept.
+manual_clip_s = 60
 
 [chat]
 # Undocumented-endpoint fetchers for Twitch/Kick (ADR 0008). Off by default.

@@ -132,5 +132,15 @@ def draft_selection(stretch: Stretch, moment_t: float, before: float, after: flo
     return Selection.new(short=[cand], notes=[f"live draft from a {trigger} spike"])
 
 
+def span_selection(stretch: Stretch, start: float, end: float, note: str) -> Selection:
+    """A one-clip selection covering stream time ``[start, end)`` exactly (file time)."""
+    a = max(0.0, start - stretch.offset)
+    b = min(stretch.end - stretch.offset, end - stretch.offset)
+    why = WhyRecord(peak_time=(a + b) / 2, fused_at_peak=1.0, agreeing_signals=[note])
+    cand = Candidate(id="s01", kind=ClipKind.SHORT, start=round(a, 3), end=round(b, 3),
+                     peak=round((a + b) / 2, 3), signal_score=1.0, score=1.0, why=why)  # fmt: skip
+    return Selection.new(short=[cand], notes=[note])
+
+
 def write_selection(stretch: Stretch, selection: Selection) -> None:
     write_model(stretch.project.path("selection.json"), selection)

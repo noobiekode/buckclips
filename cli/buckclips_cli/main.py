@@ -617,6 +617,20 @@ def live(
         clip_thread = threading.Thread(target=clipper.run, args=(recording_done, abort),
                                        name="live-clips", daemon=True)  # fmt: skip
         clip_thread.start()
+        if sys.stdin.isatty():
+            clip_s = settings.live.manual_clip_s
+            live_clipper = clipper
+
+            def keys() -> None:
+                # "Clip that!": each Enter saves the last clip_s seconds.
+                for _line in sys.stdin:
+                    if recording_done.is_set():
+                        return
+                    live_clipper.request_clip(clip_s)
+                    console.print(f"[green]✂ clipping the last {clip_s:g} s…[/]")
+
+            threading.Thread(target=keys, name="clip-keys", daemon=True).start()
+            console.print(f"[dim]Press Enter any time to clip the last {clip_s:g} s.[/]")
 
     with Live(console=console, refresh_per_second=2, transient=True) as view:
 
@@ -675,3 +689,50 @@ def live(
         console.print(f"Clips: [bold]{len(ready) - drafts}[/] final, {drafts} drafts kept"
                       f" · AI spend ${clipper.clips.spent_usd:.3f}"
                       f" · list: {ws.path('live/clips.json')}")  # fmt: skip
+
+
+@app.command()
+def clip(
+    session: Annotated[
+        Path, typer.Argument(exists=True, file_okay=False, help="A live session folder.")
+    ],
+    last: Annotated[
+        float | None,
+        typer.Option(
+            "--last", min=5, max=600, help="Seconds to keep (default live.manual_clip_s)."
+        ),
+    ] = None,
+) -> None:
+    """'Clip that!': save the last seconds of a live session as a clip."""
+    import time
+
+    from buckclips.live.clipper import REQUESTS_DIR, LiveClipper
+    from buckclips.media import find_tools
+    from buckclips.models import LiveSession
+    from buckclips.pipeline import read_model
+
+    ws = Workspace(session)
+    path = ws.path("live/session.json")
+    if not path.exists():
+        err_console.print(f"[red]Error:[/] {session} is not a live session.")
+        raise typer.Exit(2)
+    settings = _settings()
+    seconds = last or settings.live.manual_clip_s
+    state = read_model(path, LiveSession)
+    running = state.status in ("starting", "recording", "reconnecting") and (
+        time.time() - path.stat().st_mtime < 60
+    )
+    if running:
+        # The running `buckclips live` makes it, so it stays the only writer.
+        req = ws.path(REQUESTS_DIR)
+        req.mkdir(parents=True, exist_ok=True)
+        (req / f"{time.time_ns()}.json").write_text(json.dumps({"seconds": seconds}))
+        console.print(f"✂ Asked the live session to clip the last {seconds:g} s; it appears "
+                      "in its terminal and in live/clips.json.")  # fmt: skip
+        return
+    tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
+    made = LiveClipper(ws, settings, tools).clip_now(seconds)
+    if made is None or made.video is None:
+        err_console.print("[red]Error:[/] nothing was recorded to clip.")
+        raise typer.Exit(1)
+    console.print(f"✂ {made.id}: {made.title or ''}  [bold]{ws.path(made.video)}[/]")

@@ -241,6 +241,7 @@ class LiveSettings(_Section):
     clips_per_window: int = Field(ge=1, le=10, description="Clips per smart window.")
     max_usd_per_hour: float = Field(ge=0, description="AI spend cap per hour of stream.")
     quality: Literal["high", "draft"] = Field(description="Render quality while live.")
+    manual_clip_s: float = Field(gt=5, le=600, description='"Clip that!" length (s).')
 
 
 class ChatSettings(_Section):

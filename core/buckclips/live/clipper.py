@@ -22,6 +22,7 @@ Everything is recorded in ``live/clips.json``.
 
 from __future__ import annotations
 
+import contextlib
 import itertools
 import json
 import queue
@@ -42,6 +43,7 @@ from buckclips.live.windows import (
     import_chat,
     project_settings,
     set_facecam,
+    span_selection,
     write_selection,
 )
 from buckclips.media import FFmpegTools
@@ -60,6 +62,7 @@ from buckclips.pipeline import Stage, Workspace, read_model, run_pipeline, write
 from buckclips.providers import CostMeter
 
 CLIPS_JSON = "live/clips.json"
+REQUESTS_DIR = "live/requests"
 CHAT_RAW = "live/chat_raw.jsonl"
 _TICK_S = 2.0
 _DRAFT_PAD_S = 2.0  # cut a little extra around a draft; the plan trims exactly
@@ -73,7 +76,7 @@ WarnFn = Callable[[str], None]
 class _Job:
     priority: int  # 0 drafts, 1 windows
     seq: int
-    kind: Literal["draft", "window"] = field(compare=False)
+    kind: Literal["draft", "window", "manual"] = field(compare=False)
     start: float = field(compare=False)
     end: float = field(compare=False)
     moment: Moment | None = field(default=None, compare=False)
@@ -112,6 +115,8 @@ class LiveClipper:
         self._windows_q: queue.Queue[_Job] = queue.Queue()
         self._seq = itertools.count()
         self._pending: list[Moment] = []  # moments waiting for their "after" seconds
+        self._requests: list[float] = []  # "clip that!" lengths, from any thread
+        self._manual = sum(1 for c in self.clips.clips if c.kind == "manual")
         self._drafts = sum(1 for c in self.clips.clips if c.kind == "draft")
         self._window_end = self.clips.windows_done * self.cfg.window_minutes * 60
         self._facecam: Box | None = None
@@ -178,6 +183,7 @@ class LiveClipper:
         self._read_new_audio()
         self._read_new_chat()
         recorded = session.recorded_s
+        self._take_requests(recorded)
         seg = self.cfg.segment_s
         if self.cfg.fast_path and self._loud:
             loud = np.array(self._loud)
@@ -197,11 +203,40 @@ class LiveClipper:
             self._window_end += window_s
             self._schedule("window", start, self._window_end)
 
-    def _schedule(self, kind: Literal["draft", "window"], start: float, end: float,
-                  moment: Moment | None = None) -> None:  # fmt: skip
+    def _take_requests(self, recorded: float) -> None:
+        # Requests from another terminal (`buckclips clip`) arrive as files, so this
+        # process stays the only writer of the session's clips.
+        req_dir = self.ws.path(REQUESTS_DIR)
+        if req_dir.exists():
+            for f in sorted(req_dir.glob("*.json")):
+                with contextlib.suppress(ValueError, KeyError, OSError):
+                    self.request_clip(float(json.loads(f.read_text())["seconds"]))
+                f.unlink(missing_ok=True)
+        with self._lock:
+            todo, self._requests = self._requests, []
+        for seconds in todo:
+            self._schedule("manual", max(0.0, recorded - seconds), recorded)
+
+    def _schedule(self, kind: Literal["draft", "window", "manual"], start: float,
+                  end: float, moment: Moment | None = None) -> None:  # fmt: skip
         job = _Job(0 if kind == "draft" else 1, next(self._seq), kind, max(0.0, start), end,
                    moment)  # fmt: skip
-        (self._drafts_q if kind == "draft" else self._windows_q).put(job)
+        (self._windows_q if kind == "window" else self._drafts_q).put(job)
+
+    def clip_now(self, seconds: float) -> LiveClip | None:
+        """Make a manual clip of the last ``seconds`` right here (no running session)."""
+        session = self._session()
+        if session is None or session.recorded_s <= 0:
+            return None
+        before = len(self.clips.clips)
+        end = session.recorded_s
+        self._do_short(_Job(0, next(self._seq), "manual", max(0.0, end - seconds), end))
+        return self.clips.clips[-1] if len(self.clips.clips) > before else None
+
+    def request_clip(self, seconds: float) -> None:
+        """'Clip that!': the last ``seconds`` of what's recorded, as soon as possible."""
+        with self._lock:
+            self._requests.append(seconds)
 
     # --- the worker ---------------------------------------------------------------
 
@@ -238,7 +273,8 @@ class LiveClipper:
     def _rel(self, stretch: Stretch) -> str:
         return str(stretch.project.root.relative_to(self.ws.root))
 
-    def _do_draft(self, job: _Job) -> None:
+    def _do_short(self, job: _Job) -> None:
+        """A draft (from a spike) or a manual clip: one clip, no detection."""
         from buckclips.ingest import INGEST_STAGES
         from buckclips.ingest.ranges import RANGES
         from buckclips.layout import LAYOUT
@@ -246,25 +282,33 @@ class LiveClipper:
         from buckclips.render import PLAN, RENDER
         from buckclips.transcribe import TRANSCRIBE
 
-        assert job.moment is not None
-        self._drafts += 1
-        draft_id = f"d{self._drafts:03d}"
-        stretch = cut_stretch(self.ws, self.tools, draft_id, job.start, job.end)
+        if job.kind == "manual":
+            self._manual += 1
+            clip_id, kind, trigger = f"m{self._manual:03d}", "manual", "manual"
+        else:
+            assert job.moment is not None
+            self._drafts += 1
+            clip_id, kind, trigger = f"d{self._drafts:03d}", "draft", job.moment.trigger
+        stretch = cut_stretch(self.ws, self.tools, clip_id, job.start, job.end)
         if stretch is None:
             return
         set_facecam(stretch, self._facecam, self._facecam_known)
         import_chat(self.ws, stretch)
-        write_selection(stretch, draft_selection(stretch, job.moment.t, self.cfg.draft_before_s,
-                                                 self.cfg.draft_after_s, job.moment.trigger,
-                                                 job.moment.z))  # fmt: skip
+        if job.moment is not None:
+            selection = draft_selection(stretch, job.moment.t, self.cfg.draft_before_s,
+                                        self.cfg.draft_after_s, job.moment.trigger,
+                                        job.moment.z)  # fmt: skip
+        else:
+            selection = span_selection(stretch, job.start, job.end, "clipped on request")
+        write_selection(stretch, selection)
         settings = project_settings(self.settings, quality=self.cfg.quality, clips=1,
                                     budget_usd=self._budget(60))  # fmt: skip
         self._run_project(stretch, settings, [*INGEST_STAGES, TRANSCRIBE, LAYOUT, PLAN, RANGES,
                                               RENDER, PACKAGE])  # fmt: skip
         for _cid, s, e, video, title in self._clip_entries(stretch):
-            self._add(LiveClip(id=draft_id, kind="draft", start=round(s, 2), end=round(e, 2),
-                               trigger=job.moment.trigger, project=self._rel(stretch),
-                               video=video, title=title, status="ready"))  # fmt: skip
+            self._add(LiveClip(id=clip_id, kind=kind, start=round(s, 2), end=round(e, 2),
+                               trigger=trigger, project=self._rel(stretch), video=video,
+                               title=title, status="ready"))  # fmt: skip
 
     def _do_window(self, job: _Job) -> None:
         from buckclips.pipeline.stages import default_stages
@@ -327,10 +371,10 @@ class LiveClipper:
             if stop.is_set() and not drain.is_set():
                 return  # stop without finishing queued work
             try:
-                if job.kind == "draft":
-                    self._do_draft(job)
-                else:
+                if job.kind == "window":
                     self._do_window(job)
+                else:
+                    self._do_short(job)
             except Exception as exc:  # one bad stretch must not end the session
                 self.warn(f"{job.kind} {job.start:.0f}-{job.end:.0f}s failed: {exc}")
 

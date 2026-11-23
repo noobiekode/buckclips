@@ -58,6 +58,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Clipping while live (live clipping L3): `buckclips live` makes **drafts** seconds after a chat or loudness spike (measured against the stream's own last 5 minutes; chat needs ≥ 8 messages in 10 s) and **clips** every 5 minutes from the full pipeline with AI ranking (1 minute overlap, 2 clips per window, `$0.50` per stream-hour cap). Each draft/window is a normal sub-project cut from the recording without re-encoding, so captions, facecam, titles and thumbnails come from the existing stages. Windows confirm or drop the drafts they cover and drop duplicates; the session's facecam is reused once found; the last stretch is reviewed when the stream stops; `live/clips.json`; `--no-clips`.
 
+- "Clip that!" (live clipping L4): press Enter in `buckclips live`, or run `buckclips clip <session> [--last N]` from another terminal (handed to the running session through a request file, or made directly after the stream), to save the last `live.manual_clip_s` seconds as a clip at once; manual clips are never dropped by AI windows.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.
