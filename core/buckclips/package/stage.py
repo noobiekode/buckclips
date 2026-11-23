@@ -38,6 +38,7 @@ from buckclips.providers import (
     meter_from,
     provider_ready,
 )
+from buckclips.render.romanize import romanize_word
 
 PACKAGE_JSON = "package.json"
 
@@ -79,7 +80,11 @@ def _llm_text(
     header: str,
     rule: str,
 ) -> dict[str, pt.PackageItem]:
-    """Ask the package model for text, in batches. Raises on provider failure."""
+    """Ask the package model for text, in batches.
+
+    A bad reply for one batch leaves those clips to the fallback; no key or no budget
+    stops asking for the rest.
+    """
     cfg = ctx.settings.package
     out: dict[str, pt.PackageItem] = {}
     for i in range(0, len(work), cfg.batch_size):
@@ -91,22 +96,31 @@ def _llm_text(
                 plan.id,
                 "short, vertical" if plan.format is ClipFormat.SHORT_9X16 else "long, 16:9",
                 plan.duration,
-                cand.categories if cand else [],
+                pt.public_categories(cand.categories if cand else []),
                 str(llm_why.get("hook") or "") or None,
                 str(llm_why.get("rank_reason") or llm_why.get("reason") or "") or None,
                 _clip_text(plan),
             ))  # fmt: skip
-        res = llm.complete_json(
-            "package",
-            stage=ctx.stage_name,
-            system=pt.SYSTEM,
-            user=f"{header}\n\n"
-            + pt.TASK.format(
-                max_tags=cfg.max_hashtags, language_rule=rule, clips="\n\n".join(cards)
-            ),
-            schema=pt.PackageBatch,
-            max_tokens=300 + 220 * len(batch),
-        )
+        try:
+            res = llm.complete_json(
+                "package",
+                stage=ctx.stage_name,
+                system=pt.SYSTEM,
+                user=f"{header}\n\n"
+                + pt.TASK.format(
+                    max_tags=cfg.max_hashtags, language_rule=rule, clips="\n\n".join(cards)
+                ),
+                schema=pt.PackageBatch,
+                # Measured ~270 output tokens per clip for Hinglish text with emoji
+                # (Devanagari-heavy hooks cost more); keep twice that per clip.
+                max_tokens=400 + pt.TOKENS_PER_CLIP * len(batch),
+            )
+        except (ProviderUnavailableError, BudgetExceededError) as exc:
+            ctx.warn(f"titles use the simple fallback ({exc})")
+            break
+        except ProviderError as exc:
+            ctx.warn(f"titles for {len(batch)} clips use the simple fallback ({exc})")
+            continue
         ids = {p.id for p, _ in batch}
         out.update({item.id: item for item in res.items if item.id in ids})
     return out
@@ -151,12 +165,8 @@ def _run(ctx: StageContext) -> None:
         if ok:
             header = f"Stream: {source.title}" + (f" (by {source.uploader})" if source.uploader
                                                   else "")  # fmt: skip
-            try:
-                ctx.progress(0.05, "writing titles")
-                texts = _llm_text(ctx, llm, todo, header,
-                                  pt.language_rule(language, romanized))  # fmt: skip
-            except (ProviderUnavailableError, BudgetExceededError, ProviderError) as exc:
-                ctx.warn(f"titles use the simple fallback ({exc})")
+            ctx.progress(0.05, "writing titles")
+            texts = _llm_text(ctx, llm, todo, header, pt.language_rule(language, romanized))
         else:
             result.notes.append(f"Titles use the simple fallback: {why}")
 
@@ -179,8 +189,13 @@ def _run(ctx: StageContext) -> None:
             title, caption, tags, who = item.title, item.caption, item.hashtags, "llm"
         else:
             hook = str((cand.why.llm or {}).get("hook") or "") if cand else ""
+            if hook and plan.captions is not None and plan.captions.display is not None:
+                # Captions are romanized for this stream; a Devanagari hook would clash.
+                hook = " ".join(romanize_word(w) for w in hook.split())
             title = pt.fallback_title(hook or None, _clip_text(plan), cats)
-            caption, tags, who = title, pt.fallback_hashtags(source.title, cats), "fallback"
+            caption = title
+            tags = pt.fallback_hashtags(source.title, pt.public_categories(cats))
+            who = "fallback"
         title = (meta.title or title).strip()
         caption = (meta.caption or caption).strip()
         tags = pt.finish_hashtags(meta.hashtags or tags, short, cfg.max_hashtags)
@@ -218,6 +233,7 @@ def _package_key(settings: Settings) -> object:
 
 
 PACKAGE = Stage(
+    version=2,  # 2: output budget, per-batch fallback, romanized fallback, clean hashtags
     name="package",
     run=_run,
     inputs=("clips/index.json", "plans", "selection.json", "ranges.json"),

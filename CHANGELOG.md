@@ -60,6 +60,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- Packaging on the GTA test stream: the title reply was cut off (budget now ~550 tokens per clip) and one failure sent every clip to the fallback (now per batch); fallback titles for romanized streams are romanized too; internal labels (`other`, `profanity`) no longer become hashtags.
 - Romanized captions for long clips: 150-word batches were miscounted by the cheap model and the whole clip fell back to rules; batches are now 60 words and only a failing batch falls back (`display_source: mixed`).
 - Romanized captions: the output budget was too small for real clips (~14 tokens per word), and one bad reply switched the whole run to rule-based captions. Now the budget fits, and only a missing key or spent budget falls back for the rest of the run; other failures affect just that clip.
 - Workspaces store an absolute root. With the default relative `paths.workspace_root`, yt-dlp's absolute file paths made `ingest.ranges` (staged) and full-mode downloads fail with "is not in the subpath".

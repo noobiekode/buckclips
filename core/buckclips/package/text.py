@@ -67,6 +67,17 @@ class PackageBatch(BaseModel):
     items: list[PackageItem]
 
 
+# Moment kinds that make sense to viewers as hashtags or context ("other" says
+# nothing; "profanity" is a transcript-cue flag, not a selling point).
+_PUBLIC_CATEGORIES = {"clutch", "fail", "funny", "rage", "wholesome", "skill", "story",
+                      "reaction", "hype", "shock"}  # fmt: skip
+TOKENS_PER_CLIP = 550
+
+
+def public_categories(categories: list[str]) -> list[str]:
+    return [c for c in categories if c in _PUBLIC_CATEGORIES]
+
+
 def clip_card(
     clip_id: str,
     kind: str,

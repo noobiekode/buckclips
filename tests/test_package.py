@@ -38,6 +38,12 @@ def test_hashtags_are_clean_capped_and_shorts_tagged() -> None:
     assert "shorts" not in finish_hashtags(["gaming"], False, 5)
 
 
+def test_only_viewer_facing_categories_become_hashtags() -> None:
+    from buckclips.package.text import public_categories
+
+    assert public_categories(["shock", "profanity", "other", "fail"]) == ["shock", "fail"]
+
+
 def test_fallback_text() -> None:
     assert fallback_title("Parry window is insanely tight", "", []) == (
         "Parry window is insanely tight")  # fmt: skip
