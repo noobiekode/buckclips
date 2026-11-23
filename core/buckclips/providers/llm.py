@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import json
 import logging
+import os
 import re
 import time
 from collections.abc import Sequence
@@ -64,13 +65,25 @@ class Image:
 
 def provider_ready(model: str) -> tuple[bool, list[str]]:
     """Whether LiteLLM finds credentials for ``model``. Returns ``(ok, missing_vars)``."""
+    # LiteLLM counts a variable that exists but is empty as a key. Every new user's
+    # .env starts with `ANTHROPIC_API_KEY=` from .env.example, so empty values are
+    # hidden while checking; otherwise a keyless run tries (and fails) real calls.
+    empty = {k: v for k, v in os.environ.items() if not v.strip() and _looks_like_secret(k)}
+    for k in empty:
+        del os.environ[k]
     try:
         import litellm
 
         info = litellm.validate_environment(model=model)
     except Exception as exc:  # unknown provider string, etc.
         return False, [redact(f"cannot validate model '{model}': {exc}")]
+    finally:
+        os.environ.update(empty)
     return bool(info.get("keys_in_environment")), list(info.get("missing_keys") or [])
+
+
+def _looks_like_secret(name: str) -> bool:
+    return name.endswith(("_API_KEY", "_KEY", "_TOKEN", "_SECRET")) or name.endswith("_API_BASE")
 
 
 def extract_json(text: str) -> Any:

@@ -7,7 +7,7 @@
 
 Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine using your own API keys. It runs well on Apple Silicon Macs, and no NVIDIA GPU is needed.
 
-> **Status: early development (v0.1 in progress).** The CLI is being built step by step; see the [roadmap](docs/ANALYSIS.md#5-roadmap). Not ready for end users yet.
+> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs and local files works end to end. Live-stream clipping and a desktop app are next; see the [plan](docs/PLAN.md).
 
 <!-- TODO(v0.1): demo GIF -->
 
@@ -25,17 +25,23 @@ An LLM then ranks the best candidates and reviews their frames. Every clip recor
 
 ## Quickstart
 
-> Coming with v0.1. Planned flow:
-
 ```bash
 # macOS (ffmpeg-full, not ffmpeg: Homebrew's plain ffmpeg can't burn in captions)
 brew install uv ffmpeg-full deno
 git clone https://github.com/noobiekode/buckclips && cd buckclips
-cp .env.example .env              # add ANTHROPIC_API_KEY (or any LiteLLM provider key)
-uv sync                           # installs everything (mlx-whisper on Apple Silicon)
-uv run buckclips doctor           # checks ffmpeg, encoders, keys
-uv run buckclips run "https://www.twitch.tv/videos/..."
+cp .env.example .env              # then add one AI key, e.g. ANTHROPIC_API_KEY (any provider works)
+uv sync                           # installs everything (mlx-whisper on Apple Silicon), ~5 min
+uv run buckclips doctor           # checks ffmpeg, captions, encoder, keys; tells you any fix
+uv run buckclips run "https://www.youtube.com/watch?v=..."
+uv run buckclips gallery buckclips-projects/<project> --serve --open   # watch the clips
 ```
+
+What to expect on the first run:
+
+- The speech model (Whisper, ~1.6 GB) downloads once. buckclips says so; on a slow connection it can take several minutes.
+- Transcription runs locally at about 4× real time on an M1 Pro: a 2-hour stream takes about 30 minutes. Later runs of the same stream reuse it.
+- Before any AI spending, you see an estimate (typically a few cents per stream) and the cap ($1.00 by default).
+- No key? Clips are still found and cut from the audio, video and chat signals, with simpler titles.
 
 > **macOS and captions:** Homebrew's `ffmpeg` is built without libass, so captions can't be burned in. Install `ffmpeg-full` as above; it sits next to `ffmpeg` and buckclips finds it automatically. `buckclips doctor` tells you if this is missing. See [troubleshooting](docs/troubleshooting.md#captions-are-missing--ffmpeg-has-no-libass).
 

@@ -73,3 +73,37 @@ Changing the language re-transcribes; download and analysis media are reused. Hi
 ## Transcription is slow on gameplay-heavy streams
 
 Whisper decodes game audio and music as well as speech unless voice activity detection runs first. On Apple Silicon `silero-vad` is installed with buckclips; if `buckclips run` warns that it's unavailable, run `uv sync`. faster-whisper always has it. Note that in-game dialogue is speech too, so story games with lots of voiced dialogue stay slower than shooters.
+
+## The first run seems stuck at "transcribe"
+
+The first run downloads the speech model (Whisper large-v3 turbo, about 1.6 GB), and the progress line says "downloading the speech model". On a slow connection this takes several minutes; it happens once. To fetch it ahead of time, run any short local file through `buckclips run`. To use a smaller model temporarily: `BUCKCLIPS_TRANSCRIBE__MLX_MODEL=mlx-community/whisper-small-mlx`.
+
+## The facecam layout picked the wrong thing (or none)
+
+Open `<project>/facecam_debug.jpg`: faces are outlined in green, the detected cam in yellow. If it's wrong, set it yourself (fractions of the frame, or source pixels) and re-render:
+
+```bash
+uv run buckclips render buckclips-projects/<project> --facecam 0.75,0,0.25,0.3
+uv run buckclips render buckclips-projects/<project> --facecam none    # plain crop instead
+```
+
+VTuber avatars, masks and heavy camera filters often aren't detected as faces; use `--facecam` for those. See [layouts.md](layouts.md).
+
+## Hindi captions look odd ("sabskraib")
+
+Without an AI key (or when the budget runs out), Devanagari is romanized by built-in rules, which spell English loanwords phonetically. With a key, the cheap model writes them properly ("subscribe"). You can also fix any word in `plans/<id>.json` (`captions.display`) and run `buckclips render`. See [captions.md](captions.md#hindi-and-hinglish-script).
+
+## Videos don't play in gallery.html
+
+Some browsers won't play videos from a page opened straight from disk, and can't seek in them. Serve it instead:
+
+```bash
+uv run buckclips gallery buckclips-projects/<project> --serve --open
+```
+
+It serves only that project folder, only to this computer (127.0.0.1). Stop it with Ctrl+C.
+
+## My computer gets hot during a run
+
+Transcription (GPU) and rendering (video encoder) are heavy by nature. They only run while `buckclips run`/`render` is working; nothing stays in the background afterwards. Long 16:9 cuts take the longest to render. To make lighter, faster test renders: `BUCKCLIPS_RENDER__QUALITY=draft` or `--max-height 720`.
+

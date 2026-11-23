@@ -400,3 +400,24 @@ def test_litellm_never_loads_dotenv_on_its_own() -> None:
     out = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True,
                          text=True, check=True)  # fmt: skip
     assert out.stdout.strip().splitlines()[-1] == "0"
+
+
+def test_an_empty_key_is_not_a_key(monkeypatch: pytest.MonkeyPatch) -> None:
+    """.env.example's `ANTHROPIC_API_KEY=` made keyless runs attempt (failing) calls."""
+    import os
+
+    from buckclips.providers import provider_ready
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    ok, missing = provider_ready("anthropic/claude-haiku-5-5")
+    assert not ok and "ANTHROPIC_API_KEY" in missing
+    assert os.environ["ANTHROPIC_API_KEY"] == ""  # the environment is left as it was
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-test")
+    assert provider_ready("anthropic/claude-haiku-5-5")[0]
+
+
+def test_litellm_retry_dependency_is_installed() -> None:
+    """LiteLLM imports tenacity only when retrying, and doesn't declare it."""
+    import importlib.util
+
+    assert importlib.util.find_spec("tenacity") is not None

@@ -50,6 +50,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - `buckclips doctor` checks the bundled caption font (a one-frame libass render that must pick Poppins) and the bundled face detector.
 
+- README quickstart is final (fresh-clone verified), with first-run expectations; troubleshooting covers the first-run model download, facecam fixes, Hinglish captions without a key, gallery playback and machine heat.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.
@@ -62,6 +64,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- An empty `ANTHROPIC_API_KEY=` (as in `.env.example`) counted as a key, so keyless runs attempted AI calls and fell back after errors; empty values now count as missing.
+- LiteLLM's retries (rate limits, server errors) failed with "tenacity import failed": `tenacity` is now a dependency. Found in a fresh-clone test.
 - First runs no longer look frozen while the speech model downloads (~1.6 GB; 9 minutes on a slow link in a fresh-clone test): the transcribe stage says it's downloading and does it up front.
 - Titles no longer guess the streamer's gender or repeat the ranking's doubts ("setup thoda confusing"); `buckclips gallery --serve` stops cleanly on SIGTERM, not only Ctrl+C.
 - Packaging on the GTA test stream: the title reply was cut off (budget now ~550 tokens per clip) and one failure sent every clip to the fallback (now per batch); fallback titles for romanized streams are romanized too; internal labels (`other`, `profanity`) no longer become hashtags.
