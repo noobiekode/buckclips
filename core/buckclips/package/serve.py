@@ -77,6 +77,15 @@ class _Server(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
+    def handle_error(self, request: object, client_address: object) -> None:
+        # Browsers routinely abandon video downloads (seeking, scrolling, switching to
+        # range requests); that's a closed connection, not a server error.
+        import sys
+
+        if isinstance(sys.exc_info()[1], (BrokenPipeError, ConnectionResetError)):
+            return
+        super().handle_error(request, client_address)  # type: ignore[arg-type]
+
 
 def make_server(root: Path, port: int = 0) -> _Server:
     """A server for ``root`` on 127.0.0.1 (``port`` 0 = any free port)."""
