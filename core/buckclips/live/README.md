@@ -1,6 +1,6 @@
 # `buckclips.live`
 
-**Job:** live-stream clipping ([ADR 0027](../../../docs/decisions/0027-live-clipping.md), user guide [docs/live.md](../../../docs/live.md)). Built so far: **L1, the recorder** and **L2, live chat**.
+**Job:** live-stream clipping ([ADR 0027](../../../docs/decisions/0027-live-clipping.md), user guide [docs/live.md](../../../docs/live.md)). Built so far: **L1, the recorder**, **L2, live chat** and **L3, clipping while live**.
 
 ## Public interface
 
@@ -10,6 +10,9 @@
 | `resolve_live(url, settings)` | yt-dlp → the live HLS URL and headers; raises `IngestError` for upcoming/ended/unsupported. Called again after each reconnect (live URLs expire). |
 | `chat.start_chat(ws, settings, url, platform, stop, warn)` | Starts the Twitch (official anonymous IRC) or YouTube (yt-dlp live chat in a child process) reader; appends to `live/chat_raw.jsonl` with wall-clock times. |
 | `chat.chat_log(ws, start, end)` | Chat on the stream timeline (`t = wall - session.wall_start`) as a normal `ChatLog`, for the chat signals. |
+| `clipper.LiveClipper(ws, settings, tools, on_clip, warn)` | `run(recording_done, abort)`: a light watcher thread (spikes every 2 s, schedules work) and a worker thread (one heavy job at a time, drafts first). Writes `live/clips.json`. |
+| `fastpath.SpikeDetector` | Robust z-scores of loudness (3 s) and chat (10 s, ≥ 8 messages) against the stream's last 5 minutes; `scan()` checks every second not yet looked at, so a late watcher misses nothing. |
+| `windows.cut_stretch(...)` | Stream-copies segments into `live/projects/<id>/stretch.mp4` and makes it a normal project, so the VOD stages do the rest (chat imported in file time, session facecam passed as an override). |
 | `rtmp_url(port)` | The OBS-mode address, always `rtmp://127.0.0.1:<port>/live/stream`. |
 | `open_session(source, settings, started, label)` | Workspace `live-<label>-<local date>-<time>`. |
 

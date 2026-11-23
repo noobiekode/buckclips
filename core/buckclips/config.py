@@ -229,6 +229,18 @@ class LiveSettings(_Section):
     max_disk_gb: float = Field(gt=0, description="Disk cap for a live recording (GB).")
     reconnect_timeout_s: float = Field(gt=0, description="Give up after this long offline.")
     rtmp_port: int = Field(gt=0, lt=65536, description="OBS mode RTMP port (127.0.0.1).")
+    clip_while_live: bool = Field(description="Make clips while recording.")
+    fast_path: bool = Field(description="Draft clips from chat/loudness spikes within seconds.")
+    trigger_audio_z: float = Field(gt=0, description="Loudness spike needed (robust z).")
+    trigger_chat_z: float = Field(gt=0, description="Chat spike needed (robust z).")
+    draft_before_s: float = Field(gt=0, description="Draft clip seconds before the moment.")
+    draft_after_s: float = Field(gt=0, description="Draft clip seconds after the moment.")
+    cooldown_s: float = Field(ge=0, description="Minimum time between two drafts.")
+    window_minutes: float = Field(gt=0, description="Smart-path window length (minutes).")
+    overlap_s: float = Field(ge=0, description="Overlap with the previous window (s).")
+    clips_per_window: int = Field(ge=1, le=10, description="Clips per smart window.")
+    max_usd_per_hour: float = Field(ge=0, description="AI spend cap per hour of stream.")
+    quality: Literal["high", "draft"] = Field(description="Render quality while live.")
 
 
 class ChatSettings(_Section):

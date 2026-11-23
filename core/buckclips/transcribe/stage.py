@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import threading
 from collections import Counter
 
 import numpy as np
@@ -102,12 +103,21 @@ def _audio(samples: npt.NDArray[np.int16], rate: int, start: float, end: float) 
     return to_float(samples[int(start * rate) : int(end * rate)])
 
 
+# One model call at a time per process. Live clipping transcribes drafts and windows
+# from two threads; the local models (MLX on the GPU) aren't meant to be driven
+# concurrently, and holding the lock per chunk lets a short draft slip in between a
+# window's chunks instead of waiting for the whole window.
+MODEL_LOCK = threading.Lock()
+
+
 def _window_probs(backend: TranscriptionBackend, audio: FloatArray) -> LanguageProbs:
     probe = getattr(backend, "language_probs", None)
     if callable(probe):
-        return dict(probe(audio))
+        with MODEL_LOCK:
+            return dict(probe(audio))
     # Backends without probabilities (hosted APIs, plugins): one vote per window.
-    result = backend.transcribe(audio, None)
+    with MODEL_LOCK:
+        result = backend.transcribe(audio, None)
     kept, _ = clean_segments(result.segments, VOTE_WINDOW_S)
     words = sum(len(s.text.split()) for s in kept)
     return {result.language: 1.0} if result.language and words >= 5 else {}
@@ -198,7 +208,8 @@ def _run(ctx: StageContext) -> None:
             spans = detect_speech(audio) if use_vad else None
             if spans is not None:
                 audio = mute_outside(audio, spans)
-            result = backend.transcribe(audio, detected)
+            with MODEL_LOCK:
+                result = backend.transcribe(audio, detected)
             cleaned, n_dropped = clean_segments(result.segments, chunk.end - chunk.start)
             ckpt = _Checkpoint(
                 key=key,

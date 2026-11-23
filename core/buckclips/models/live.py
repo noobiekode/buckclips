@@ -59,3 +59,28 @@ class LiveSession(Artifact):
     gaps: list[Gap] = Field(default_factory=list)
     disk_bytes: int = 0
     end_reason: str | None = None
+
+
+class LiveClip(BaseModel):
+    """A clip made during a live session (one entry of ``live/clips.json``)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: str = Field(description='"d003" for drafts, "w002-s01" for smart-window clips.')
+    kind: Literal["draft", "final"]
+    start: float = Field(description="Stream time (s).")
+    end: float
+    trigger: str = Field("", description='What made it: "chat", "audio", "window".')
+    project: str = Field(description="Workspace-relative folder of the clip's project.")
+    video: str | None = Field(None, description="Workspace-relative path of the video.")
+    title: str | None = None
+    status: Literal["rendering", "ready", "confirmed", "dropped", "failed"] = "rendering"
+    note: str | None = None
+
+
+class LiveClips(Artifact):
+    """``live/clips.json``: every clip made during the session, newest last."""
+
+    clips: list[LiveClip] = Field(default_factory=list)
+    windows_done: int = 0
+    spent_usd: float = 0.0

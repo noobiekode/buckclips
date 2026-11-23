@@ -514,8 +514,11 @@ def live(
         ),
     ] = None,
     no_chat: Annotated[bool, typer.Option("--no-chat", help="Don't follow live chat.")] = False,
+    no_clips: Annotated[
+        bool, typer.Option("--no-clips", help="Only record; don't make clips while live.")
+    ] = False,
 ) -> None:
-    """Record a live stream and its chat for clipping (live clipping L1–L2)."""
+    """Record a live stream and its chat, and clip it while it runs (live clipping L1–L3)."""
     import threading
     from datetime import datetime
 
@@ -589,6 +592,32 @@ def live(
         return (f"{dot}  {h}:{m:02d}:{sec:02d} recorded · {s.segments} segments{chat_part} · "
                 f"{s.disk_bytes / 1e9:.2f} GB{gaps}   [dim]Ctrl+C to stop[/]")  # fmt: skip
 
+    clipper = None
+    recording_done = threading.Event()
+    abort = threading.Event()
+    clip_thread = None
+    if settings.live.clip_while_live and not no_clips:
+        from buckclips.live.clipper import LiveClipper
+        from buckclips.models import LiveClip
+
+        def on_clip(c: LiveClip) -> None:
+            at = f"{int(c.start // 60)}:{int(c.start % 60):02d}"
+            if c.kind == "draft" and c.status == "ready":
+                console.print(f"[green]✂ draft[/] {c.id} ({c.trigger} spike, from {at}): "
+                              f"{c.title or ''}  [dim]{ws.path(c.video or '')}[/]")  # fmt: skip
+            elif c.kind == "final" and c.status == "ready":
+                console.print(f"[bold green]✂ clip[/] {c.id} (from {at}): {c.title or ''}  "
+                              f"[dim]{ws.path(c.video or '')}[/]")  # fmt: skip
+            elif c.kind == "draft":
+                console.print(f"[dim]  draft {c.id}: {c.status}"
+                              + (f" ({c.note})" if c.note else "") + "[/]")  # fmt: skip
+
+        clipper = LiveClipper(ws, settings, tools, on_clip=on_clip,
+                              warn=lambda m: console.print(f"[yellow]clips:[/] {m}"))  # fmt: skip
+        clip_thread = threading.Thread(target=clipper.run, args=(recording_done, abort),
+                                       name="live-clips", daemon=True)  # fmt: skip
+        clip_thread.start()
+
     with Live(console=console, refresh_per_second=2, transient=True) as view:
 
         def on_event(kind: str, s: LiveSession) -> None:
@@ -610,8 +639,18 @@ def live(
             console.print("[dim]stopping: finishing the current segment…[/]")
             worker.join(30)
     stop.set()  # also ends the chat reader
+    recording_done.set()
     if chat_started is not None:
         chat_started[1].join(10)
+    if clip_thread is not None:
+        console.print("[dim]Reviewing the last stretch of the stream for clips… "
+                      "(Ctrl+C to skip)[/]")  # fmt: skip
+        try:
+            while clip_thread.is_alive():
+                clip_thread.join(0.5)
+        except KeyboardInterrupt:
+            abort.set()
+            clip_thread.join(30)
     if not result:
         err_console.print("[red]Error:[/] the recorder did not finish cleanly.")
         raise typer.Exit(1)
@@ -629,4 +668,10 @@ def live(
                f"{missed / 60:.1f} min missed while the stream was unreachable.")  # fmt: skip
         console.print(f"[yellow]{msg}[/]")
     console.print(f"Ended: {s.end_reason}. Recording: [bold]{ws.path('live')}[/]")
-    console.print("[dim]Clipping during the stream comes next (live clipping step L3).[/]")
+    if clipper is not None:
+        made = clipper.clips.clips
+        ready = [c for c in made if c.status in ("ready", "confirmed")]
+        drafts = sum(1 for c in ready if c.kind == "draft")
+        console.print(f"Clips: [bold]{len(ready) - drafts}[/] final, {drafts} drafts kept"
+                      f" · AI spend ${clipper.clips.spent_usd:.3f}"
+                      f" · list: {ws.path('live/clips.json')}")  # fmt: skip

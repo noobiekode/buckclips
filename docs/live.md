@@ -1,6 +1,6 @@
 # Live streams
 
-> **Status:** steps L1–L2 of live clipping ([ADR 0027](decisions/0027-live-clipping.md)): buckclips **records** a live stream **and its chat**, ready for clipping. Clipping *during* the stream (fast draft clips, AI review every few minutes) comes next.
+> **Status:** live clipping steps L1–L3 ([ADR 0027](decisions/0027-live-clipping.md)): buckclips **records** a live stream and its chat **and makes clips while it runs**. Still to come: a "clip that!" command (L4) and a best-of pass when the stream ends (L5).
 
 ## Record a YouTube or Twitch stream that's live now
 
@@ -19,6 +19,19 @@ uv run buckclips live --obs
 ```
 
 In OBS: **Settings → Stream → Service: Custom**, **Server:** `rtmp://127.0.0.1:1935/live`, **Stream Key:** `stream`, then Start Streaming. buckclips listens on this computer only (127.0.0.1); nothing on your network can connect. The session ends when OBS stops streaming. To stream to your platform and to buckclips at the same time, use an OBS multi-output plugin or a second output.
+
+## Clips while the stream runs
+
+Two kinds of clips appear in the terminal as they're ready:
+
+- **Drafts (seconds after a moment).** When chat or the volume jumps far above *this stream's* last 5 minutes, buckclips marks a moment and, once the 15 seconds after it are recorded, makes a 40-second clip around it: captions, facecam layout (once found), a title and a thumbnail. No AI decides a draft, so it costs nothing beyond the title. Expect a draft about 30–60 seconds after the moment, depending on your machine.
+- **Clips (every 5 minutes).** The newest 5 minutes (plus 1 minute of overlap, so nothing on a boundary is missed) go through the full pipeline: transcription, signals, AI ranking and frame review, then rendering. Up to 2 clips per window.
+
+When a window covers a draft, the draft is marked **confirmed** if the AI picked an overlapping clip, otherwise **dropped** (kept on disk, just marked). When you stop, buckclips reviews the last stretch before exiting; press Ctrl+C again to skip that.
+
+AI spend is capped at **$0.50 per hour of stream** (`live.max_usd_per_hour`), shared out per window. Clips render at draft quality while live (`live.quality`), which keeps the laptop usable. `--no-clips` only records.
+
+Every clip is listed in `live/clips.json`; each lives in its own small project under `live/projects/<id>/` (the same layout as a VOD project, so `buckclips render` and `buckclips gallery` work on it).
 
 ## Live chat
 
@@ -39,6 +52,8 @@ Each session is a folder `buckclips-projects/live-<channel>-<date>-<time>/`:
 | `live/segments.jsonl` | One line per piece: its start and end on the **stream timeline** (seconds from the first recorded frame) and which recorder run it came from. |
 | `live/audio.pcm` | The audio as 16 kHz mono 16-bit, exactly aligned with the stream timeline (sample *i* is at *i*/16000 s; gaps are silence). Transcription and audio signals read this. |
 | `live/chat_raw.jsonl` | Chat messages with the wall-clock time each was sent, a hashed author, text, emote names and kind (message, paid, membership). |
+| `live/clips.json` | Every clip made while live: draft or final, stream times, trigger, title, video, status (ready, confirmed, dropped, failed). |
+| `live/projects/<id>/` | One small project per draft (`d001`…) or 5-minute window (`w001`…), cut from the recording without re-encoding. |
 | `live/session.json` | Status, title, channel, recorded time, reconnect gaps, disk use, chat count, `wall_start` (the wall-clock time of stream time 0, which places chat on the timeline), why it ended. |
 
 ## Verified
@@ -55,6 +70,15 @@ If the connection drops, buckclips finds the stream again (live URLs expire, so 
 
 | Setting | Default | Meaning |
 |---|---|---|
+| `live.clip_while_live` | true | Make clips while recording (`--no-clips` for one session) |
+| `live.fast_path` | true | Draft clips from chat/loudness spikes |
+| `live.trigger_audio_z`, `live.trigger_chat_z` | 3.5, 3.0 | How far above the stream's normal a spike must be; chat also needs at least 8 messages in 10 s |
+| `live.draft_before_s`, `live.draft_after_s` | 25, 15 | Draft length around the moment |
+| `live.cooldown_s` | 45 | Minimum time between drafts |
+| `live.window_minutes`, `live.overlap_s` | 5, 60 | Smart window length and overlap |
+| `live.clips_per_window` | 2 | Clips per window |
+| `live.max_usd_per_hour` | 0.50 | AI spend cap per hour of stream |
+| `live.quality` | draft | Render quality while live |
 | `live.segment_s` | 10 | Length of the recorded pieces (seconds) |
 | `live.max_disk_gb` | 20 | Disk cap per session; beyond it the oldest pieces are deleted (never the newest), with a warning |
 | `live.reconnect_timeout_s` | 300 | Give up after this long unreachable |

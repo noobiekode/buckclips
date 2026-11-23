@@ -185,6 +185,18 @@ max_usd_per_run = 0.50
 | `max_disk_gb` | `20.0` | `BUCKCLIPS_LIVE__MAX_DISK_GB` | Disk cap for a live recording (GB). |
 | `reconnect_timeout_s` | `300` | `BUCKCLIPS_LIVE__RECONNECT_TIMEOUT_S` | Give up after this long offline. |
 | `rtmp_port` | `1935` | `BUCKCLIPS_LIVE__RTMP_PORT` | OBS mode RTMP port (127.0.0.1). |
+| `clip_while_live` | `true` | `BUCKCLIPS_LIVE__CLIP_WHILE_LIVE` | Make clips while recording. |
+| `fast_path` | `true` | `BUCKCLIPS_LIVE__FAST_PATH` | Draft clips from chat/loudness spikes within seconds. |
+| `trigger_audio_z` | `3.5` | `BUCKCLIPS_LIVE__TRIGGER_AUDIO_Z` | Loudness spike needed (robust z). |
+| `trigger_chat_z` | `3.0` | `BUCKCLIPS_LIVE__TRIGGER_CHAT_Z` | Chat spike needed (robust z). |
+| `draft_before_s` | `25` | `BUCKCLIPS_LIVE__DRAFT_BEFORE_S` | Draft clip seconds before the moment. |
+| `draft_after_s` | `15` | `BUCKCLIPS_LIVE__DRAFT_AFTER_S` | Draft clip seconds after the moment. |
+| `cooldown_s` | `45` | `BUCKCLIPS_LIVE__COOLDOWN_S` | Minimum time between two drafts. |
+| `window_minutes` | `5` | `BUCKCLIPS_LIVE__WINDOW_MINUTES` | Smart-path window length (minutes). |
+| `overlap_s` | `60` | `BUCKCLIPS_LIVE__OVERLAP_S` | Overlap with the previous window (s). |
+| `clips_per_window` | `2` | `BUCKCLIPS_LIVE__CLIPS_PER_WINDOW` | Clips per smart window. |
+| `max_usd_per_hour` | `0.5` | `BUCKCLIPS_LIVE__MAX_USD_PER_HOUR` | AI spend cap per hour of stream. |
+| `quality` | `"draft"` | `BUCKCLIPS_LIVE__QUALITY` | Render quality while live. |
 
 ## `[chat]`
 

@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import shutil
+import threading
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import buckclips.transcribe.backends as backends_mod
+from buckclips.config import Settings, TranscribeSettings, load_settings
+from buckclips.ingest.errors import IngestError
+from buckclips.live import LiveStream, Recorder
+from buckclips.live.chat import CHAT_RAW, ChatSink
+from buckclips.live.clipper import CLIPS_JSON, LiveClipper
+from buckclips.live.fastpath import SpikeDetector
+from buckclips.media import find_tools, probe_media
+from buckclips.models import LiveClips, LiveSession
+from buckclips.pipeline import Workspace, read_model
+from buckclips.testing.synth import SynthSpec, make_stream
+from buckclips.transcribe.backends import ChunkResult
+
+
+def test_scan_finds_a_spike_the_caller_was_late_for() -> None:
+    rng = np.random.default_rng(1)
+    loud = -30 + rng.normal(0, 1.0, 200)
+    loud[100:103] = -10
+    det = SpikeDetector(3.5, 3.0, 45)
+    # One late call after 200 s still finds the moment at 100 s, once.
+    moments = det.scan(loud, None)
+    assert len(moments) == 1 and 99 <= moments[0].t <= 103 and moments[0].trigger == "audio"
+    assert det.scan(loud, None) == []  # already looked at
+
+
+def test_chat_spike_on_a_quiet_channel_needs_more_than_a_few_messages() -> None:
+    loud = np.full(200, -30.0)
+    quiet = np.zeros(200)
+    quiet[::20] = 1  # one message every 20 s
+    bump = quiet.copy()
+    bump[150:155] += 1  # five more messages: not a spike for a human, nor for us
+    assert SpikeDetector(3.5, 3.0, 45).scan(loud, bump) == []
+    burst = quiet.copy()
+    burst[150:160] += 4  # forty messages in ten seconds: a spike
+    (m,) = SpikeDetector(3.5, 3.0, 45).scan(loud, burst)
+    assert m.trigger == "chat" and 135 <= m.t <= 150
+
+
+class _SilentBackend:
+    """Transcription stand-in: no speech, no model download."""
+
+    name = "fake"
+    model = "fake"
+
+    def __init__(self, settings: TranscribeSettings) -> None:
+        pass
+
+    def transcribe(self, audio: np.ndarray, language: str | None) -> ChunkResult:
+        return ChunkResult("en", [])
+
+
+@pytest.fixture
+def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setitem(backends_mod.BUILTIN, "fake", _SilentBackend)
+    return load_settings(
+        overrides={
+            "paths": {"workspace_root": str(tmp_path / "p"), "cache_dir": str(tmp_path)},
+            "transcribe": {"backend": "fake"},
+            "render": {"encoder": "libx264"},
+            "live": {"segment_s": 4, "window_minutes": 1.0, "overlap_s": 20,
+                     "clips_per_window": 1},
+        },
+        user_config=tmp_path / "x", environ={}, load_dotenv_file=False,
+    )  # fmt: skip
+
+
+@pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+def test_live_session_gets_a_draft_then_a_confirming_final(
+    tmp_path: Path, settings: Settings
+) -> None:
+    tools = find_tools()
+    spec = SynthSpec(duration=100, bursts=((70.0, 73.0),), width=320, height=180, facecam=False)
+    video = make_stream(tools, tmp_path / "s.mp4", spec)
+    ws = Workspace.open_or_create(tmp_path / "session", source="https://twitch.tv/x")
+    script: list[object] = [LiveStream(media_url=str(video)), IngestError("isn't a live stream")]
+
+    def resolve(url: str, s: Settings) -> LiveStream:
+        item = script.pop(0)
+        if isinstance(item, Exception):
+            raise item
+        assert isinstance(item, LiveStream)
+        return item
+
+    session = Recorder(ws, settings, "https://twitch.tv/x", "url", tools,
+                       resolve=resolve).run(threading.Event())  # fmt: skip
+    assert session.recorded_s == pytest.approx(100, abs=1) and session.wall_start is not None
+    # Chat: a slow trickle, then the room reacts a few seconds after the burst.
+    sink = ChatSink(ws.path(CHAT_RAW))
+    rng = np.random.default_rng(3)
+    for t in np.sort(rng.uniform(0, 100, 40)):
+        sink.add(session.wall_start + float(t), f"v{int(t)}", "gg", [])
+    for i in range(45):
+        sink.add(session.wall_start + 74 + i * 0.15, f"hype{i}", "KEKW KEKW", ["KEKW"])
+
+    events = []
+    clipper = LiveClipper(ws, settings, tools, on_clip=lambda c: events.append((c.id, c.status)))
+    done = threading.Event()
+    done.set()  # the recording is finished: process everything, then return
+    clipper.run(done, threading.Event())
+
+    clips = read_model(ws.path(CLIPS_JSON), LiveClips)
+    drafts = [c for c in clips.clips if c.kind == "draft"]
+    finals = [c for c in clips.clips if c.kind == "final"]
+    assert drafts, events
+    burst = [d for d in drafts if d.start <= 71 <= d.end]
+    assert burst, drafts  # a draft contains the burst
+    assert burst[0].trigger in ("audio", "chat")
+    assert clips.windows_done == 2  # the 1-minute window and the final 40 s
+    assert any(f.start <= 71 <= f.end and f.status == "ready" for f in finals), finals
+    assert burst[0].status == "confirmed"  # the smart window picked the same moment
+    for c in [*drafts, *finals]:
+        if c.status in ("ready", "confirmed"):
+            info = probe_media(tools, ws.path(c.video or "missing"))
+            assert info.video is not None and (info.video.width, info.video.height) == (180, 320)
+    assert read_model(ws.path("live/session.json"), LiveSession).segments > 0

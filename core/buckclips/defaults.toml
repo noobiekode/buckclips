@@ -175,6 +175,25 @@ max_disk_gb = 20.0
 reconnect_timeout_s = 300
 # OBS mode: listen for RTMP on 127.0.0.1 at this port (never on the network).
 rtmp_port = 1935
+# Clip while recording (ADR 0027 L3). Fast path: a chat or loudness spike, measured
+# against this stream's own last 5 minutes, makes a draft clip within seconds.
+clip_while_live = true
+fast_path = true
+trigger_audio_z = 3.5
+trigger_chat_z = 3.0
+# Seconds of a draft before and after the moment, and the quiet time between two.
+draft_before_s = 25
+draft_after_s = 15
+cooldown_s = 45
+# Smart path: every window_minutes, the newest stretch (plus overlap) goes through
+# the full pipeline with AI ranking and makes up to clips_per_window clips.
+window_minutes = 5
+overlap_s = 60
+clips_per_window = 2
+# AI spend cap per hour of stream, shared out across windows (ADR 0027 L-D2).
+max_usd_per_hour = 0.50
+# Render quality during the stream: "draft" is faster and keeps the laptop usable.
+quality = "draft"
 
 [chat]
 # Undocumented-endpoint fetchers for Twitch/Kick (ADR 0008). Off by default.
