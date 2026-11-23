@@ -26,6 +26,7 @@ class LiveStream:
     title: str = ""
     channel: str | None = None
     platform: str = ""
+    page_url: str | None = None  # the live video's own page (a /live link resolves to it)
 
 
 def live_format(max_height: int) -> str:
@@ -70,6 +71,7 @@ def stream_from_info(info: dict[str, Any]) -> LiveStream:
         title=str(info.get("title") or ""),
         channel=info.get("channel") or info.get("uploader"),
         platform=str(info.get("extractor_key") or ""),
+        page_url=info.get("webpage_url"),
     )
 
 

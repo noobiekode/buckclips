@@ -216,6 +216,9 @@ class Recorder:
             name, start, end = row[0], float(row[1]), float(row[2])
             if run.base is None:
                 run.base = start
+            if self.session.wall_start is None:
+                # The segment was just closed, so its end is "now" on the wall clock.
+                self.session.wall_start = round(time.time() - (end - start), 3)
             t0 = run.offset + (start - run.base)
             t1 = run.offset + (end - run.base)
             path = self.seg_dir / Path(name).name

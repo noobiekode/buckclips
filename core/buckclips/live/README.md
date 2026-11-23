@@ -1,6 +1,6 @@
 # `buckclips.live`
 
-**Job:** live-stream clipping ([ADR 0027](../../../docs/decisions/0027-live-clipping.md), user guide [docs/live.md](../../../docs/live.md)). Built so far: **L1, the recorder**.
+**Job:** live-stream clipping ([ADR 0027](../../../docs/decisions/0027-live-clipping.md), user guide [docs/live.md](../../../docs/live.md)). Built so far: **L1, the recorder** and **L2, live chat**.
 
 ## Public interface
 
@@ -8,6 +8,8 @@
 |---|---|
 | `Recorder(ws, settings, source, mode, tools, ...)` | `run(stop_event)` records until the stream ends, a time limit, or stop. Writes `live/segments/*.ts`, `live/segments.jsonl`, `live/audio.pcm`, `live/session.json`. |
 | `resolve_live(url, settings)` | yt-dlp → the live HLS URL and headers; raises `IngestError` for upcoming/ended/unsupported. Called again after each reconnect (live URLs expire). |
+| `chat.start_chat(ws, settings, url, platform, stop, warn)` | Starts the Twitch (official anonymous IRC) or YouTube (yt-dlp live chat in a child process) reader; appends to `live/chat_raw.jsonl` with wall-clock times. |
+| `chat.chat_log(ws, start, end)` | Chat on the stream timeline (`t = wall - session.wall_start`) as a normal `ChatLog`, for the chat signals. |
 | `rtmp_url(port)` | The OBS-mode address, always `rtmp://127.0.0.1:<port>/live/stream`. |
 | `open_session(source, settings, started, label)` | Workspace `live-<label>-<local date>-<time>`. |
 

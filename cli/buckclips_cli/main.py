@@ -504,8 +504,18 @@ def live(
         int | None,
         typer.Option("--max-height", min=144, metavar="PX", help="Highest resolution recorded."),
     ] = None,
+    chat: Annotated[
+        str | None,
+        typer.Option(
+            "--chat",
+            metavar="URL",
+            help="Live chat to follow (Twitch channel or YouTube live URL). Automatic for "
+            "a live URL; use it with --obs for the platform you stream to.",
+        ),
+    ] = None,
+    no_chat: Annotated[bool, typer.Option("--no-chat", help="Don't follow live chat.")] = False,
 ) -> None:
-    """Record a live stream for clipping (live clipping, step L1: recording)."""
+    """Record a live stream and its chat for clipping (live clipping L1–L2)."""
     import threading
     from datetime import datetime
 
@@ -526,6 +536,7 @@ def live(
     source = rtmp_url(settings.live.rtmp_port) if obs else str(url)
     console.print(RIGHTS_NOTICE)
     label = "obs" if obs else None
+    found_platform, found_page = "", None
     if not obs:
         # Look the stream up before creating anything: a bad or ended link fails here
         # with a clear message and no empty session folder, and the folder gets the
@@ -541,6 +552,7 @@ def live(
                 err_console.print(f"[dim]hint: {exc.hint}[/]")
             raise typer.Exit(1) from exc
         label = found.channel
+        found_platform, found_page = found.platform, found.page_url
         console.print(f"Live: [bold]{found.title}[/]" + (f" ({found.channel})" if found.channel
                                                           else ""))  # fmt: skip
     # Local time in the folder name: it's for people, and UTC looks wrong after midnight.
@@ -553,17 +565,30 @@ def live(
             "[bold]stream[/]. Then Start Streaming. (Only this computer can connect.)"
         )
 
+    stop = threading.Event()
+    chat_started = None
+    chat_url = chat or (None if obs else (found_page or source))
+    if chat_url and not no_chat:
+        from buckclips.live.chat import start_chat
+
+        chat_started = start_chat(ws, settings, chat_url, found_platform, stop,
+                                  lambda msg: console.print(f"[yellow]chat:[/] {msg}"))  # fmt: skip
+        if chat_started is None:
+            console.print(f"[dim]No live chat reader for {chat_url}; recording without chat.[/]")
+
     def status(s: LiveSession) -> str:
+        if chat_started is not None:
+            s.chat_messages = chat_started[0].count
         h, rem = divmod(int(s.recorded_s), 3600)
         m, sec = divmod(rem, 60)
         dot = {"recording": "[red]●[/] REC", "reconnecting": "[yellow]●[/] reconnecting"}.get(
             s.status, f"[dim]●[/] {s.status}"
         )
         gaps = f" · {len(s.gaps)} reconnect(s)" if s.gaps else ""
-        return (f"{dot}  {h}:{m:02d}:{sec:02d} recorded · {s.segments} segments · "
+        chat_part = f" · {s.chat_messages} chat" if chat_started is not None else ""
+        return (f"{dot}  {h}:{m:02d}:{sec:02d} recorded · {s.segments} segments{chat_part} · "
                 f"{s.disk_bytes / 1e9:.2f} GB{gaps}   [dim]Ctrl+C to stop[/]")  # fmt: skip
 
-    stop = threading.Event()
     with Live(console=console, refresh_per_second=2, transient=True) as view:
 
         def on_event(kind: str, s: LiveSession) -> None:
@@ -584,10 +609,18 @@ def live(
             stop.set()
             console.print("[dim]stopping: finishing the current segment…[/]")
             worker.join(30)
+    stop.set()  # also ends the chat reader
+    if chat_started is not None:
+        chat_started[1].join(10)
     if not result:
         err_console.print("[red]Error:[/] the recorder did not finish cleanly.")
         raise typer.Exit(1)
     s = result[0]
+    if chat_started is not None:
+        from buckclips.pipeline import write_model
+
+        s.chat_messages = chat_started[0].count
+        write_model(ws.path("live/session.json"), s)
     console.print(status(s).split("   ")[0])
     console.print(f"Ended: {s.end_reason}. Recording: [bold]{ws.path('live')}[/]")
-    console.print("[dim]Clipping during the stream comes next (live clipping steps L2–L3).[/]")
+    console.print("[dim]Clipping during the stream comes next (live clipping step L3).[/]")

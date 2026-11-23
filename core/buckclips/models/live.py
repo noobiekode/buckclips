@@ -48,6 +48,12 @@ class LiveSession(Artifact):
     started_at: datetime
     ended_at: datetime | None = None
     recorded_s: float = Field(0.0, description="Stream time covered so far.")
+    wall_start: float | None = Field(
+        None,
+        description="Unix time (s) of stream time 0, measured when the first segment "
+        "arrived; places wall-clock chat messages on the stream timeline.",
+    )
+    chat_messages: int = Field(0, description="Live chat messages received so far.")
     segments: int = 0
     runs: int = 0
     gaps: list[Gap] = Field(default_factory=list)
