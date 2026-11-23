@@ -33,7 +33,14 @@ from buckclips.models import (
 )
 from buckclips.models.candidates import Candidate, Selection
 from buckclips.pipeline import Stage, StageContext, read_model, write_model
-from buckclips.providers import LLM, BudgetExceededError, ProviderError, meter_from, provider_ready
+from buckclips.providers import (
+    LLM,
+    BudgetExceededError,
+    ProviderError,
+    ProviderUnavailableError,
+    meter_from,
+    provider_ready,
+)
 from buckclips.render import romanize
 from buckclips.render.graph import cam_aspect, game_aspect
 from buckclips.render.reframe import crop_fraction, motion_track
@@ -273,17 +280,24 @@ class Romanizer:
                         system=romanize.SYSTEM,
                         user=romanize.TASK.format(n=len(batch), words=romanize.numbered(batch)),
                         schema=romanize.romanized_schema(len(batch)),
-                        max_tokens=max(512, len(batch) * 12),
+                        # Measured ~14 output tokens per word (JSON quoting
+                        # included); twice that leaves room for long words.
+                        max_tokens=256 + len(batch) * romanize.TOKENS_PER_WORD,
                     )
                     out += [str(t).strip() for t in res.model_dump()["words"]]
                 return out, "llm"
-            except (ProviderError, BudgetExceededError) as exc:
+            except (ProviderUnavailableError, BudgetExceededError) as exc:
+                # No key or no budget: every later clip would fail the same way.
                 self.llm = None
                 self.reason = str(exc)
                 self.ctx.warn(
                     f"romanized captions fall back to built-in rules ({exc}); English words "
                     "spelled in Devanagari may look odd"
                 )
+            except ProviderError as exc:
+                # A bad reply for this clip (truncated, wrong count after repairs, a
+                # refusal): only this clip uses the rules.
+                self.ctx.warn(f"romanized captions for one clip use built-in rules ({exc})")
         return romanize.romanize_words(words), "rules"
 
 

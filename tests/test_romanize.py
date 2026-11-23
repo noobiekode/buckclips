@@ -142,3 +142,34 @@ def test_plan_romanizes_with_the_package_model(
     assert len(calls) == 2 and calls[0]["model"] == settings.models.package
     log = ws.path("llm_calls.jsonl").read_text()
     assert '"role": "package"' in log and "भाई" not in log  # no content in the log
+
+
+def test_one_bad_reply_only_affects_that_clip(
+    tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A truncated reply used to switch the whole run to rules (live GTA run)."""
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(plan_mod, "provider_ready", lambda model: (True, []))
+    ws = _project(tmp_path)
+    sel = read_model(ws.path("selection.json"), Selection)
+    second = sel.short[0].model_copy(update={"id": "s02"})
+    write_model(ws.path("selection.json"), Selection.new(short=[sel.short[0], second]))
+    calls: list[dict[str, Any]] = []
+
+    def completion(**kwargs: Any) -> Any:
+        calls.append(kwargs)
+        first_clip = len(calls) == 1  # truncation is not retried, so one call
+        text = '{"words": ["bhai", "ye' if first_clip else json.dumps(
+            {"words": ["bhai", "ye", "kya", "ho", "gaya", "subscribe"]})  # fmt: skip
+        return litellm.ModelResponse(
+            choices=[{"message": {"role": "assistant", "content": text},
+                      "finish_reason": "length" if first_clip else "stop"}],
+            usage={"prompt_tokens": 300, "completion_tokens": 40, "total_tokens": 340},
+        )  # fmt: skip
+
+    monkeypatch.setattr(litellm, "completion", completion)
+    run_pipeline(ws, settings, [PLAN])
+    sources = {e.id: read_model(ws.path(e.path), EditPlan).captions.display_source  # type: ignore[union-attr]
+               for e in read_model(ws.path("plans/index.json"), PlanIndex).plans}  # fmt: skip
+    assert sources == {"s01": "rules", "s02": "llm"}
+    assert calls[-1]["max_tokens"] >= 256 + 6 * 28

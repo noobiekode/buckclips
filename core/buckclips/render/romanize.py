@@ -176,6 +176,7 @@ Words:
 """
 
 BATCH = 150  # words per call: small enough for a cheap model to keep count
+TOKENS_PER_WORD = 28  # output budget; replies measured ~14 tokens per word
 
 
 def romanized_schema(n: int) -> type[BaseModel]:
