@@ -202,6 +202,31 @@ def _print_summary(ws: Workspace) -> None:
     console.print(
         f"Timeline: [link=file://{ws.path('timeline.html')}]{ws.path('timeline.html')}[/]"
     )
+    _print_clips(ws)
+
+
+def _print_clips(ws: Workspace) -> None:
+    """List rendered clips, if the render stage has run."""
+    from buckclips.models import RenderedClips
+    from buckclips.pipeline import read_model
+
+    path = ws.path("clips/index.json")
+    if not path.exists():
+        return
+    rendered = read_model(path, RenderedClips)
+    if rendered.clips:
+        table = Table(title="Rendered clips", header_style="bold")
+        for col in ("id", "format", "size", "length", "file"):
+            table.add_column(col)
+        for c in rendered.clips:
+            file = ws.path(c.path)
+            table.add_row(c.id, c.format.value, f"{c.width}x{c.height}", f"{c.duration:.0f}s",
+                          f"[link=file://{file}]{c.path}[/]")  # fmt: skip
+        console.print(table)
+        console.print(f"[dim]Edit plans/<id>.json and run `buckclips render {ws.root}` "
+                      "to re-render just those clips.[/]")  # fmt: skip
+    for note in rendered.notes:
+        console.print(f"[dim]note: {note}[/]")
 
 
 @app.command()
@@ -316,3 +341,42 @@ def run(
                 f"[yellow]Unpriced models (estimated conservatively):[/] "
                 f"{', '.join(sorted(meter.unpriced_models))}"
             )
+
+
+@app.command()
+def render(
+    target: Annotated[
+        Path,
+        typer.Argument(
+            exists=True,
+            help="A project folder, or one of its plan files (plans/<id>.json).",
+        ),
+    ],
+    force: Annotated[
+        bool, typer.Option("--force", help="Re-render every clip, even unchanged ones.")
+    ] = False,
+) -> None:
+    """Re-render a project's clips from its edit plans (after editing them by hand).
+
+    Only clips whose plan changed are rendered again. If an edit reaches outside the
+    media downloaded for a staged project, the missing range is fetched first.
+    """
+    from buckclips.ingest.ranges import RANGES
+    from buckclips.render import RENDER
+
+    root = target.resolve()
+    if root.is_file():
+        root = root.parent.parent  # <project>/plans/<id>.json
+    ws = Workspace(root)
+    if not ws.manifest_path.exists() or not ws.path("plans/index.json").exists():
+        err_console.print(
+            f"[red]Error:[/] {target} is not a project with edit plans. Run "
+            "`buckclips run <source>` first."
+        )
+        raise typer.Exit(2)
+    settings = _settings()
+    if force:
+        index = ws.path("clips/index.json")
+        index.unlink(missing_ok=True)  # forget render keys so every clip re-renders
+    _run_stages(ws, settings, (RANGES, RENDER), force=False)
+    _print_clips(ws)

@@ -48,6 +48,12 @@ Useful flags for `buckclips run`:
 | `--max-height 720` | Highest resolution downloaded and rendered (default 1080). |
 | `--language hi` | Spoken language (default: detected). Use `hi` for Hindi/Hinglish streams. |
 
+Clips land in `buckclips-projects/<project>/clips/<id>/video.mp4`. Each clip is described by an edit plan in `plans/<id>.json`. Edit one (trim the times, move the crop) and re-render just the changed clips:
+
+```bash
+uv run buckclips render buckclips-projects/<project>
+```
+
 ## Features (v0.1 target)
 
 - Download with yt-dlp (YouTube, Twitch, Kick and 1000+ sites), or use local files. Long VODs use a staged download, so only the needed parts are fetched at full quality.

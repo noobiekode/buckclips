@@ -32,6 +32,12 @@ All notable changes to this project are documented here. The format follows [Kee
 - Silero voice activity detection before mlx-whisper (`transcribe.vad`, `buckclips.transcribe.vad`); `silero-vad` (MIT) is installed automatically on Apple Silicon, where its torch dependency is already present. Elsewhere it's used when installed.
 - Hindi/Hinglish transcript-cue lexicon (`lexicons/hi.toml`, proposed) and romanized Hinglish chat tokens; the English lexicon also applies to non-English transcripts.
 
+- Rendering (A7, ADR 0023): `plan` stage writes an edit plan per selected clip (`plans/<id>.json`); `ingest.ranges` maps plans to media and, for staged downloads, fetches only the padded clip ranges and aligns them to the source by audio cross-correlation; `render` produces `clips/<id>/video.mp4` with one FFmpeg filtergraph per clip.
+- 9:16 shorts follow the action: a motion-crop track from the analysis proxy (dead zone, 1 s commit, speed cap), played back with `sendcmd` linear ramps. `render.short_crop = "center"` disables it. Long clips are letterboxed 16:9.
+- Two-pass `loudnorm` to −14 LUFS / −1 dBTP; constant frame rate capped at `render.max_fps`; output short side `min(render.max_height, source height)`; `+faststart` MP4s.
+- Only clips whose plan, media or render settings changed are re-rendered. `buckclips render <project | plan file> [--force]` re-renders after hand edits; `buckclips run` lists the rendered clips.
+- New settings: `render.quality`, `render.short_crop`, `render.crop_dead_zone`, `render.crop_max_speed`, `render.target_lufs`, `render.true_peak_db`, `render.lra`.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.

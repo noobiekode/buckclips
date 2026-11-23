@@ -18,7 +18,7 @@ Most people want the CLI (`pip install buckclips`). Install this package directl
 | `buckclips.signals` | Per-signal time series (audio, motion, chat, transcript cues, …) |
 | `buckclips.detect` | Fusion scoring, candidate spans, LLM rerank, vision review |
 | `buckclips.layout` | Facecam detection and 9:16 layouts |
-| `buckclips.render` | Edit plan → FFmpeg filtergraph → file, captions |
+| `buckclips.render` | Selection → edit plans → one FFmpeg filtergraph per clip ([README](buckclips/render/README.md)); captions in A8 |
 | `buckclips.package` | Titles, captions, hashtags, thumbnails |
 | `buckclips.providers` | LiteLLM wrapper: roles, validation, cost metering |
 

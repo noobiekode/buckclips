@@ -13,10 +13,11 @@ Stage order for `buckclips run`:
 | 5 | `signals` | `signals/*.json`, `signals/index.json` | ✅ A4 |
 | 6 | `detect.candidates` | `candidates.json`, `timeline.json`, `timeline.html` | ✅ A5 |
 | 7 | `detect.rank` | `selection.json`, `llm_calls.jsonl` | ✅ A6 |
-| 8 | `ingest.ranges` | `media/ranges/*` | planned (A7) |
-| 9 | `layout` | updates plans with layout | planned (A9) |
-| 10 | `render` | `clips/*/video.mp4` | planned (A7–A8) |
-| 11 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
+| 8 | `plan` | `plans/<id>.json`, `plans/index.json` | ✅ A7 |
+| 9 | `ingest.ranges` | `ranges.json`, `media/ranges/*` (staged) | ✅ A7 |
+| 10 | `layout` | updates plans with facecam layouts | planned (A9) |
+| 11 | `render` | `clips/<id>/video.mp4`, `clips/index.json` | ✅ A7 (captions: A8) |
+| 12 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
 
 ## General rules
 
@@ -187,3 +188,52 @@ Each candidate in `candidates.json` has:
 - A missing key gives signal-only ranking, with a note.
 - The budget cap gives a `partial` status, with clips still delivered.
 - A provider error stops review, and the results gathered so far are kept, with a warning.
+
+---
+
+## `plan`
+
+**What:** turns each selected candidate into an edit plan ([ADR 0004](decisions/0004-edit-plan-format.md), [ADR 0023](decisions/0023-render-v1.md)).
+
+| | |
+|---|---|
+| Inputs | `selection.json`, `transcript.json`, `media.json` (the proxy, for motion tracking) |
+| Outputs | `plans/<id>.json` ([`EditPlan`](../core/buckclips/models/edit_plan.py)), `plans/index.json` |
+| Config | only the plan-relevant `render` settings: `short_crop`, `crop_dead_zone`, `crop_max_speed`, loudness targets |
+
+A plan holds the segments (source seconds), the format (`short_9x16` / `long_16x9`), the layout (`fit`, or `crop` with a `crop_track` of `{t, x}` keys), the transcript words for captions, loudness targets, metadata and provenance (`why_ref` points into `selection.json`).
+
+**Hand edits.** You can edit plans and run `buckclips render <project>`. The `plan` stage only regenerates plans (overwriting edits) when the selection, the transcript or the settings above change. Changing the encoder or size does not.
+
+A source without video produces no plans and a note.
+
+## `ingest.ranges`
+
+**What:** says which file each plan renders from ([ADR 0007](decisions/0007-staged-download-and-quality-defaults.md), [ADR 0023](decisions/0023-render-v1.md)).
+
+| | |
+|---|---|
+| Inputs | `source.json`, `media.json`, `plans/` |
+| Outputs | `ranges.json` ([`RenderSources`](../core/buckclips/models/edit_plan.py)); in staged mode `media/ranges/<id>.*` |
+| Config | `ingest` |
+
+- **Local and full:** every plan maps to the one source file, offset 0.
+- **Staged:** each plan's span, padded by `ingest.range_padding_s`, is downloaded at render quality. yt-dlp cuts at keyframes, so the file's true start is found by cross-correlating its audio with the analysis audio. If that fails (e.g. silence), the stage warns and uses the requested start (`aligned: false`).
+- A plan whose span is still covered by its existing download is not fetched again.
+
+## `render`
+
+**What:** renders every plan with one FFmpeg filtergraph ([ADR 0005](decisions/0005-ffmpeg-only-rendering.md), [ADR 0023](decisions/0023-render-v1.md)).
+
+| | |
+|---|---|
+| Inputs | `plans/`, `ranges.json` |
+| Outputs | `clips/<id>/video.mp4`, `clips/<id>/render.json` (filtergraph, encoder, loudness measured), `clips/<id>/crop*.cmd`, `clips/index.json` ([`RenderedClips`](../core/buckclips/models/edit_plan.py)) |
+| Config | `render`, plus the FFmpeg version |
+
+- Output size: the shorter side is `min(render.max_height, source height)`; frame rate is the source's, capped at `render.max_fps`.
+- Loudness: two-pass `loudnorm` to `render.target_lufs` / `true_peak_db` / `lra`.
+- Each clip has a render key; clips whose plan, media and settings are unchanged are skipped.
+- Encoder: probed (VideoToolbox → NVENC/QSV → libx264) or `render.encoder`.
+- **Fails** when a plan reaches outside its media or FFmpeg errors; the message names the clip.
+

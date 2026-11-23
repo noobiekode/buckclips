@@ -8,7 +8,13 @@ Public interface::
 from buckclips.media.encoders import EncoderChoice, probe_encoder, select_encoder
 from buckclips.media.escape import escape_filter_value
 from buckclips.media.probe import probe_media
-from buckclips.media.tools import FFmpegTools, MediaToolError, find_tools, run_ffmpeg
+from buckclips.media.tools import (
+    FFmpegTools,
+    MediaToolError,
+    find_tools,
+    run_ffmpeg,
+    run_ffmpeg_progress,
+)
 
 __all__ = [
     "EncoderChoice",
@@ -19,5 +25,6 @@ __all__ = [
     "probe_encoder",
     "probe_media",
     "run_ffmpeg",
+    "run_ffmpeg_progress",
     "select_encoder",
 ]

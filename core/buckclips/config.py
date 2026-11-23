@@ -185,6 +185,15 @@ class RenderSettings(_Section):
     max_height: int = Field(gt=0, description="Maximum output height.")
     max_fps: float = Field(gt=0, description="Source frame rate is kept up to this cap.")
     encoder: str = Field(description='"auto" or an ffmpeg encoder name such as "libx264".')
+    quality: Literal["high", "draft"] = Field(description="Encoder quality preset.")
+    short_crop: Literal["motion", "center"] = Field(description="9:16 crop tracking for shorts.")
+    crop_dead_zone: float = Field(
+        ge=0, le=0.5, description="Motion crop holds until the action is this far off-centre."
+    )
+    crop_max_speed: float = Field(gt=0, description="Fastest motion-crop pan, widths per second.")
+    target_lufs: float = Field(le=0, description="Integrated loudness target (LUFS).")
+    true_peak_db: float = Field(le=0, description="True-peak ceiling (dBTP).")
+    lra: float = Field(gt=0, description="Loudness range target (LU).")
 
 
 class ChatSettings(_Section):

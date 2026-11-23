@@ -1,0 +1,362 @@
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import numpy as np
+import pytest
+from pydantic import ValidationError
+
+from buckclips.config import Settings, load_settings
+from buckclips.detect import DETECT_CANDIDATES, DETECT_RANK
+from buckclips.ingest import INGEST_STAGES
+from buckclips.ingest import ranges as ranges_mod
+from buckclips.ingest.ranges import RANGES, find_offset
+from buckclips.media import find_tools, probe_media, run_ffmpeg
+from buckclips.models import (
+    AudioPlan,
+    ClipFormat,
+    CropKey,
+    EditPlan,
+    Layout,
+    PlanIndex,
+    RangeFile,
+    RenderedClips,
+    RenderSources,
+    Segment,
+    TimeRange,
+    Transcript,
+    Word,
+)
+from buckclips.pipeline import read_model, run_pipeline, write_model
+from buckclips.project import open_project
+from buckclips.render import PLAN, RENDER, motion_track, render_plan
+from buckclips.render.graph import (
+    SourceFacts,
+    output_spec,
+    parse_loudnorm,
+    sendcmd_script,
+    x_at,
+)
+from buckclips.render.reframe import (
+    TRACK_WIDTH,
+    camera_path,
+    crop_fraction,
+    motion_targets,
+    simplify,
+)
+from buckclips.signals import SIGNALS
+from buckclips.testing.synth import SynthSpec, make_chat, make_stream
+
+needs_ffmpeg = pytest.mark.skipif(shutil.which("ffmpeg") is None, reason="needs ffmpeg")
+
+
+@pytest.fixture
+def settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Settings:
+    monkeypatch.chdir(tmp_path)
+    for key in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    return load_settings(
+        overrides={
+            "paths": {"workspace_root": str(tmp_path / "projects"), "cache_dir": str(tmp_path)},
+            "render": {"encoder": "libx264", "quality": "draft"},
+        },
+        user_config=tmp_path / "x",
+        environ={},
+        load_dotenv_file=False,
+    )
+
+
+def _src(w: int = 1920, h: int = 1080, fps: float = 60.0) -> SourceFacts:
+    return SourceFacts(path=Path("x.mp4"), offset=0.0, width=w, height=h, fps=fps,
+                       video_index=0, audio_index=1)  # fmt: skip
+
+
+# --- output geometry -------------------------------------------------------------
+
+
+def test_output_spec_short_side_and_fps_cap() -> None:
+    assert output_spec(ClipFormat.SHORT_9X16, _src(), 1080, 60) == output_spec(
+        ClipFormat.SHORT_9X16, _src(fps=144), 1080, 60
+    )
+    short = output_spec(ClipFormat.SHORT_9X16, _src(), 1080, 60)
+    assert (short.width, short.height, short.fps) == (1080, 1920, 60)
+    long = output_spec(ClipFormat.LONG_16X9, _src(), 1080, 60)
+    assert (long.width, long.height) == (1920, 1080)
+    small = output_spec(ClipFormat.SHORT_9X16, _src(1280, 720, 30), 1080, 60)
+    assert (small.width, small.height, small.fps) == (720, 1280, 30)  # never inflated
+
+
+def test_crop_fraction() -> None:
+    assert crop_fraction(1920, 1080, (9, 16)) == pytest.approx(0.3164, abs=1e-3)
+    assert crop_fraction(1080, 1920, (9, 16)) == pytest.approx(1.0)
+
+
+# --- crop track → sendcmd ---------------------------------------------------------
+
+
+def test_x_at_holds_and_interpolates() -> None:
+    track = [CropKey(t=10, x=0.3), CropKey(t=12, x=0.7)]
+    assert x_at(track, 5) == 0.3
+    assert x_at(track, 11) == pytest.approx(0.5)
+    assert x_at(track, 20) == 0.7
+
+
+def test_sendcmd_static_track_needs_no_script() -> None:
+    left, script = sendcmd_script([CropKey(t=0, x=0.5)], TimeRange(start=5, end=20),
+                                  "crop@c0", 1920, 608)  # fmt: skip
+    assert script is None
+    assert left == pytest.approx(960 - 304)
+
+
+def test_sendcmd_ramps_are_segment_relative_and_comma_free() -> None:
+    track = [CropKey(t=10, x=0.3), CropKey(t=12, x=0.7), CropKey(t=30, x=0.7)]
+    left, script = sendcmd_script(track, TimeRange(start=8, end=20), "crop@c1", 1920, 608)
+    assert script is not None
+    lines = script.strip().splitlines()
+    assert lines[0].startswith("0.000 crop@c1 x ")  # hold from segment start
+    assert lines[1].startswith("2.000 crop@c1 x ")  # ramp starts at source t=10
+    assert "(t-2.000)/2.000" in lines[1]
+    assert all("," not in line and line.endswith(";") for line in lines)
+    assert left == pytest.approx(0.3 * 1920 - 304)
+
+
+# --- reframing math ----------------------------------------------------------------
+
+
+def test_motion_targets_follow_the_moving_columns() -> None:
+    cols = np.full((4, TRACK_WIDTH), 0.1)
+    cols[1, 118:122] = 40.0  # action near 75 % of the width
+    cols[2, :] = 3.0  # even change everywhere (camera pan): stay centred
+    targets = motion_targets(cols)
+    assert np.isnan(targets[0])  # still frame
+    assert targets[1] == pytest.approx(0.75, abs=0.02)
+    assert targets[2] == pytest.approx(0.5)
+
+
+def test_camera_holds_in_dead_zone_then_pans_at_capped_speed() -> None:
+    fps = 4.0
+    targets = np.concatenate([np.full(20, 0.55), np.full(40, 0.8)])
+    path = camera_path(targets, fps, half_width=0.16, dead_zone=0.1, max_speed=0.2)
+    assert np.allclose(path[:20], path[0])  # 0.55 is inside the dead zone of 0.55
+    steps = np.abs(np.diff(path))
+    assert steps.max() <= 0.2 / fps + 1e-9
+    assert path[-1] == pytest.approx(0.8, abs=0.03)
+
+
+def test_camera_ignores_a_brief_flurry() -> None:
+    fps = 4.0
+    targets = np.full(40, 0.5)
+    targets[8:11] = 0.8  # 0.75 s of action off to the side, then back
+    path = camera_path(targets, fps, half_width=0.16, dead_zone=0.1, max_speed=0.25)
+    assert np.allclose(path, 0.5)
+
+
+def test_simplify_keeps_only_corners() -> None:
+    t = np.arange(10.0)
+    v = np.concatenate([np.linspace(0, 1, 5), np.full(5, 1.0)])
+    keep = simplify(t, v)
+    assert keep[0] == 0 and keep[-1] == 9 and len(keep) <= 4
+
+
+# --- alignment, loudness, model ------------------------------------------------------
+
+
+def test_find_offset_is_sample_exact() -> None:
+    rng = np.random.default_rng(3)
+    audio = rng.normal(0, 0.1, 16000 * 60)
+    snippet = audio[16000 * 31 + 123 : 16000 * 31 + 123 + 16000 * 8]
+    lo = 16000 * 10
+    position, confidence = find_offset(audio[lo : 16000 * 55], snippet, lo)
+    assert position == pytest.approx(31 + 123 / 16000, abs=1e-6)
+    assert confidence > 0.99
+    _, unrelated = find_offset(audio[lo:], rng.normal(0, 0.1, 16000 * 8), lo)
+    assert unrelated < 0.2
+
+
+def test_parse_loudnorm() -> None:
+    fields = {"input_i": "-23.5", "input_tp": "-4.0", "input_lra": "3.1",
+              "input_thresh": "-33.9", "target_offset": "0.2"}  # fmt: skip
+    log = "noise\n[Parsed_loudnorm_0 @ 0x1]\n" + json.dumps(fields, indent=1) + "\n"
+    assert parse_loudnorm(log) == fields
+    assert parse_loudnorm(log.replace("-23.5", "-inf")) is None
+    assert parse_loudnorm("no json here") is None
+
+
+def test_edit_plan_validation() -> None:
+    audio = AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11)
+    seg = [TimeRange(start=1, end=5)]
+    with pytest.raises(ValidationError):
+        Layout(kind="crop")
+    with pytest.raises(ValidationError):
+        EditPlan.new(id="../evil", format=ClipFormat.LONG_16X9, segments=seg,
+                     layout=Layout(kind="fit"), audio=audio)  # fmt: skip
+    plan = EditPlan.new(id="s01", format=ClipFormat.LONG_16X9,
+                        segments=[*seg, TimeRange(start=10, end=12)],
+                        layout=Layout(kind="fit"), audio=audio)  # fmt: skip
+    assert plan.duration == 6 and plan.span == TimeRange(start=1, end=12)
+
+
+# --- with ffmpeg -------------------------------------------------------------------
+
+
+def _moving_box(path: Path) -> Path:
+    # A white square crossing a grey frame left to right over 12 s.
+    run_ffmpeg(find_tools(), [
+        "-f", "lavfi", "-i",
+        "color=c=gray:s=640x360:r=30:d=12[bg];color=c=white:s=60x60:r=30:d=12[box];"
+        "[bg][box]overlay=x='20+t*45':y=150",
+        "-f", "lavfi", "-i", "sine=f=440:d=12",
+        "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        "-shortest", str(path),
+    ])  # fmt: skip
+    return path
+
+
+@needs_ffmpeg
+def test_motion_track_follows_a_moving_object(tmp_path: Path) -> None:
+    video = _moving_box(tmp_path / "box.mp4")
+    half = crop_fraction(640, 360, (9, 16)) / 2
+    keys = motion_track(find_tools(), video, 0.0, 12.0, 640, 360,
+                        half_width=half, dead_zone=0.1, max_speed=0.25)  # fmt: skip
+    assert len(keys) >= 2
+    assert keys[-1].x > keys[0].x + 0.3
+    assert all(half - 1e-4 <= k.x <= 1 - half + 1e-4 for k in keys)
+
+
+def _bright_columns(tools_video: Path, at: float) -> np.ndarray:
+    tools = find_tools()
+    raw = subprocess.run(
+        [str(tools.ffmpeg), "-v", "error", "-ss", str(at), "-i", str(tools_video),
+         "-frames:v", "1", "-vf", "format=gray", "-f", "rawvideo", "pipe:1"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    info = probe_media(tools, tools_video)
+    assert info.video is not None
+    frame = np.frombuffer(raw, dtype=np.uint8).reshape(info.video.height, info.video.width)
+    result: np.ndarray = np.flatnonzero((frame > 240).sum(axis=0))
+    return result
+
+
+@needs_ffmpeg
+def test_render_keeps_a_moving_object_in_a_9x16_crop(tmp_path: Path, settings: Settings) -> None:
+    video = _moving_box(tmp_path / "box.mp4")
+    ws = open_project(str(video), settings)
+    half = crop_fraction(640, 360, (9, 16)) / 2
+    keys = motion_track(find_tools(), video, 0.0, 12.0, 640, 360,
+                        half_width=half, dead_zone=0.1, max_speed=0.25)  # fmt: skip
+    plan = EditPlan.new(
+        id="box",
+        format=ClipFormat.SHORT_9X16,
+        segments=[TimeRange(start=1.0, end=11.0)],
+        layout=Layout(kind="crop", crop_track=keys, tracking="motion"),
+        audio=AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11),
+    )
+    clip = render_plan(ws, settings, plan, RangeFile(path=str(video), offset=0, start=0, end=12))
+    out = ws.path(clip.path)
+    info = probe_media(find_tools(), out)
+    assert info.video is not None and (info.video.width, info.video.height) == (360, 640)
+    assert info.duration == pytest.approx(10.0, abs=0.15)
+    assert ws.path("clips/box/crop0.cmd").exists()
+    # The box (x = 20+45t) leaves a centred crop early on; tracking must keep it in view.
+    for t in (1.0, 5.0, 8.5):
+        assert _bright_columns(out, t).size > 0, f"object out of frame at {t}s"
+
+
+def _fake_transcript(ws_path: Path, duration: float) -> None:
+    words = [Word(start=40.2, end=40.6, text=" what"), Word(start=40.7, end=41.2, text=" was")]
+    write_model(
+        ws_path,
+        Transcript.new(backend="none", model="none", duration=duration, language="en",
+                       segments=[Segment(start=40.2, end=41.2, text="what was", words=words)]),
+    )  # fmt: skip
+
+
+def _loudness(path: Path) -> float:
+    tools = find_tools()
+    proc = subprocess.run(
+        [str(tools.ffmpeg), "-hide_banner", "-nostats", "-i", str(path), "-vn",
+         "-af", "loudnorm=print_format=json", "-f", "null", "-"],
+        capture_output=True, text=True, check=True,
+    )  # fmt: skip
+    measured = parse_loudnorm(proc.stderr)
+    assert measured is not None
+    return float(measured["input_i"])
+
+
+@needs_ffmpeg
+def test_pipeline_renders_selected_clips(tmp_path: Path, settings: Settings) -> None:
+    spec = SynthSpec(duration=150, bursts=((40.0, 44.0), (110.0, 113.0)), width=640, height=360)
+    video = make_stream(find_tools(), tmp_path / "s.mp4", spec)
+    chat = make_chat(tmp_path / "chat.jsonl", spec)
+    ws = open_project(str(video), settings, chat_file=chat)
+    run_pipeline(ws, settings, INGEST_STAGES)
+    _fake_transcript(ws.path("transcript.json"), spec.duration)
+    run_pipeline(ws, settings, [SIGNALS, DETECT_CANDIDATES, DETECT_RANK, PLAN, RANGES, RENDER])
+
+    index = read_model(ws.path("plans/index.json"), PlanIndex)
+    assert index.plans
+    clips = read_model(ws.path("clips/index.json"), RenderedClips)
+    assert [c.id for c in clips.clips] == [p.id for p in index.plans]
+    shorts = [c for c in clips.clips if c.format is ClipFormat.SHORT_9X16]
+    assert shorts
+    for c in clips.clips:
+        info = probe_media(find_tools(), ws.path(c.path))
+        assert info.video is not None and info.audio
+        assert (info.video.width, info.video.height) == (c.width, c.height)
+        assert info.duration == pytest.approx(c.duration, abs=0.15)
+    assert _loudness(ws.path(shorts[0].path)) == pytest.approx(-14, abs=1.5)
+    plan = read_model(ws.path(index.plans[0].path), EditPlan)
+    assert plan.provenance is not None and plan.provenance.why_ref.startswith("selection.json#")
+
+    # Editing one plan by hand re-renders only that clip.
+    first, *rest = clips.clips
+    edited = read_model(ws.path(index.plans[0].path), EditPlan)
+    seg = edited.segments[0]
+    edited.segments = [TimeRange(start=seg.start + 1, end=seg.end)]
+    write_model(ws.path(index.plans[0].path), edited)
+    before = {c.id: ws.path(c.path).stat().st_mtime_ns for c in rest}
+    run_pipeline(ws, settings, [RANGES, RENDER])
+    after = read_model(ws.path("clips/index.json"), RenderedClips)
+    assert after.clips[0].duration == pytest.approx(first.duration - 1, abs=0.01)
+    assert {c.id: ws.path(c.path).stat().st_mtime_ns for c in rest} == before
+
+
+@needs_ffmpeg
+def test_staged_ranges_are_aligned_by_audio(
+    tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    spec = SynthSpec(duration=90, bursts=((40.0, 44.0),), width=320, height=180, facecam=False)
+    video = make_stream(find_tools(), tmp_path / "s.mp4", spec)
+    ws = open_project(str(video), settings)
+    run_pipeline(ws, settings, INGEST_STAGES)
+    # Pretend this is a staged URL project: no full-quality file yet.
+    media = json.loads(ws.path("media.json").read_text())
+    media["render_source"] = None
+    ws.path("media.json").write_text(json.dumps(media))
+    snap = 1.37  # a keyframe this far before the requested start
+
+    def fake_download(url: str, s: Settings, *, out_template: Path, ranges: list[tuple[float,
+                      float]], **kw: object) -> list[Path]:  # fmt: skip
+        a, b = ranges[0]
+        out = Path(str(out_template).replace("%(ext)s", "mp4"))
+        run_ffmpeg(find_tools(), ["-ss", str(a - snap), "-t", str(b - a + snap), "-i", str(video),
+                                  "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
+                                  str(out)])  # fmt: skip
+        return [out]
+
+    monkeypatch.setattr(ranges_mod.ytdlp, "download", fake_download)
+    plan = EditPlan.new(id="s01", format=ClipFormat.LONG_16X9,
+                        segments=[TimeRange(start=35, end=50)], layout=Layout(kind="fit"),
+                        audio=AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11))  # fmt: skip
+    write_model(ws.path("plans/s01.json"), plan)
+    write_model(ws.path("plans/index.json"), PlanIndex.new(plans=[
+        {"id": "s01", "path": "plans/s01.json", "format": "long_16x9", "score": 1.0}]))  # fmt: skip
+    run_pipeline(ws, settings, [RANGES])
+    rng = read_model(ws.path("ranges.json"), RenderSources).clips["s01"]
+    pad = settings.ingest.range_padding_s
+    assert rng.aligned
+    assert rng.offset == pytest.approx(35 - pad - snap, abs=0.03)
+    assert rng.covers(plan.segments[0])

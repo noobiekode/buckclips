@@ -105,10 +105,26 @@ llm = 0.40
 vision = 0.15
 
 [render]
+# Shorter side of the output, in pixels: 1080 gives 1920x1080 long clips and
+# 1080x1920 shorts. Long clips are never upscaled beyond the source.
 max_height = 1080
 max_fps = 60
 # "auto" probes VideoToolbox, then NVENC, then libx264. Or force one by name.
 encoder = "auto"
+# "high" for final renders, "draft" for fast previews.
+quality = "high"
+# 9:16 crop window for shorts: "motion" follows where the action is, "center"
+# keeps it in the middle. Facecam-aware layouts come with milestone A9.
+short_crop = "motion"
+# Motion crop: the window holds still until the action is this far (fraction of
+# source width) from its centre, then pans no faster than crop_max_speed
+# (source widths per second). Calm, deliberate pans read better than jitter.
+crop_dead_zone = 0.10
+crop_max_speed = 0.25
+# EBU R128 loudness targets; -14 LUFS matches YouTube, TikTok and Instagram.
+target_lufs = -14.0
+true_peak_db = -1.0
+lra = 11.0
 
 [chat]
 # Undocumented-endpoint fetchers for Twitch/Kick (ADR 0008). Off by default.

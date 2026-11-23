@@ -7,6 +7,22 @@ model when its shape changes incompatibly.
 
 from buckclips.models.base import Artifact, TimeRange
 from buckclips.models.chat import ChatKind, ChatLog, ChatMessage
+from buckclips.models.edit_plan import (
+    AudioPlan,
+    CaptionPlan,
+    ClipFormat,
+    ClipMetadata,
+    CropKey,
+    EditPlan,
+    Layout,
+    PlanEntry,
+    PlanIndex,
+    Provenance,
+    RangeFile,
+    RenderedClip,
+    RenderedClips,
+    RenderSources,
+)
 from buckclips.models.manifest import Manifest, StageRecord, StageStatus
 from buckclips.models.media import AudioStream, MediaInfo, VideoStream
 from buckclips.models.source import (
@@ -21,16 +37,30 @@ from buckclips.models.transcript import Segment, Transcript, Word
 
 __all__ = [
     "Artifact",
+    "AudioPlan",
     "AudioStream",
+    "CaptionPlan",
     "Chapter",
     "ChatKind",
     "ChatLog",
     "ChatMessage",
+    "ClipFormat",
+    "ClipMetadata",
+    "CropKey",
+    "EditPlan",
     "HeatmapPoint",
+    "Layout",
     "LiveStatus",
     "Manifest",
     "MediaFiles",
     "MediaInfo",
+    "PlanEntry",
+    "PlanIndex",
+    "Provenance",
+    "RangeFile",
+    "RenderSources",
+    "RenderedClip",
+    "RenderedClips",
     "Segment",
     "SourceInfo",
     "SourceKind",

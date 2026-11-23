@@ -12,10 +12,21 @@ def default_stages() -> tuple[Stage, ...]:
     """
     from buckclips.detect import DETECT_CANDIDATES, DETECT_RANK
     from buckclips.ingest import INGEST_STAGES
+    from buckclips.ingest.ranges import RANGES
+    from buckclips.render import PLAN, RENDER
     from buckclips.signals import SIGNALS
     from buckclips.transcribe import TRANSCRIBE
 
-    return (*INGEST_STAGES, TRANSCRIBE, SIGNALS, DETECT_CANDIDATES, DETECT_RANK)
+    return (
+        *INGEST_STAGES,
+        TRANSCRIBE,
+        SIGNALS,
+        DETECT_CANDIDATES,
+        DETECT_RANK,
+        PLAN,
+        RANGES,
+        RENDER,
+    )
 
 
 def stages_until(name: str | None) -> tuple[Stage, ...]:

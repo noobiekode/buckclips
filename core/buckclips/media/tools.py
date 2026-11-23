@@ -10,6 +10,8 @@ from __future__ import annotations
 import re
 import shutil
 import subprocess
+import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
@@ -143,3 +145,46 @@ def run_ffmpeg(tools: FFmpegTools, args: list[str], *, timeout: float | None = N
     if proc.returncode != 0:
         tail = "\n".join(proc.stderr.strip().splitlines()[-15:])
         raise MediaToolError(f"ffmpeg exited with {proc.returncode}", tail)
+
+
+def run_ffmpeg_progress(
+    tools: FFmpegTools,
+    args: list[str],
+    duration: float,
+    on_progress: Callable[[float], None] | None = None,
+) -> str:
+    """Like :func:`run_ffmpeg`, reporting the fraction of ``duration`` encoded so far.
+
+    FFmpeg writes ``key=value`` progress lines to stdout with ``-progress pipe:1``;
+    ``out_time_us`` is the output timestamp reached. stderr is collected on a thread
+    so a chatty log can't fill its pipe and stall FFmpeg.
+
+    Returns:
+        The full stderr log (e.g. for parsing loudnorm measurements).
+
+    Raises:
+        MediaToolError: FFmpeg failed.
+    """
+    cmd = [str(tools.ffmpeg), "-hide_banner", "-nostdin", "-y", "-nostats",
+           "-progress", "pipe:1", *args]  # fmt: skip
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True) as proc:
+        assert proc.stdout is not None and proc.stderr is not None
+        err_lines: list[str] = []
+        stderr = proc.stderr
+        reader = threading.Thread(target=lambda: err_lines.extend(stderr), daemon=True)
+        reader.start()
+        try:
+            for line in proc.stdout:
+                key, _, value = line.strip().partition("=")
+                if key == "out_time_us" and on_progress and duration > 0 and value.isdigit():
+                    on_progress(min(1.0, int(value) / 1e6 / duration))
+        except BaseException:
+            proc.kill()
+            raise
+        proc.wait()
+        reader.join(5)
+    log_text = "".join(err_lines)
+    if proc.returncode != 0:
+        tail = "\n".join(log_text.strip().splitlines()[-15:])
+        raise MediaToolError(f"ffmpeg exited with {proc.returncode}", tail)
+    return log_text

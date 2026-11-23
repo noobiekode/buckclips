@@ -143,6 +143,13 @@ max_usd_per_run = 0.50
 | `max_height` | `1080` | `BUCKCLIPS_RENDER__MAX_HEIGHT` | Maximum output height. |
 | `max_fps` | `60` | `BUCKCLIPS_RENDER__MAX_FPS` | Source frame rate is kept up to this cap. |
 | `encoder` | `"auto"` | `BUCKCLIPS_RENDER__ENCODER` | "auto" or an ffmpeg encoder name such as "libx264". |
+| `quality` | `"high"` | `BUCKCLIPS_RENDER__QUALITY` | Encoder quality preset. |
+| `short_crop` | `"motion"` | `BUCKCLIPS_RENDER__SHORT_CROP` | 9:16 crop tracking for shorts. |
+| `crop_dead_zone` | `0.1` | `BUCKCLIPS_RENDER__CROP_DEAD_ZONE` | Motion crop holds until the action is this far off-centre. |
+| `crop_max_speed` | `0.25` | `BUCKCLIPS_RENDER__CROP_MAX_SPEED` | Fastest motion-crop pan, widths per second. |
+| `target_lufs` | `-14.0` | `BUCKCLIPS_RENDER__TARGET_LUFS` | Integrated loudness target (LUFS). |
+| `true_peak_db` | `-1.0` | `BUCKCLIPS_RENDER__TRUE_PEAK_DB` | True-peak ceiling (dBTP). |
+| `lra` | `11.0` | `BUCKCLIPS_RENDER__LRA` | Loudness range target (LU). |
 
 ## `[chat]`
 
