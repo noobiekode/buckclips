@@ -15,7 +15,7 @@ from buckclips.live.chat import CHAT_RAW, ChatSink
 from buckclips.live.clipper import CLIPS_JSON, REQUESTS_DIR, LiveClipper
 from buckclips.live.fastpath import SpikeDetector
 from buckclips.media import find_tools, probe_media
-from buckclips.models import LiveClips, LiveSession
+from buckclips.models import LiveClips, LiveSession, Manifest, Transcript
 from buckclips.pipeline import Workspace, read_model
 from buckclips.testing.synth import SynthSpec, make_stream
 from buckclips.transcribe.backends import ChunkResult
@@ -141,6 +141,30 @@ def test_live_session_gets_a_draft_then_a_confirming_final(
     assert later is not None and later.id == "m002" and later.video
     assert probe_media(tools, ws.path(later.video)).duration == pytest.approx(30, abs=0.6)
 
+    # The end-of-stream best-of pass: one normal project over the whole recording,
+    # reusing the windows' transcripts.
+    from buckclips.live.bestof import build_best_of
+    from buckclips.models import RenderedClips
+
+    best = build_best_of(ws, settings, tools)
+    assert best is not None and best.root == ws.path("live/projects/best").resolve()
+    stages = read_model(best.manifest_path, Manifest).stages
+    assert "transcribe" not in stages and stages["render"].status.value == "done"
+    rendered = read_model(best.path("clips/index.json"), RenderedClips)
+    assert rendered.clips and best.path("gallery.html").exists()
+    assert read_model(best.path("transcript.json"), Transcript).backend == "fake"  # stitched
+
+    # One page for the whole live session: your clips, AI picks, drafts, best-of link.
+    import re
+
+    from buckclips.package import build_live_gallery
+
+    page = Path(build_live_gallery(ws) or "").read_text()
+    assert "Your clips" in page and "AI picks" in page and "Drafts (from spikes)" in page
+    assert "you clipped it" in page and "best of the stream" in page
+    videos = re.findall(r'<video[^>]* src="([^"]+)"', page)
+    assert videos and all(ws.path(v).exists() for v in videos)  # paths work from the session
+
 
 def test_stretch_maps_file_and_stream_time_across_a_gap(tmp_path: Path) -> None:
     """A reconnect inside a stretch: file time keeps going, stream time jumps the gap."""
@@ -157,3 +181,46 @@ def test_stretch_maps_file_and_stream_time_across_a_gap(tmp_path: Path) -> None:
     from buckclips.live.windows import load_stretch
 
     assert load_stretch(ws).to_stream(25) == 155
+
+
+Pieces = tuple[tuple[float, float, float], ...]
+
+
+def _window(root: Path, name: str, offset: float, end: float, pieces: Pieces,
+            lines: list[tuple[float, str]]) -> None:  # fmt: skip
+    from buckclips.live.windows import Stretch
+    from buckclips.models import Segment, Transcript, Word
+    from buckclips.pipeline import write_model
+
+    ws = Workspace.open_or_create(root / name)
+    Stretch(project=ws, file=root / name / "stretch.mp4", offset=offset, end=end,
+            pieces=pieces).save()  # fmt: skip
+    segs = [Segment(start=t, end=t + 1, text=txt, words=[Word(start=t, end=t + 1, text=txt)])
+            for t, txt in lines]  # fmt: skip
+    t = Transcript.new(backend="b", model="m", duration=end, language="en", segments=segs)
+    write_model(ws.path("transcript.json"), t)
+
+
+def test_window_transcripts_are_stitched_without_duplicates(tmp_path: Path) -> None:
+    from buckclips.live.bestof import stitch_transcript, window_projects
+    from buckclips.live.windows import Stretch
+
+    session = Workspace.open_or_create(tmp_path / "s")
+    root = session.path("live/projects")
+    # Window 1: stream 0-60. Window 2: stream 40-100 (20 s overlap), with a 10 s
+    # reconnect gap at stream 70-80 inside it.
+    _window(root, "w001", 0, 60, ((0, 0, 60),), [(10, "one"), (50, "overlap")])
+    _window(root, "w002", 40, 100, ((0, 40, 30), (30, 80, 20)),
+            [(10, "overlap again"), (25, "two"), (35, "after the gap")])  # fmt: skip
+    best = Stretch(project=Workspace.open_or_create(root / "best"), file=root / "best" / "x",
+                   offset=0, end=100, pieces=((0, 0, 70), (70, 80, 20)))  # fmt: skip
+    t = stitch_transcript(window_projects(session), best)
+    assert t is not None
+    texts = [(s.start, s.text) for s in t.segments]
+    # "overlap again" (stream 50) was already covered by window 1; "two" is stream 65;
+    # "after the gap" is stream 85 -> best file time 75 (the gap isn't in the file).
+    assert texts == [(10, "one"), (50, "overlap"), (65, "two"), (75, "after the gap")]
+    assert t.segments[-1].words[0].start == 75 and t.duration == 90
+    # A hole no window covered: transcribe normally instead.
+    gappy = Stretch(project=best.project, file=best.file, offset=0, end=200, pieces=((0, 0, 200),))
+    assert stitch_transcript(window_projects(session), gappy) is None

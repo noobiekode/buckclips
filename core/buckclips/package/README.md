@@ -10,6 +10,7 @@
 | `text` | Prompt and schema for the `package` model, hashtag cleaning, the no-key fallback. |
 | `thumbnail.sharpest_time(...)` | The sharpest proxy frame near a clip's peak. |
 | `build_gallery(ws)` | Writes `gallery.html`: every clip playable, with title, description, hashtags, "why this clip" and copy buttons. Self-contained, relative links only. |
+| `build_live_gallery(ws)` | The same page for a live session: your clips, AI picks, drafts (with status), link to the best-of. |
 | `serve.make_server(root, port)` | A read-only 127.0.0.1 file server with HTTP range support, for `buckclips gallery --serve` (browsers need ranges to seek in videos). |
 | `thumbnail.render_thumbnail(...)` | One frame through the clip's own layout, with the title drawn on it. |
 

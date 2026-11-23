@@ -1,6 +1,6 @@
 # 0027. Live-stream clipping: recorder, two-speed detection, live chat
 
-- Status: accepted (2026-11-24, with the recommended defaults L-D1..L-D6)
+- Status: accepted (2026-11-24, with the recommended defaults L-D1..L-D6); L1–L5 built 2026-11-24. L5 runs as `buckclips best-of` rather than automatically, to spare the laptop right after a stream.
 - Date: 2026-11-24
 - Related: 0003, 0007, 0008, 0009, 0023–0026
 

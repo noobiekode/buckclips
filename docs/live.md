@@ -1,6 +1,6 @@
 # Live streams
 
-> **Status:** live clipping steps L1–L3 ([ADR 0027](decisions/0027-live-clipping.md)): buckclips **records** a live stream and its chat **and makes clips while it runs**. "Clip that!" (L4) is in; a best-of pass when the stream ends (L5) is next.
+> **Status:** live clipping steps L1–L3 ([ADR 0027](decisions/0027-live-clipping.md)): buckclips **records** a live stream and its chat **and makes clips while it runs**. "clip that!" (L4) and a best-of pass for the whole stream (L5) work too. All five steps of the live design are built.
 
 ## Record a YouTube or Twitch stream that's live now
 
@@ -44,6 +44,17 @@ uv run buckclips clip buckclips-projects/live-<channel>-<date>-<time> --last 30
 
 While the stream runs, the request goes to the running session (it shows up in its terminal); after the stream it's made directly. Manual clips (`m001`, `m002`…) are never dropped by an AI window. The length is `live.manual_clip_s`.
 
+## When the stream is over: best of, and the gallery
+
+```bash
+uv run buckclips best-of buckclips-projects/live-<channel>-<date>-<time>
+uv run buckclips gallery buckclips-projects/live-<channel>-<date>-<time> --serve --open
+```
+
+`best-of` ranks the **whole** stream together (not 5 minutes at a time) and renders its best clips at full quality, with the normal clip counts for its length and the per-run AI cap. It reuses the transcripts the 5-minute windows already made, so nothing is transcribed twice (a session recorded with `--no-clips` is transcribed once here). It's a separate command because it's heavy work for a laptop right after a stream; `buckclips live` reminds you of it at the end.
+
+The session's gallery shows every clip made while live: **Your clips** (Enter / `buckclips clip`), **AI picks** (5-minute windows), then **Drafts** (confirmed first, dropped last, marked), with a link to the best-of page.
+
 ## Live chat
 
 Chat is followed automatically for Twitch and YouTube links, because chat reactions are one of the best signals for a highlight:
@@ -64,7 +75,8 @@ Each session is a folder `buckclips-projects/live-<channel>-<date>-<time>/`:
 | `live/audio.pcm` | The audio as 16 kHz mono 16-bit, exactly aligned with the stream timeline (sample *i* is at *i*/16000 s; gaps are silence). Transcription and audio signals read this. |
 | `live/chat_raw.jsonl` | Chat messages with the wall-clock time each was sent, a hashed author, text, emote names and kind (message, paid, membership). |
 | `live/clips.json` | Every clip made while live: draft or final, stream times, trigger, title, video, status (ready, confirmed, dropped, failed). |
-| `live/projects/<id>/` | One small project per draft (`d001`…) or 5-minute window (`w001`…), cut from the recording without re-encoding. |
+| `live/projects/<id>/` | One small project per draft (`d001`…), manual clip (`m001`…) or 5-minute window (`w001`…), cut from the recording without re-encoding; `stretch.json` maps its file time to stream time. `best/` is the best-of project. |
+| `gallery.html` | Every clip made while live, in one page (`buckclips gallery`). |
 | `live/session.json` | Status, title, channel, recorded time, reconnect gaps, disk use, chat count, `wall_start` (the wall-clock time of stream time 0, which places chat on the timeline), why it ended. |
 
 ## Verified

@@ -90,7 +90,7 @@ uv run buckclips render buckclips-projects/<project>
 - [Configuration](docs/configuration.md)
 - [Captions](docs/captions.md)
 - [Layouts and the facecam](docs/layouts.md)
-- [Live streams](docs/live.md) (recording works; clipping during the stream is next)
+- [Live streams](docs/live.md): record YouTube/Twitch (or OBS) live with chat, clips during the stream, "clip that!", best-of at the end
 - [AI and transcription providers](docs/providers.md)
 - [Highlight detection](docs/highlight-detection.md)
 - [Extending buckclips](docs/extending.md)

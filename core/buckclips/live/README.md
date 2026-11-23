@@ -1,6 +1,6 @@
 # `buckclips.live`
 
-**Job:** live-stream clipping ([ADR 0027](../../../docs/decisions/0027-live-clipping.md), user guide [docs/live.md](../../../docs/live.md)). Built so far: **L1, the recorder**, **L2, live chat** and **L3, clipping while live**.
+**Job:** live-stream clipping ([ADR 0027](../../../docs/decisions/0027-live-clipping.md), user guide [docs/live.md](../../../docs/live.md)). Built: **L1** recorder, **L2** live chat, **L3** clipping while live, **L4** "clip that!", **L5** best of the stream.
 
 ## Public interface
 
@@ -13,6 +13,9 @@
 | `clipper.LiveClipper(ws, settings, tools, on_clip, warn)` | `run(recording_done, abort)`: a light watcher thread (spikes every 2 s, schedules work) and a worker thread (one heavy job at a time, drafts first). Writes `live/clips.json`. |
 | `fastpath.SpikeDetector` | Robust z-scores of loudness (3 s) and chat (10 s, ≥ 8 messages) against the stream's last 5 minutes; `scan()` checks every second not yet looked at, so a late watcher misses nothing. |
 | `windows.cut_stretch(...)` | Stream-copies segments into `live/projects/<id>/stretch.mp4` and makes it a normal project, so the VOD stages do the rest (chat imported in file time, session facecam passed as an override). |
+| `LiveClipper.request_clip(s)` / `clip_now(s)` | "Clip that!": queue the last `s` seconds in a running session (Enter key, or `live/requests/*.json` from `buckclips clip`), or make it directly after the stream. |
+| `bestof.build_best_of(ws, settings, tools)` | The whole recording as `live/projects/best`, ranked together at full quality; window transcripts stitched (overlaps de-duplicated, gaps mapped) instead of transcribing again. |
+| `windows.Stretch.to_file/to_stream` | Piece-by-piece mapping between a stretch's file time and stream time (correct across reconnect gaps); saved as `stretch.json`. |
 | `rtmp_url(port)` | The OBS-mode address, always `rtmp://127.0.0.1:<port>/live/stream`. |
 | `open_session(source, settings, started, label)` | Workspace `live-<label>-<local date>-<time>`. |
 

@@ -451,14 +451,15 @@ def gallery(
     import signal
     import webbrowser
 
-    from buckclips.package import build_gallery
+    from buckclips.package import build_gallery, build_live_gallery
     from buckclips.package.serve import make_server
 
     ws = Workspace(target)
     if not ws.manifest_path.exists():
         err_console.print(f"[red]Error:[/] {target} is not a buckclips project.")
         raise typer.Exit(2)
-    path = build_gallery(ws)
+    # A live session shows the clips made while live; a VOD project its clips.
+    path = build_live_gallery(ws) if ws.path("live/clips.json").exists() else build_gallery(ws)
     if path is None:
         err_console.print("[red]Error:[/] no rendered clips yet. Run `buckclips run` first.")
         raise typer.Exit(1)
@@ -682,6 +683,8 @@ def live(
                f"{missed / 60:.1f} min missed while the stream was unreachable.")  # fmt: skip
         console.print(f"[yellow]{msg}[/]")
     console.print(f"Ended: {s.end_reason}. Recording: [bold]{ws.path('live')}[/]")
+    console.print(f"[dim]Best of the whole stream (full quality, ranked together): "
+                  f"buckclips best-of {ws.root}[/]")  # fmt: skip
     if clipper is not None:
         made = clipper.clips.clips
         ready = [c for c in made if c.status in ("ready", "confirmed")]
@@ -736,3 +739,48 @@ def clip(
         err_console.print("[red]Error:[/] nothing was recorded to clip.")
         raise typer.Exit(1)
     console.print(f"✂ {made.id}: {made.title or ''}  [bold]{ws.path(made.video)}[/]")
+
+
+@app.command(name="best-of")
+def best_of(
+    session: Annotated[
+        Path, typer.Argument(exists=True, file_okay=False, help="A finished live session.")
+    ],
+    open_page: Annotated[
+        bool, typer.Option("--open", help="Open the clips in your browser when done.")
+    ] = False,
+) -> None:
+    """Rank a whole finished live stream together and render its best clips in full quality."""
+    from buckclips.live.bestof import build_best_of
+    from buckclips.media import find_tools
+    from buckclips.models import LiveSession
+    from buckclips.pipeline import read_model
+
+    ws = Workspace(session)
+    path = ws.path("live/session.json")
+    if not path.exists():
+        err_console.print(f"[red]Error:[/] {session} is not a live session.")
+        raise typer.Exit(2)
+    state = read_model(path, LiveSession)
+    if state.status in ("starting", "recording", "reconnecting"):
+        err_console.print("[yellow]This session still looks live; the best-of covers what's "
+                          "recorded so far.[/]")  # fmt: skip
+    settings = _settings()
+    tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
+    try:
+        with StageProgress(console) as progress:
+            project = build_best_of(ws, settings, tools, progress=progress,
+                                    note=lambda m: console.print(f"[dim]{m}[/]"))  # fmt: skip
+    except PipelineError as exc:
+        err_console.print(f"[red]Error:[/] {redact(str(exc))}")
+        raise typer.Exit(1) from exc
+    if project is None:
+        err_console.print("[red]Error:[/] nothing was recorded in this session.")
+        raise typer.Exit(1)
+    _print_clips(project)
+    if open_page:
+        import webbrowser
+
+        gallery_path = project.path("gallery.html")
+        if gallery_path.exists():
+            webbrowser.open(gallery_path.as_uri())

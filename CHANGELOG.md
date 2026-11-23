@@ -60,6 +60,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - "Clip that!" (live clipping L4): press Enter in `buckclips live`, or run `buckclips clip <session> [--last N]` from another terminal (handed to the running session through a request file, or made directly after the stream), to save the last `live.manual_clip_s` seconds as a clip at once; manual clips are never dropped by AI windows.
 
+- Best of the stream (live clipping L5): `buckclips best-of <session>` ranks the whole finished stream together and renders its best clips at full quality, reusing the windows' stitched transcripts (no second transcription). Live session gallery: `buckclips gallery <session>` shows your clips, AI picks and drafts (with status) and links the best-of.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.

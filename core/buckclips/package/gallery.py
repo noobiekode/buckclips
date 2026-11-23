@@ -174,3 +174,73 @@ def build_gallery(ws: Workspace) -> str | None:
     out = ws.path(GALLERY_HTML)
     write_text_atomic(out, page)
     return str(out)
+
+
+def build_live_gallery(ws: Workspace) -> str | None:
+    """``gallery.html`` for a live session: every clip made while live, newest first.
+
+    Manual clips and AI-window clips come first, then drafts (confirmed ones first;
+    dropped drafts are shown last, marked, since they're kept on disk). Each clip's
+    card comes from its own sub-project; paths are rewritten to the session folder.
+    """
+    from buckclips.models import LiveClip, LiveClips, LiveSession
+
+    clips_path = ws.path("live/clips.json")
+    if not clips_path.exists():
+        return None
+    live = read_model(clips_path, LiveClips)
+    session = read_model(ws.path("live/session.json"), LiveSession)
+    e = html.escape
+
+    def card(c: LiveClip) -> str:
+        project = Workspace(ws.path(c.project))
+        index = project.path("clips/index.json")
+        if not index.exists():
+            return ""
+        rendered = {r.id: r for r in read_model(index, RenderedClips).clips}
+        pkgs = {}
+        if project.path("package.json").exists():
+            pkgs = {p.id: p for p in read_model(project.path("package.json"), Packages).clips}
+        clip_id = c.id.split("-")[-1] if c.kind == "final" else next(iter(rendered), "")
+        r = rendered.get(clip_id)
+        if r is None:
+            return ""
+        prefix = c.project.rstrip("/") + "/"
+        r = r.model_copy(update={"path": prefix + r.path})
+        pkg = pkgs.get(clip_id)
+        if pkg is not None and pkg.thumbnail:
+            pkg = pkg.model_copy(update={"thumbnail": prefix + pkg.thumbnail})
+        html_card = _card(r, None, pkg, None)
+        badge = {"manual": "you clipped it", "final": "AI pick", "draft": f"{c.trigger} spike"}
+        status = "" if c.status in ("ready",) else f" · {c.status}"
+        label = f"{badge.get(c.kind, c.kind)} · at {_ts(c.start)}{status}"
+        chip = f'<div class="chips"><span class="chip">{e(label)}</span>'
+        return html_card.replace('<div class="chips">', chip, 1)
+
+    order = {"manual": 0, "final": 1, "draft": 2}
+    shown = [c for c in live.clips if c.video and c.status != "failed"]
+    shown.sort(key=lambda c: (order.get(c.kind, 3), c.status == "dropped", -c.start))
+    sections = []
+    for title, kinds in (("Your clips", ("manual",)), ("AI picks", ("final",)),
+                         ("Drafts (from spikes)", ("draft",))):  # fmt: skip
+        cards = "\n".join(card(c) for c in shown if c.kind in kinds)
+        if cards.strip():
+            sections.append(f'<h2>{e(title)}</h2><div class="grid shorts">{cards}</div>')
+    body = "".join(sections) or '<p class="empty">No clips were made in this session yet.</p>'
+    title = session.title or session.channel or "Live session"
+    extra = ""
+    if ws.path("live/projects/best/gallery.html").exists():
+        extra = ' · <a href="live/projects/best/gallery.html">best of the stream</a>'
+    page = f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{e(title)} · live clips</title><style>{_CSS}</style></head><body>
+<header><h1>{e(title)}</h1>
+<div class="meta">live · {_ts(session.recorded_s)} recorded · {len(shown)} clips ·
+AI spend ${live.spent_usd:.3f}{extra}</div></header>
+{body}
+<footer><p>Made with buckclips. Only post clips you have the rights to.</p></footer>
+<script>{_JS}</script></body></html>
+"""
+    out = ws.path(GALLERY_HTML)
+    write_text_atomic(out, page)
+    return str(out)
