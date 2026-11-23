@@ -89,6 +89,17 @@ def _segments_from_dicts(raw_segments: list[dict[str, Any]]) -> list[Segment]:
     return out
 
 
+def hf_model_cached(repo: str) -> bool:
+    """Whether a Hugging Face model repo is already in the local cache (no network)."""
+    try:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(repo, local_files_only=True)
+    except Exception:
+        return False
+    return True
+
+
 class MlxWhisperBackend:
     """Whisper on Apple Silicon via MLX (Metal GPU)."""
 
@@ -103,6 +114,18 @@ class MlxWhisperBackend:
         # progress display; the first-run download is reported by our stage instead.
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
         self.model = settings.mlx_model
+
+    def needs_download(self) -> bool:
+        """True when the model must be downloaded first (first run, ~1.6 GB for turbo)."""
+        return (
+            "/" in self.model and not Path(self.model).exists() and not hf_model_cached(self.model)
+        )
+
+    def prepare(self) -> None:
+        """Download the model now, so the wait happens under a clear progress message."""
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(self.model)
 
     def transcribe(self, audio: FloatArray, language: str | None) -> ChunkResult:
         import mlx_whisper

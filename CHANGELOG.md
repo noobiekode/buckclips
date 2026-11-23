@@ -62,6 +62,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- First runs no longer look frozen while the speech model downloads (~1.6 GB; 9 minutes on a slow link in a fresh-clone test): the transcribe stage says it's downloading and does it up front.
 - Titles no longer guess the streamer's gender or repeat the ranking's doubts ("setup thoda confusing"); `buckclips gallery --serve` stops cleanly on SIGTERM, not only Ctrl+C.
 - Packaging on the GTA test stream: the title reply was cut off (budget now ~550 tokens per clip) and one failure sent every clip to the fallback (now per batch); fallback titles for romanized streams are romanized too; internal labels (`other`, `profanity`) no longer become hashtags.
 - Romanized captions for long clips: 150-word batches were miscounted by the cheap model and the whole clip fell back to rules; batches are now 60 words and only a failing batch falls back (`display_source: mixed`).

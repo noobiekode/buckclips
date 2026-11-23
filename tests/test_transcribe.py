@@ -185,3 +185,26 @@ def test_mlx_whisper_real_speech(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     text = t.text().lower()
     assert "clutch" in text or "insane" in text
     assert t.words() and all(w.end >= w.start for w in t.words())
+
+
+def test_first_run_model_download_is_announced(
+    tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A 1.6 GB first-run download took 9 minutes with nothing on screen."""
+    from buckclips.pipeline.events import ProgressEvent
+
+    prepared: list[bool] = []
+
+    class Downloading(_FakeBackend):
+        def needs_download(self) -> bool:
+            return True
+
+        def prepare(self) -> None:
+            prepared.append(True)
+
+    monkeypatch.setitem(backends_mod.BUILTIN, "fake", Downloading)
+    events: list[ProgressEvent] = []
+    ws = _workspace_with_audio(tmp_path, 20)
+    run_pipeline(ws, settings, [TRANSCRIBE], progress=events.append)
+    assert prepared == [True]
+    assert any("downloading the speech model" in e.message for e in events)

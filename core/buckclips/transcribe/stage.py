@@ -145,6 +145,12 @@ def _run(ctx: StageContext) -> None:
     chunks = plan_chunks(samples, rate, target_s=cfg.chunk_minutes * 60)
 
     backend = create_backend(cfg)
+    needs = getattr(backend, "needs_download", None)
+    if callable(needs) and needs():
+        # A first run downloads the speech model (about 1.6 GB for Whisper turbo); on
+        # a slow connection that's many minutes, which must not look like a freeze.
+        ctx.progress(None, "downloading the speech model (~1.6 GB, first run only)")
+        backend.prepare()  # type: ignore[attr-defined]
     stat = audio_path.stat()
     audio_id = f"{stat.st_size}:{stat.st_mtime_ns}"
     language = cfg.forced_language()
