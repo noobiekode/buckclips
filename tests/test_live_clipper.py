@@ -140,3 +140,20 @@ def test_live_session_gets_a_draft_then_a_confirming_final(
     later = LiveClipper(ws, settings, tools).clip_now(30)
     assert later is not None and later.id == "m002" and later.video
     assert probe_media(tools, ws.path(later.video)).duration == pytest.approx(30, abs=0.6)
+
+
+def test_stretch_maps_file_and_stream_time_across_a_gap(tmp_path: Path) -> None:
+    """A reconnect inside a stretch: file time keeps going, stream time jumps the gap."""
+    from buckclips.live.windows import Stretch
+
+    ws = Workspace.open_or_create(tmp_path / "p")
+    # Pieces: stream 100-110 and 110-120, then a 30 s gap, then 150-160.
+    s = Stretch(project=ws, file=tmp_path / "x.mp4", offset=100, end=160,
+                pieces=((0, 100, 10), (10, 110, 10), (20, 150, 10)))  # fmt: skip
+    assert s.to_file(105) == 5 and s.to_file(155) == 25
+    assert s.to_file(130) is None  # nothing was recorded then
+    assert s.to_stream(5) == 105 and s.to_stream(25) == 155  # not 125: the gap counts
+    s.save()
+    from buckclips.live.windows import load_stretch
+
+    assert load_stretch(ws).to_stream(25) == 155

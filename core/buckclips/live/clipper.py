@@ -266,7 +266,7 @@ class LiveClipper:
             plan = read_model(p.path(index[c.id].path), EditPlan)
             span = plan.span
             video = str(p.path(c.path).resolve().relative_to(self.ws.root))
-            out.append((c.id, span.start + stretch.offset, span.end + stretch.offset,
+            out.append((c.id, stretch.to_stream(span.start), stretch.to_stream(span.end),
                         video, titles.get(c.id)))  # fmt: skip
         return out
 

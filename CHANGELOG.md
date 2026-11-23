@@ -72,6 +72,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- Live clips across a reconnect: a draft or window that spanned a reconnect mapped file time to stream time with one offset, so clip times and chat alignment were off by the gap; stretches now keep a piece-by-piece map (`stretch.json`).
 - Found during a real internet outage while recording Twitch: the chat reader sat on a dead connection forever (now pings every minute and redials after 90 s of silence); network failures printed raw yt-dlp tracebacks twice (now "Can't reach the platform right now (network problem)", once per problem); the live summary says how much was recorded versus missed while offline.
 - yt-dlp only enables the Deno JavaScript runtime by default, so with only Node installed YouTube hid formats (affects VODs too); every installed runtime (deno, node, bun, quickjs) is now passed to yt-dlp, and `doctor` says it's used.
 - Live (found on a real YouTube live stream): YouTube live has no combined video+audio stream, so the recorder now reads the separate 1080p video and audio streams together (audio playlists don't declare a codec, so the non-video part is taken as audio); permanent errors (format unavailable, private, region-locked…) end the session at once instead of retrying for 5 minutes; `buckclips live` looks the stream up before creating the session folder, so bad links leave nothing behind and folders are named after the channel.

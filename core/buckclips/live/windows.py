@@ -33,12 +33,53 @@ PROJECTS = "live/projects"
 
 @dataclass(frozen=True)
 class Stretch:
-    """A cut-out piece of the stream."""
+    """A cut-out piece of the stream.
+
+    ``pieces`` maps the joined file back to the stream: ``(file_start, stream_start,
+    duration)`` per segment. One offset is not enough: after a reconnect inside the
+    stretch, file time and stream time differ by the gap.
+    """
 
     project: Workspace
     file: Path
     offset: float  # stream time of the file's time 0
     end: float  # stream time of the file's end
+    pieces: tuple[tuple[float, float, float], ...] = ()
+
+    def to_stream(self, file_t: float) -> float:
+        """Stream time of a file time."""
+        for f0, s0, dur in self.pieces:
+            if file_t < f0 + dur:
+                return s0 + max(0.0, file_t - f0)
+        if self.pieces:
+            f0, s0, dur = self.pieces[-1]
+            return s0 + (file_t - f0)
+        return self.offset + file_t
+
+    def to_file(self, stream_t: float) -> float | None:
+        """File time of a stream time; None inside a gap or outside the stretch."""
+        for f0, s0, dur in self.pieces:
+            if s0 <= stream_t < s0 + dur:
+                return f0 + (stream_t - s0)
+        if not self.pieces and self.offset <= stream_t <= self.end:
+            return stream_t - self.offset
+        return None
+
+    def save(self) -> None:
+        write_text_atomic(self.project.path("stretch.json"), json.dumps(
+            {"offset": self.offset, "end": self.end, "pieces": list(self.pieces)}))  # fmt: skip
+
+
+def load_stretch(project: Workspace) -> Stretch:
+    """A sub-project's stretch, from its ``stretch.json``."""
+    data = json.loads(project.path("stretch.json").read_text())
+    return Stretch(
+        project=project,
+        file=project.path("stretch.mp4"),
+        offset=data["offset"],
+        end=data["end"],
+        pieces=tuple(tuple(p) for p in data["pieces"]),
+    )
 
 
 def load_segments(ws: Workspace) -> list[SegmentRecord]:
@@ -74,7 +115,14 @@ def cut_stretch(ws: Workspace, tools: FFmpegTools, project_id: str, start: float
     if proc.returncode != 0 or not media.exists():
         raise RuntimeError(f"could not cut {project_id}: {proc.stderr.strip()[-300:]}")
     project = Workspace.open_or_create(root, source=str(media.resolve()))
-    return Stretch(project=project, file=media, offset=segs[0].start, end=segs[-1].end)
+    pieces, pos = [], 0.0
+    for s in segs:
+        pieces.append((round(pos, 3), s.start, round(s.end - s.start, 3)))
+        pos += s.end - s.start
+    stretch = Stretch(project=project, file=media, offset=segs[0].start, end=segs[-1].end,
+                      pieces=tuple(pieces))  # fmt: skip
+    stretch.save()
+    return stretch
 
 
 def import_chat(ws: Workspace, stretch: Stretch) -> None:
@@ -82,9 +130,16 @@ def import_chat(ws: Workspace, stretch: Stretch) -> None:
     log = chat_log(ws, start=stretch.offset, end=stretch.end)
     if not log.messages:
         return
-    rows = [json.dumps({"t": round(m.t - stretch.offset, 3), "author": m.author, "text": m.text,
-                        "emotes": m.emotes, "kind": m.kind.value}, ensure_ascii=False)
-            for m in log.messages]  # fmt: skip
+    rows = []
+    for m in log.messages:
+        t = stretch.to_file(m.t)
+        if t is None:  # sent while the stream was unreachable
+            continue
+        row = {"t": round(t, 3), "author": m.author, "text": m.text, "emotes": m.emotes,
+               "kind": m.kind.value}  # fmt: skip
+        rows.append(json.dumps(row, ensure_ascii=False))
+    if not rows:
+        return
     path = stretch.project.path("inputs/chat_import")
     path.parent.mkdir(parents=True, exist_ok=True)
     write_text_atomic(path, "\n".join(rows) + "\n")
@@ -122,20 +177,27 @@ def project_settings(base: Settings, *, quality: str, clips: int, budget_usd: fl
 def draft_selection(stretch: Stretch, moment_t: float, before: float, after: float,
                     trigger: str, z: float) -> Selection:  # fmt: skip
     """A one-clip selection for a fast-path draft (file time), skipping detection."""
-    start = max(0.0, moment_t - before - stretch.offset)
-    end = min(stretch.end - stretch.offset, moment_t + after - stretch.offset)
-    why = WhyRecord(peak_time=moment_t - stretch.offset, fused_at_peak=1.0,
+    total = stretch.pieces[-1][0] + stretch.pieces[-1][2] if stretch.pieces else (
+        stretch.end - stretch.offset)  # fmt: skip
+    peak = stretch.to_file(moment_t)
+    peak = peak if peak is not None else moment_t - stretch.offset
+    start = max(0.0, peak - before)
+    end = min(total, peak + after)
+    why = WhyRecord(peak_time=peak, fused_at_peak=1.0,
                     agreeing_signals=[f"{trigger} spike (z {z:.1f})"])  # fmt: skip
     cand = Candidate(id="s01", kind=ClipKind.SHORT, start=round(start, 3), end=round(end, 3),
-                     peak=round(moment_t - stretch.offset, 3), signal_score=1.0, score=1.0,
+                     peak=round(peak, 3), signal_score=1.0, score=1.0,
                      categories=["hype"] if trigger == "chat" else [], why=why)  # fmt: skip
     return Selection.new(short=[cand], notes=[f"live draft from a {trigger} spike"])
 
 
 def span_selection(stretch: Stretch, start: float, end: float, note: str) -> Selection:
     """A one-clip selection covering stream time ``[start, end)`` exactly (file time)."""
-    a = max(0.0, start - stretch.offset)
-    b = min(stretch.end - stretch.offset, end - stretch.offset)
+    total = stretch.pieces[-1][0] + stretch.pieces[-1][2] if stretch.pieces else (
+        stretch.end - stretch.offset)  # fmt: skip
+    a_file, b_file = stretch.to_file(start), stretch.to_file(end)
+    a = max(0.0, a_file if a_file is not None else start - stretch.offset)
+    b = min(total, b_file if b_file is not None else total)
     why = WhyRecord(peak_time=(a + b) / 2, fused_at_peak=1.0, agreeing_signals=[note])
     cand = Candidate(id="s01", kind=ClipKind.SHORT, start=round(a, 3), end=round(b, 3),
                      peak=round((a + b) / 2, 3), signal_score=1.0, score=1.0, why=why)  # fmt: skip
