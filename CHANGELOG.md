@@ -40,6 +40,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Captions (A8, ADR 0024): word-by-word ASS captions burned into every clip with a highlighted active word; styles `bold`, `pop`, `boxed`, `clean`; safe-area placement for shorts; bundled Poppins fonts (OFL) covering Latin and Devanagari; new `[captions]` settings; `docs/captions.md`.
 
+- Romanized Hinglish captions (A8, ADR 0022): `captions.script` (`auto`/`roman`/`native`); the `package` model romanizes each clip's words one for one (English loanwords back to English), with a dependency-free Devanagari fallback (schwa deletion, everyday Hinglish spellings) when there's no key or budget. Stored per plan as `captions.display`, editable.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.

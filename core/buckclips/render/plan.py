@@ -29,6 +29,8 @@ from buckclips.models import (
 )
 from buckclips.models.candidates import Candidate, Selection
 from buckclips.pipeline import Stage, StageContext, read_model, write_model
+from buckclips.providers import LLM, BudgetExceededError, ProviderError, meter_from, provider_ready
+from buckclips.render import romanize
 from buckclips.render.reframe import crop_fraction, motion_track
 
 PLANS_DIR = "plans"
@@ -123,6 +125,64 @@ def make_plan(
     )
 
 
+# A transcript is "Indic" for captions when this share of its letters is Indic script.
+_INDIC_THRESHOLD = 0.3
+
+
+def wants_roman(settings: Settings, transcript: Transcript | None) -> bool:
+    """Whether caption words should be romanized for this project."""
+    mode = settings.captions.script
+    if mode == "native" or transcript is None:
+        return False
+    share = romanize.indic_share(transcript.words())
+    return share > 0 if mode == "roman" else share >= _INDIC_THRESHOLD
+
+
+class Romanizer:
+    """Romanizes caption words: the ``package`` model first, rules as the fallback.
+
+    The first LLM failure (no key, budget spent, provider error) switches the rest of
+    the run to rules, with one warning, instead of failing or retrying every clip.
+    """
+
+    def __init__(self, ctx: StageContext) -> None:
+        self.ctx = ctx
+        self.llm: LLM | None = None
+        self.reason: str | None = None
+        llm = LLM(ctx.settings, meter_from(ctx.resources, ctx.settings,
+                                           ctx.workspace.path("llm_calls.jsonl")))  # fmt: skip
+        ok, why = llm.available("package")
+        if ok:
+            self.llm = llm
+        else:
+            self.reason = why
+
+    def __call__(self, words: list[Word]) -> tuple[list[str], str]:
+        if self.llm is not None:
+            try:
+                out: list[str] = []
+                for i in range(0, len(words), romanize.BATCH):
+                    batch = words[i : i + romanize.BATCH]
+                    res = self.llm.complete_json(
+                        "package",
+                        stage=self.ctx.stage_name,
+                        system=romanize.SYSTEM,
+                        user=romanize.TASK.format(n=len(batch), words=romanize.numbered(batch)),
+                        schema=romanize.romanized_schema(len(batch)),
+                        max_tokens=max(512, len(batch) * 12),
+                    )
+                    out += [str(t).strip() for t in res.model_dump()["words"]]
+                return out, "llm"
+            except (ProviderError, BudgetExceededError) as exc:
+                self.llm = None
+                self.reason = str(exc)
+                self.ctx.warn(
+                    f"romanized captions fall back to built-in rules ({exc}); English words "
+                    "spelled in Devanagari may look odd"
+                )
+        return romanize.romanize_words(words), "rules"
+
+
 def _run(ctx: StageContext) -> None:
     ws = ctx.workspace
     selection = read_model(ws.path("selection.json"), Selection)
@@ -140,6 +200,10 @@ def _run(ctx: StageContext) -> None:
         write_model(ws.path(PLAN_INDEX), index)
         return
 
+    romanizer = Romanizer(ctx) if wants_roman(ctx.settings, transcript) else None
+    if romanizer is not None and romanizer.llm is None:
+        ctx.warn(f"romanized captions use built-in rules: {romanizer.reason}")
+
     work = [(c, ClipFormat.SHORT_9X16) for c in selection.short]
     work += [(c, ClipFormat.LONG_16X9) for c in selection.long]
     used: set[str] = set()
@@ -147,6 +211,11 @@ def _run(ctx: StageContext) -> None:
         ctx.progress(i / max(1, len(work)), f"planning {c.id}")
         clip_id = _safe_id(c.id, used)
         plan = make_plan(ctx, c, clip_id, fmt, media, video, transcript)
+        if romanizer is not None and plan.captions is not None and plan.captions.words:
+            display, source = romanizer(plan.captions.words)
+            plan.captions = plan.captions.model_copy(
+                update={"display": display, "display_source": source}
+            )
         write_model(ws.path(plan_path(clip_id)), plan)
         index.plans.append(PlanEntry(id=clip_id, path=plan_path(clip_id), format=fmt,
                                      score=c.score))  # fmt: skip
@@ -168,6 +237,9 @@ def _plan_settings(settings: Settings) -> object:
     """
     r = settings.render
     return {
+        "caption_script": settings.captions.script,
+        "package_model": settings.models.package,
+        "package_ready": provider_ready(settings.models.package)[0],
         "short_crop": r.short_crop,
         "crop_dead_zone": r.crop_dead_zone,
         "crop_max_speed": r.crop_max_speed,

@@ -199,11 +199,13 @@ Each candidate in `candidates.json` has:
 |---|---|
 | Inputs | `selection.json`, `transcript.json`, `media.json` (the proxy, for motion tracking) |
 | Outputs | `plans/<id>.json` ([`EditPlan`](../core/buckclips/models/edit_plan.py)), `plans/index.json` |
-| Config | only the plan-relevant `render` settings: `short_crop`, `crop_dead_zone`, `crop_max_speed`, loudness targets |
+| Config | only the plan-relevant `render` settings (`short_crop`, `crop_dead_zone`, `crop_max_speed`, loudness targets), `captions.script`, the `package` model and whether its key is present |
 
 A plan holds the segments (source seconds), the format (`short_9x16` / `long_16x9`), the layout (`fit`, or `crop` with a `crop_track` of `{t, x}` keys), the transcript words for captions, loudness targets, metadata and provenance (`why_ref` points into `selection.json`).
 
 **Hand edits.** You can edit plans and run `buckclips render <project>`. The `plan` stage only regenerates plans (overwriting edits) when the selection, the transcript or the settings above change. Changing the encoder or size does not.
+
+**Romanized captions:** for Indic-script transcripts (per `captions.script`), the `package` model romanizes each clip's caption words one for one (appending to `llm_calls.jsonl`); without a key or budget, built-in rules do it, with a warning ([captions.md](captions.md#hindi-and-hinglish-script)).
 
 A source without video produces no plans and a note.
 

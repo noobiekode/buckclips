@@ -20,14 +20,32 @@ One clip can use a different style: edit its plan (`plans/<id>.json`), set `"cap
 | Setting | Default | Meaning |
 |---|---|---|
 | `captions.enabled` | `true` | Burn captions in at all |
+| `captions.script` | `auto` | `auto`, `roman` or `native`; see below |
 | `captions.short_max_words` / `short_max_chars` | 3 / 14 | Most words / characters on screen at once in shorts |
 | `captions.long_max_words` / `long_max_chars` | 7 / 36 | The same for long clips |
 | `captions.pause_break_s` | 0.6 | A pause this long starts a new caption page |
 | `captions.short_position` | 0.70 | Vertical centre of captions on shorts (0 = top, 1 = bottom) |
 
+## Hindi and Hinglish (script)
+
+Hindi streams are transcribed in Devanagari, but most viewers of Indian gaming content read romanized Hinglish ("bhai ye kya ho gaya"). `captions.script` decides ([ADR 0022](decisions/0022-caption-script-and-transliteration.md)):
+
+| Value | Captions |
+|---|---|
+| `auto` (default) | Romanized when at least 30 % of the transcript's letters are Indic script; otherwise as transcribed |
+| `roman` | Romanized whenever there is any Indic text |
+| `native` | Exactly as transcribed (Devanagari stays Devanagari) |
+
+Romanizing happens once per clip, in the `plan` stage:
+
+- **With a key for the `package` model** (cheap, Haiku class), the model romanizes the clip's words one for one. It writes English words spelled in Devanagari as English ("सब्सक्राइब" → "subscribe"). Costs a fraction of a cent per clip and counts towards the run's cost cap.
+- **Without a key, or when the budget runs out,** built-in rules write everyday Hinglish ("bhai", "kya", "nahin", "kamra"). English loanwords come out phonetically ("sabskraib"), and the run says so.
+
+The result is stored in the plan as `captions.display` (one entry per word, with `display_source`: `llm`, `rules` or `manual`). Timings never change, so the highlight stays in sync. To fix a word, edit its entry in `display` and run `buckclips render <project>`.
+
 ## Editing the words
 
-Caption words live in each plan under `captions.words`, with times in **source** seconds. Fix a misheard word by editing its `text`, then `buckclips render <project>`. Only that clip is re-rendered.
+Caption words live in each plan under `captions.words`, with times in **source** seconds. Fix a misheard word by editing its `text` (or its `display` entry, when the plan has one), then `buckclips render <project>`. Only that clip is re-rendered.
 
 ## Fonts
 

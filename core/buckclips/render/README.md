@@ -19,6 +19,7 @@
 | `plan.py` | The `plan` stage: layout choice (fit for long clips, crop for shorts), caption words, provenance. |
 | `reframe.py` | Motion-crop tracking: motion columns → median target → calm camera path (dead zone, 1 s commit, speed cap) → simplified keys. |
 | `graph.py` | Pure functions: output size, `sendcmd` ramp scripts, the `-filter_complex` string, loudnorm parsing. Unit-testable without FFmpeg. |
+| `romanize.py` | Hinglish romanization for Indic-script captions: the `package`-model prompt and schema, plus the rule-based Devanagari fallback (schwa deletion, Hinglish spellings). |
 | `captions.py` | Words → pages → ASS events; caption styles (`STYLES`); bundled font directory. |
 | `stage.py` | The `render` stage and `render_plan`. |
 

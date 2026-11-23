@@ -9,7 +9,7 @@ buckclips calls LLMs through [LiteLLM](https://docs.litellm.ai/docs/providers), 
 | `bulk` | Scoring many transcript windows | Fast, cheap (Haiku class) |
 | `rank` | Final comparative ranking of candidates | Strong (Sonnet class) |
 | `vision` | Reviewing frames of top candidates | Strong, with vision support (Sonnet class) |
-| `package` | Titles, captions, hashtags | Fast, cheap (Haiku class) |
+| `package` | Titles, captions, hashtags; romanizing Hindi captions | Fast, cheap (Haiku class) |
 
 ### Choosing models
 

@@ -380,6 +380,11 @@ def _caption_plan(words: list[Word], segments: list[TimeRange], style: str = "de
                         audio=AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11))  # fmt: skip
 
 
+def _captions(**overrides: object) -> CaptionSettings:
+    defaults = load_settings(user_config=Path("/nonexistent"), environ={}, load_dotenv_file=False)
+    return defaults.captions.model_copy(update={"style": "bold", **overrides})
+
+
 def test_output_words_follow_segments_in_play_order() -> None:
     words = _words(["a", "b", "c", "d"], start=10.0, step=1.0)  # 10, 11, 12, 13
     timed = output_words(words, [TimeRange(start=12, end=14), TimeRange(start=10, end=11)])
@@ -398,9 +403,7 @@ def test_paginate_breaks_on_size_pause_and_sentence() -> None:
 
 
 def test_ass_highlights_each_word_without_gaps() -> None:
-    cs = CaptionSettings(enabled=True, style="bold", short_max_words=3, short_max_chars=30,
-                         long_max_words=7, long_max_chars=40, pause_break_s=0.6,
-                         short_position=0.7)  # fmt: skip
+    cs = _captions(short_max_chars=30, long_max_chars=40)
     plan = _caption_plan(
         _words(["what", "was", "that", "{\\b1}hack"]), [TimeRange(start=9, end=13)]
     )
@@ -424,9 +427,7 @@ def test_ass_highlights_each_word_without_gaps() -> None:
 
 
 def test_no_words_means_no_caption_file() -> None:
-    cs = CaptionSettings(enabled=True, style="bold", short_max_words=3, short_max_chars=14,
-                         long_max_words=7, long_max_chars=36, pause_break_s=0.6,
-                         short_position=0.7)  # fmt: skip
+    cs = _captions()
     plan = _caption_plan(_words(["late"], start=50.0), [TimeRange(start=1, end=5)])
     assert build_ass(plan, 1080, 1920, cs) is None
 

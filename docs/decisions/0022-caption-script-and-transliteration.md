@@ -1,6 +1,6 @@
 # 0022. Caption Hindi streams in romanized Hinglish by default, transliterated by the cheap model
 
-- Status: accepted
+- Status: accepted (implemented in A8, 2026-11-23; `captions.display` in the plan holds the result)
 - Date: 2026-11-19
 - Related: 0012, 0021
 

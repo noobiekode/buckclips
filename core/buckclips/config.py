@@ -199,6 +199,9 @@ class RenderSettings(_Section):
 class CaptionSettings(_Section):
     enabled: bool = Field(description="Burn captions into rendered clips.")
     style: Literal["bold", "pop", "boxed", "clean"] = Field(description="Caption look.")
+    script: Literal["auto", "roman", "native"] = Field(
+        description="Romanize Indic-script captions (auto/roman) or keep them (native)."
+    )
     short_max_words: int = Field(ge=1, description="Most words on screen at once (shorts).")
     short_max_chars: int = Field(ge=4, description="Most characters on screen at once (shorts).")
     long_max_words: int = Field(ge=1, description="Most words on screen at once (long clips).")

@@ -157,6 +157,7 @@ max_usd_per_run = 0.50
 |---|---|---|---|
 | `enabled` | `true` | `BUCKCLIPS_CAPTIONS__ENABLED` | Burn captions into rendered clips. |
 | `style` | `"bold"` | `BUCKCLIPS_CAPTIONS__STYLE` | Caption look. |
+| `script` | `"auto"` | `BUCKCLIPS_CAPTIONS__SCRIPT` | Romanize Indic-script captions (auto/roman) or keep them (native). |
 | `short_max_words` | `3` | `BUCKCLIPS_CAPTIONS__SHORT_MAX_WORDS` | Most words on screen at once (shorts). |
 | `short_max_chars` | `14` | `BUCKCLIPS_CAPTIONS__SHORT_MAX_CHARS` | Most characters on screen at once (shorts). |
 | `long_max_words` | `7` | `BUCKCLIPS_CAPTIONS__LONG_MAX_WORDS` | Most words on screen at once (long clips). |

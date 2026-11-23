@@ -68,12 +68,37 @@ class Layout(BaseModel):
 
 
 class CaptionPlan(BaseModel):
-    """Words to burn in, in source time. Rendered from milestone A8 on."""
+    """Words to burn in, in source time (ADR 0024).
+
+    ``display`` optionally replaces each word's text one for one (e.g. romanized
+    Hinglish for a Devanagari transcript, ADR 0022), keeping every word's timing.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    style: str = "default"
+    style: str = Field("default", description='A caption style, or "default" for the setting.')
     words: list[Word] = Field(default_factory=list)
+    display: list[str] | None = Field(
+        None, description="Text shown for each word, same length as words; edit to fix typos."
+    )
+    display_source: Literal["llm", "rules", "manual"] | None = Field(
+        None, description="Who wrote display: the package model, the rule-based fallback, or you."
+    )
+
+    @model_validator(mode="after")
+    def _display_matches_words(self) -> Self:
+        if self.display is not None and len(self.display) != len(self.words):
+            raise ValueError(
+                f"captions.display has {len(self.display)} entries for {len(self.words)} words"
+            )
+        return self
+
+    def shown_words(self) -> list[Word]:
+        """Words with ``display`` text applied (empty strings drop a word)."""
+        if self.display is None:
+            return list(self.words)
+        return [w.model_copy(update={"text": d}) for w, d in zip(self.words, self.display,
+                                                                 strict=True)]  # fmt: skip
 
 
 class AudioPlan(BaseModel):

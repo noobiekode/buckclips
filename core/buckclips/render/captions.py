@@ -164,7 +164,7 @@ def build_ass(
     if words is None:
         if plan.captions is None:
             return None
-        words = plan.captions.words
+        words = plan.captions.shown_words()
     timed = output_words(words, plan.segments)
     if not timed:
         return None

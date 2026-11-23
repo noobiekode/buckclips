@@ -131,6 +131,10 @@ lra = 11.0
 enabled = true
 # bold | pop | boxed | clean  (see docs/captions.md)
 style = "bold"
+# Script for Hindi and other Indic-language captions (ADR 0022):
+# "auto" romanizes Indic-script transcripts into Hinglish-style Latin ("bhai kya
+# hua"), which most viewers read; "roman" always does; "native" keeps Devanagari.
+script = "auto"
 # A caption "page" shows at most this many words / characters at once. Shorts use
 # few big words; long 16:9 clips can show a full line.
 short_max_words = 3
