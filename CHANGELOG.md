@@ -66,6 +66,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- yt-dlp only enables the Deno JavaScript runtime by default, so with only Node installed YouTube hid formats (affects VODs too); every installed runtime (deno, node, bun, quickjs) is now passed to yt-dlp, and `doctor` says it's used.
+- Live (found on a real YouTube live stream): YouTube live has no combined video+audio stream, so the recorder now reads the separate 1080p video and audio streams together (audio playlists don't declare a codec, so the non-video part is taken as audio); permanent errors (format unavailable, private, region-locked…) end the session at once instead of retrying for 5 minutes; `buckclips live` looks the stream up before creating the session folder, so bad links leave nothing behind and folders are named after the channel.
 - An empty `ANTHROPIC_API_KEY=` (as in `.env.example`) counted as a key, so keyless runs attempted AI calls and fell back after errors; empty values now count as missing.
 - LiteLLM's retries (rate limits, server errors) failed with "tenacity import failed": `tenacity` is now a dependency. Found in a fresh-clone test.
 - First runs no longer look frozen while the speech model downloads (~1.6 GB; 9 minutes on a slow link in a fresh-clone test): the transcribe stage says it's downloading and does it up front.

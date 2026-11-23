@@ -11,6 +11,7 @@ from __future__ import annotations
 import logging
 import multiprocessing as mp
 import queue
+import shutil
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -44,6 +45,23 @@ class _QuietLogger:
         log.warning("yt-dlp: %s", msg)
 
 
+JS_RUNTIMES = ("deno", "node", "bun", "qjs")
+
+
+def js_runtimes() -> dict[str, dict[str, str]]:
+    """Installed JavaScript runtimes, in yt-dlp's ``js_runtimes`` format.
+
+    yt-dlp only enables deno by default. Without a runtime YouTube hides formats (on a
+    live test only video-only/audio-only HLS was left), so any installed one is used.
+    """
+    found: dict[str, dict[str, str]] = {}
+    for exe in JS_RUNTIMES:
+        path = shutil.which(exe)
+        if path:
+            found["quickjs" if exe == "qjs" else exe] = {"path": path}
+    return found
+
+
 def base_options(settings: Settings) -> dict[str, Any]:
     """yt-dlp options shared by every call (all values picklable)."""
     opts: dict[str, Any] = {
@@ -59,6 +77,9 @@ def base_options(settings: Settings) -> dict[str, Any]:
         # other clippers and decode slowly in software).
         "format_sort": ["vcodec:h264", "acodec:aac"],
     }
+    runtimes = js_runtimes()
+    if runtimes:
+        opts["js_runtimes"] = runtimes
     if settings.ingest.cookies_file:
         opts["cookiefile"] = str(settings.ingest.cookies_file)
     elif settings.ingest.cookies_from_browser:

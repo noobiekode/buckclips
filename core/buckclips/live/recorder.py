@@ -47,6 +47,15 @@ EventFn = Callable[[str, LiveSession], None]
 ResolveFn = Callable[[str, Settings], LiveStream]
 
 
+# yt-dlp errors that retrying won't fix: end the session with the reason at once.
+_PERMANENT = ("format is not available", "not supported", "private", "region-locked",
+              "subscriber-only", "hasn't started", "not a bot")  # fmt: skip
+
+
+class _PermanentError(Exception):
+    pass
+
+
 @dataclass
 class _Run:
     index: int
@@ -66,24 +75,29 @@ def ffmpeg_input_args(source: str, mode: Literal["url", "rtmp"],
         return ["-listen", "1", "-i", source]
     assert stream is not None
     args: list[str] = []
-    if stream.media_url.startswith("http"):
-        if stream.headers:
-            args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in stream.headers.items())]
-        args += [
-            # HTTP-level reconnects ride out short blips without ending the run.
-            "-reconnect", "1", "-reconnect_streamed", "1", "-reconnect_on_network_error", "1",
-            "-reconnect_delay_max", "5",
-            # A stalled read ends the run after 15 s instead of hanging forever.
-            "-rw_timeout", "15000000",
-        ]  # fmt: skip
-    return [*args, "-i", stream.media_url]
+    for url in (stream.media_url, stream.audio_url):
+        if url is None:
+            continue
+        if url.startswith("http"):
+            if stream.headers:
+                args += ["-headers", "".join(f"{k}: {v}\r\n" for k, v in stream.headers.items())]
+            args += [
+                # HTTP-level reconnects ride out short blips without ending the run.
+                "-reconnect", "1", "-reconnect_streamed", "1",
+                "-reconnect_on_network_error", "1", "-reconnect_delay_max", "5",
+                # A stalled read ends the run after 15 s instead of hanging forever.
+                "-rw_timeout", "15000000",
+            ]  # fmt: skip
+        args += ["-i", url]
+    return args
 
 
 def segment_output_args(seg_dir: Path, list_path: Path, segment_s: float,
-                        start_number: int) -> list[str]:  # fmt: skip
+                        start_number: int, separate_audio: bool = False) -> list[str]:  # fmt: skip
+    audio = "1:a:0?" if separate_audio else "0:a:0?"
     return [
         # First video and audio stream, copied as is: no decoding, almost no CPU.
-        "-map", "0:v:0?", "-map", "0:a:0?", "-c", "copy",
+        "-map", "0:v:0?", "-map", audio, "-c", "copy",
         "-f", "segment", "-segment_time", f"{segment_s:g}", "-segment_format", "mpegts",
         "-segment_start_number", str(start_number),
         # +live: write each list entry as soon as its segment is closed.
@@ -223,12 +237,13 @@ class Recorder:
 
     def _start_run(self, stream: LiveStream | None, offset: float) -> _Run:
         index = self.session.runs
+        separate = stream is not None and stream.audio_url is not None
         list_path = self.ws.path(f"{LIVE_DIR}/run{index:03d}.csv")
         cmd = [
             str(self.tools.ffmpeg), "-hide_banner", "-nostdin", "-loglevel", "error", "-y",
             *ffmpeg_input_args(self.source, self.mode, stream),
             *segment_output_args(self.seg_dir, list_path, self.settings.live.segment_s,
-                                 len(self.records)),
+                                 len(self.records), separate_audio=separate),
         ]  # fmt: skip
         proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                 stderr=subprocess.PIPE)  # fmt: skip
@@ -258,6 +273,8 @@ class Recorder:
         except IngestError as exc:
             if "isn't a live stream" in exc.message or "has ended" in exc.message:
                 return None
+            if any(p in exc.message.lower() for p in _PERMANENT):
+                raise _PermanentError(exc.message) from exc
             raise
         if not self.session.title:
             self.session.title = stream.title
@@ -276,6 +293,10 @@ class Recorder:
             if self.mode == "url":
                 try:
                     stream = self._resolve()
+                except _PermanentError as exc:
+                    self.session.end_reason = f"can't record: {exc}"
+                    self.session.status = "failed"
+                    break
                 except IngestError as exc:
                     self.on_event(f"warning:{exc.message}", self.session)
                     stream = None
@@ -343,8 +364,9 @@ class Recorder:
                 stop.wait(_BACKOFF_S[min(attempt, len(_BACKOFF_S) - 1)])
                 attempt += 1
 
-        self.session.status = "stopped" if stop.is_set() and not self.session.end_reason \
-            else "ended"  # fmt: skip
+        if self.session.status != "failed":
+            self.session.status = "stopped" if stop.is_set() and not self.session.end_reason \
+                else "ended"  # fmt: skip
         if self.session.end_reason is None:
             self.session.end_reason = "stopped by you"
         self.session.ended_at = datetime.now(UTC)

@@ -20,6 +20,7 @@ class LiveStream:
 
     media_url: str
     headers: dict[str, str] = field(default_factory=dict)
+    audio_url: str | None = None  # separate audio stream (YouTube live), if any
     is_live: bool = True
     live_status: str | None = None
     title: str = ""
@@ -28,11 +29,12 @@ class LiveStream:
 
 
 def live_format(max_height: int) -> str:
-    # One muxed HLS rendition: FFmpeg can stream-copy it as is. Separate DASH video and
-    # audio would need two inputs kept in sync for hours.
+    # A muxed HLS rendition if there is one (Twitch); otherwise separate HLS video and
+    # audio (YouTube live), which FFmpeg reads as two inputs from the same live edge.
     return (
-        f"best[protocol^=m3u8][height<={max_height}]/best[protocol^=m3u8]"
-        f"/best[height<={max_height}]/best"
+        f"best[protocol^=m3u8][height<={max_height}]"
+        f"/bv*[protocol^=m3u8][height<={max_height}]+ba[protocol^=m3u8]"
+        f"/best[height<={max_height}]/bv*[height<={max_height}]+ba/best"
     )
 
 
@@ -47,11 +49,21 @@ def stream_from_info(info: dict[str, Any]) -> LiveStream:
             "This isn't a live stream (or it has ended).",
             hint="For VODs and finished streams use `buckclips run <url>`.",
         )
-    url = info.get("url")
+    url, audio_url = info.get("url"), None
+    parts = info.get("requested_formats") or []
+    # Two parts (video + audio) win even when yt-dlp also fills the top-level URL with
+    # the video's: taking that alone silently records a stream without sound.
+    if len(parts) > 1:
+        video = next((f for f in parts if f.get("vcodec") not in (None, "none")), parts[0])
+        # The other part is the audio; YouTube's live audio playlists often don't
+        # declare their codec, so "acodec" can't be relied on.
+        audio = next((f for f in parts if f is not video), None)
+        url, audio_url = video.get("url"), (audio or {}).get("url")
     if not url:
         raise IngestError("yt-dlp found no playable live stream URL.")
     return LiveStream(
         media_url=str(url),
+        audio_url=str(audio_url) if audio_url else None,
         headers={str(k): str(v) for k, v in (info.get("http_headers") or {}).items()},
         is_live=True,
         live_status=status,

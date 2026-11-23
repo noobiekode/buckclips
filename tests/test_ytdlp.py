@@ -156,3 +156,19 @@ def test_child_process_download_over_http(settings: Settings, tmp_path: Path) ->
     finally:
         server.shutdown()
     assert files[0].exists() and files[0].stat().st_size > 1000
+
+
+def test_installed_js_runtimes_are_passed_to_ytdlp(monkeypatch: pytest.MonkeyPatch) -> None:
+    """yt-dlp enables only deno by default; with just node installed YouTube hid formats."""
+    import buckclips.ingest.ytdlp as ytdlp_mod
+
+    monkeypatch.setattr(ytdlp_mod.shutil, "which",
+                        lambda exe: "/usr/bin/node" if exe == "node" else None)  # fmt: skip
+    assert ytdlp_mod.js_runtimes() == {"node": {"path": "/usr/bin/node"}}
+    from buckclips.config import load_settings
+
+    opts = ytdlp_mod.base_options(load_settings(environ={}, load_dotenv_file=False))
+    assert opts["js_runtimes"] == {"node": {"path": "/usr/bin/node"}}
+    monkeypatch.setattr(ytdlp_mod.shutil, "which", lambda exe: None)
+    assert "js_runtimes" not in ytdlp_mod.base_options(
+        load_settings(environ={}, load_dotenv_file=False))  # fmt: skip

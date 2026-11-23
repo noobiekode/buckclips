@@ -31,6 +31,10 @@ Each session is a folder `buckclips-projects/live-<channel>-<date>-<time>/`:
 | `live/audio.pcm` | The audio as 16 kHz mono 16-bit, exactly aligned with the stream timeline (sample *i* is at *i*/16000 s; gaps are silence). Transcription and audio signals read this. |
 | `live/session.json` | Status, title, channel, recorded time, reconnect gaps, disk use, why it ended. |
 
+## Verified
+
+Recorded on a real YouTube live stream (2026-11-24): 3 minutes in 19 segments, 1080p H.264 + AAC (YouTube live sends video and audio as separate streams; buckclips records both), no timeline jumps, audio aligned to the sample, ~15 MB per minute.
+
 ## Dropped connections
 
 If the connection drops, buckclips finds the stream again (live URLs expire, so it asks the platform for a fresh one) and continues the **same** timeline after a gap of the time it was offline. It gives up after `live.reconnect_timeout_s` (5 minutes) offline, and stops when the platform says the stream has ended.

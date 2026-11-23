@@ -525,8 +525,26 @@ def live(
     tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
     source = rtmp_url(settings.live.rtmp_port) if obs else str(url)
     console.print(RIGHTS_NOTICE)
+    label = "obs" if obs else None
+    if not obs:
+        # Look the stream up before creating anything: a bad or ended link fails here
+        # with a clear message and no empty session folder, and the folder gets the
+        # channel's name instead of a video id.
+        from buckclips.ingest import IngestError
+        from buckclips.live import resolve_live
+
+        try:
+            found = resolve_live(source, settings)
+        except IngestError as exc:
+            err_console.print(f"[red]Error:[/] {redact(exc.message)}")
+            if exc.hint:
+                err_console.print(f"[dim]hint: {exc.hint}[/]")
+            raise typer.Exit(1) from exc
+        label = found.channel
+        console.print(f"Live: [bold]{found.title}[/]" + (f" ({found.channel})" if found.channel
+                                                          else ""))  # fmt: skip
     # Local time in the folder name: it's for people, and UTC looks wrong after midnight.
-    ws = open_session(source, settings, datetime.now().astimezone(), "obs" if obs else None)
+    ws = open_session(source, settings, datetime.now().astimezone(), label)
     console.print(f"Session: [bold]{ws.root}[/]")
     if obs:
         console.print(

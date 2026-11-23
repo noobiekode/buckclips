@@ -152,7 +152,7 @@ def check_ffmpeg(settings: Settings) -> list[Check]:
 
 def check_js_runtime() -> Check:
     """yt-dlp needs a JS runtime for full YouTube support."""
-    for name in ("deno", "node", "bun"):
+    for name in ("deno", "node", "bun", "qjs"):
         path = shutil.which(name)
         if path:
             try:
@@ -166,7 +166,9 @@ def check_js_runtime() -> Check:
                 version = out[0] if out else "?"
             except (OSError, subprocess.TimeoutExpired):
                 version = "?"
-            return Check("JS runtime (YouTube)", CheckStatus.OK, f"{name} {version}")
+            # buckclips passes every installed runtime to yt-dlp (it defaults to deno
+            # only), so node or bun really are used.
+            return Check("JS runtime (YouTube)", CheckStatus.OK, f"{name} {version} (used)")
     return Check(
         "JS runtime (YouTube)",
         CheckStatus.WARN,

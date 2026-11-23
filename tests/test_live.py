@@ -37,6 +37,13 @@ def test_only_live_streams_are_accepted() -> None:
                              "http_headers": {"User-Agent": "UA"}, "title": "T",
                              "channel": "C", "extractor_key": "Twitch"})  # fmt: skip
     assert live.media_url == "https://x/m3u8" and live.headers == {"User-Agent": "UA"}
+    parts = [{"url": "https://v", "vcodec": "avc1", "acodec": "none"},
+             {"url": "https://a", "vcodec": "none", "acodec": None}]  # fmt: skip
+    split = stream_from_info({"live_status": "is_live", "is_live": True, "url": "https://v",
+                              "requested_formats": parts})  # fmt: skip
+    assert (split.media_url, split.audio_url) == ("https://v", "https://a")
+    args = ffmpeg_input_args("u", "url", split)
+    assert args.count("-i") == 2 and args[-1] == "https://a"
     with pytest.raises(IngestError, match="hasn't started"):
         stream_from_info({"live_status": "is_upcoming", "url": "u"})
     with pytest.raises(IngestError, match="isn't a live stream"):
@@ -170,3 +177,20 @@ def test_obs_mode_records_a_real_time_stream(tmp_path: Path, settings: Settings)
     assert session.recorded_s == pytest.approx(7, abs=0.5) and session.segments >= 3
     meta = json.loads(ws.path("live/session.json").read_text())
     assert meta["source"].startswith("rtmp://127.0.0.1:")  # never listens on the network
+
+
+def test_permanent_errors_end_the_session_at_once(tmp_path: Path, settings: Settings) -> None:
+    """'Requested format is not available' used to be retried for 5 minutes."""
+    calls: list[int] = []
+
+    def resolve(url: str, s: Settings) -> LiveStream:
+        calls.append(1)
+        raise IngestError("Download failed: Requested format is not available")
+
+    ws = Workspace.open_or_create(tmp_path / "p", source="u")
+    started = time.monotonic()
+    session = Recorder(ws, settings, "u", "url", find_tools(), resolve=resolve).run(
+        threading.Event()
+    )
+    assert session.status == "failed" and "format is not available" in (session.end_reason or "")
+    assert len(calls) == 1 and time.monotonic() - started < 5
