@@ -119,3 +119,34 @@ def test_package_writes_text_and_thumbnails(
 
     run_pipeline(ws, settings, [PACKAGE], force=["package"])
     assert len(calls) == 1  # unchanged clips keep their package: no second payment
+
+    page = ws.path("gallery.html").read_text()
+    assert "This parry was insane" in page and 'src="clips/' in page
+    assert "#phantomblade" in page and "Copy post text" in page
+    assert "<script>" in page and "http" not in page.split("<script>")[1]  # nothing remote
+
+
+def test_gallery_server_answers_range_requests(tmp_path: Path) -> None:
+    import threading
+    import urllib.request
+
+    from buckclips.package.serve import make_server
+
+    (tmp_path / "clip.mp4").write_bytes(bytes(range(256)) * 4)
+    server = make_server(tmp_path)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{server.server_address[1]}"
+    try:
+        req = urllib.request.Request(f"{base}/clip.mp4", headers={"Range": "bytes=10-19"})
+        with urllib.request.urlopen(req) as r:
+            assert r.status == 206 and r.read() == bytes(range(10, 20))
+            assert r.headers["Content-Range"] == "bytes 10-19/1024"
+        req = urllib.request.Request(f"{base}/clip.mp4", headers={"Range": "bytes=-4"})
+        with urllib.request.urlopen(req) as r:
+            assert r.read() == bytes(range(252, 256))
+        with urllib.request.urlopen(f"{base}/clip.mp4") as r:
+            assert r.status == 200 and len(r.read()) == 1024
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert server.server_address[0] == "127.0.0.1"  # never exposed beyond this machine

@@ -46,6 +46,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - Packaging (A10, ADR 0026): `package` stage writes a title, description and hashtags per clip with the `package` model (batched; romanized Hinglish for Hindi streams; plan metadata wins; no-key fallback) and a thumbnail from the sharpest frame near the peak, rendered in the clip's own layout with the title drawn on; `clips/<id>/metadata.json` with ready-to-paste `post_text`; per-clip keys so unchanged clips are never re-sent; `[package]` settings.
 
+- `gallery.html` per project (written by `package`): every clip playable in the browser with its title, description, hashtags, "why this clip" and copy buttons; `buckclips gallery <project> [--serve] [--open]` rebuilds it and can serve it on 127.0.0.1 with HTTP range support so videos seek in any browser.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.

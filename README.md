@@ -49,7 +49,12 @@ Useful flags for `buckclips run`:
 | `--facecam 0.75,0,0.25,0.3` | Set the facecam rectangle (fractions or pixels); `none` disables facecam layouts. Normally detected for you. |
 | `--language hi` | Spoken language (default: detected). Use `hi` for Hindi/Hinglish streams. |
 
-Clips land in `buckclips-projects/<project>/clips/<id>/`: `video.mp4`, `thumbnail.jpg` and `metadata.json` (title, description, hashtags). Each clip is described by an edit plan in `plans/<id>.json`. Edit one (trim the times, move the crop) and re-render just the changed clips:
+Clips land in `buckclips-projects/<project>/clips/<id>/`: `video.mp4`, `thumbnail.jpg` and `metadata.json` (title, description, hashtags). To watch them all in your browser, with copy buttons for each post's text:
+
+```bash
+uv run buckclips gallery buckclips-projects/<project> --serve --open
+```
+ Each clip is described by an edit plan in `plans/<id>.json`. Edit one (trim the times, move the crop) and re-render just the changed clips:
 
 ```bash
 uv run buckclips render buckclips-projects/<project>

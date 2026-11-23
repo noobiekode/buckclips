@@ -26,6 +26,7 @@ from buckclips.models import (
 )
 from buckclips.models.candidates import Candidate, Selection
 from buckclips.package import text as pt
+from buckclips.package.gallery import build_gallery
 from buckclips.package.thumbnail import render_thumbnail, sharpest_time
 from buckclips.pipeline import Stage, StageContext, read_model, write_model
 from buckclips.pipeline.io import write_json_atomic
@@ -209,6 +210,7 @@ def _run(ctx: StageContext) -> None:
         })  # fmt: skip
         result.clips.append(pkg)
     write_model(out_path, result)
+    build_gallery(ws)
 
 
 def _package_key(settings: Settings) -> object:

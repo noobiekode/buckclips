@@ -259,7 +259,7 @@ A source without video produces no plans and a note.
 | | |
 |---|---|
 | Inputs | `clips/index.json`, `plans/`, `selection.json`, `ranges.json` (plus `source.json`, `media.json`, `transcript.json`) |
-| Outputs | `package.json` ([`Packages`](../core/buckclips/models/package.py)); per clip `metadata.json` and `thumbnail.jpg`; appends to `llm_calls.jsonl` |
+| Outputs | `package.json` ([`Packages`](../core/buckclips/models/package.py)); per clip `metadata.json` and `thumbnail.jpg`; `gallery.html`; appends to `llm_calls.jsonl` |
 | Config | `package`, plus whether the `package` model's key is present |
 
 `metadata.json` has `title`, `caption`, `hashtags` and `post_text` (caption plus hashtags, ready to paste). **Never fails because of the model:** without a key, budget or a working provider, a simple fallback writes the text, with a note.

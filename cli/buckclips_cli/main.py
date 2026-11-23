@@ -245,6 +245,9 @@ def _print_clips(ws: Workspace) -> None:
             table.add_row(c.id, c.format.value, f"{c.width}x{c.height}", f"{c.duration:.0f}s",
                           f"[link=file://{file}]{c.path}[/]")  # fmt: skip
         console.print(table)
+        gallery = ws.path("gallery.html")
+        if gallery.exists():
+            console.print(f"Watch them: [bold][link=file://{gallery}]{gallery}[/][/]")
         console.print(f"[dim]Edit plans/<id>.json and run `buckclips render {ws.root}` "
                       "to re-render just those clips.[/]")  # fmt: skip
     for note in rendered.notes:
@@ -428,3 +431,48 @@ def render(
         stages = (LAYOUT, PLAN, RANGES, RENDER)
     _run_stages(ws, settings, stages, force=False)
     _print_clips(ws)
+
+
+@app.command()
+def gallery(
+    target: Annotated[Path, typer.Argument(exists=True, file_okay=False, help="A project folder.")],
+    open_page: Annotated[
+        bool, typer.Option("--open", help="Open the page in your web browser.")
+    ] = False,
+    serve: Annotated[
+        bool,
+        typer.Option(
+            "--serve", help="Serve it on 127.0.0.1 (videos play and seek in any browser)."
+        ),
+    ] = False,
+    port: Annotated[int, typer.Option("--port", help="Port for --serve (0 = any free).")] = 0,
+) -> None:
+    """(Re)build a project's gallery.html: watch, check and copy every clip."""
+    import webbrowser
+
+    from buckclips.package import build_gallery
+    from buckclips.package.serve import make_server
+
+    ws = Workspace(target)
+    if not ws.manifest_path.exists():
+        err_console.print(f"[red]Error:[/] {target} is not a buckclips project.")
+        raise typer.Exit(2)
+    path = build_gallery(ws)
+    if path is None:
+        err_console.print("[red]Error:[/] no rendered clips yet. Run `buckclips run` first.")
+        raise typer.Exit(1)
+    console.print(f"Gallery: [bold][link=file://{path}]{path}[/][/]")
+    if serve:
+        server = make_server(ws.root, port)
+        url = f"http://127.0.0.1:{server.server_address[1]}/gallery.html"
+        console.print(f"Serving at [bold][link={url}]{url}[/][/] (Ctrl+C to stop)")
+        if open_page:
+            webbrowser.open(url)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.server_close()
+    elif open_page:
+        webbrowser.open(Path(path).as_uri())
