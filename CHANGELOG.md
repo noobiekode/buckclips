@@ -52,6 +52,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 - README quickstart is final (fresh-clone verified), with first-run expectations; troubleshooting covers the first-run model download, facecam fixes, Hinglish captions without a key, gallery playback and machine heat.
 
+- Live recording (live clipping L1, ADR 0027): `buckclips live <url>` records a YouTube/Twitch stream while it's live (yt-dlp resolves the stream; FFmpeg stream-copies 10 s segments, almost no CPU), `buckclips live --obs` records what OBS sends to 127.0.0.1. One stream timeline across reconnects (gaps measured and recorded), audio kept sample-aligned in `live/audio.pcm`, disk cap that never deletes the newest segment, `--minutes` limit; `[live]` settings; `docs/live.md`. `buckclips run` on a live URL now points to `buckclips live`.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.

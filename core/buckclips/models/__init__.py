@@ -25,6 +25,7 @@ from buckclips.models.edit_plan import (
     RenderedClips,
     RenderSources,
 )
+from buckclips.models.live import Gap, LiveSession, SegmentRecord
 from buckclips.models.manifest import Manifest, StageRecord, StageStatus
 from buckclips.models.media import AudioStream, MediaInfo, VideoStream
 from buckclips.models.package import ClipPackage, Packages
@@ -54,8 +55,10 @@ __all__ = [
     "CropKey",
     "EditPlan",
     "FacecamInfo",
+    "Gap",
     "HeatmapPoint",
     "Layout",
+    "LiveSession",
     "LiveStatus",
     "Manifest",
     "MediaFiles",
@@ -69,6 +72,7 @@ __all__ = [
     "RenderedClip",
     "RenderedClips",
     "Segment",
+    "SegmentRecord",
     "SourceInfo",
     "SourceKind",
     "StageRecord",

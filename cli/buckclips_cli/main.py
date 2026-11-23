@@ -484,3 +484,92 @@ def gallery(
             server.server_close()
     elif open_page:
         webbrowser.open(Path(path).as_uri())
+
+
+@app.command()
+def live(
+    url: Annotated[
+        str | None,
+        typer.Argument(help="Live stream URL (YouTube Live, Twitch). Omit with --obs."),
+    ] = None,
+    obs: Annotated[
+        bool,
+        typer.Option("--obs", help="Record what OBS streams to this computer (any platform)."),
+    ] = False,
+    minutes: Annotated[
+        float | None,
+        typer.Option("--minutes", min=0.1, help="Stop after this many minutes of stream."),
+    ] = None,
+    max_height: Annotated[
+        int | None,
+        typer.Option("--max-height", min=144, metavar="PX", help="Highest resolution recorded."),
+    ] = None,
+) -> None:
+    """Record a live stream for clipping (live clipping, step L1: recording)."""
+    import threading
+    from datetime import datetime
+
+    from rich.live import Live
+
+    from buckclips.live import Recorder, open_session, rtmp_url
+    from buckclips.media import find_tools
+    from buckclips.models import LiveSession
+
+    if (url is None) == (not obs):
+        err_console.print("[red]Error:[/] give a live URL, or use --obs (not both).")
+        raise typer.Exit(2)
+    overrides: dict[str, Any] = {}
+    if max_height is not None:
+        overrides["ingest"] = {"max_height": max_height}
+    settings = _settings(overrides)
+    tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
+    source = rtmp_url(settings.live.rtmp_port) if obs else str(url)
+    console.print(RIGHTS_NOTICE)
+    # Local time in the folder name: it's for people, and UTC looks wrong after midnight.
+    ws = open_session(source, settings, datetime.now().astimezone(), "obs" if obs else None)
+    console.print(f"Session: [bold]{ws.root}[/]")
+    if obs:
+        console.print(
+            "In OBS: Settings → Stream → Service [bold]Custom[/], Server "
+            f"[bold]rtmp://127.0.0.1:{settings.live.rtmp_port}/live[/], Stream Key "
+            "[bold]stream[/]. Then Start Streaming. (Only this computer can connect.)"
+        )
+
+    def status(s: LiveSession) -> str:
+        h, rem = divmod(int(s.recorded_s), 3600)
+        m, sec = divmod(rem, 60)
+        dot = {"recording": "[red]●[/] REC", "reconnecting": "[yellow]●[/] reconnecting"}.get(
+            s.status, f"[dim]●[/] {s.status}"
+        )
+        gaps = f" · {len(s.gaps)} reconnect(s)" if s.gaps else ""
+        return (f"{dot}  {h}:{m:02d}:{sec:02d} recorded · {s.segments} segments · "
+                f"{s.disk_bytes / 1e9:.2f} GB{gaps}   [dim]Ctrl+C to stop[/]")  # fmt: skip
+
+    stop = threading.Event()
+    with Live(console=console, refresh_per_second=2, transient=True) as view:
+
+        def on_event(kind: str, s: LiveSession) -> None:
+            if kind.startswith("warning:"):
+                console.print(f"[yellow]warning:[/] {kind.split(':', 1)[1]}")
+            view.update(status(s))
+
+        recorder = Recorder(ws, settings, source, "rtmp" if obs else "url", tools,
+                            on_event=on_event,
+                            max_duration_s=minutes * 60 if minutes else None)  # fmt: skip
+        result: list[LiveSession] = []
+        worker = threading.Thread(target=lambda: result.append(recorder.run(stop)), daemon=True)
+        worker.start()
+        try:
+            while worker.is_alive():
+                worker.join(0.5)
+        except KeyboardInterrupt:
+            stop.set()
+            console.print("[dim]stopping: finishing the current segment…[/]")
+            worker.join(30)
+    if not result:
+        err_console.print("[red]Error:[/] the recorder did not finish cleanly.")
+        raise typer.Exit(1)
+    s = result[0]
+    console.print(status(s).split("   ")[0])
+    console.print(f"Ended: {s.end_reason}. Recording: [bold]{ws.path('live')}[/]")
+    console.print("[dim]Clipping during the stream comes next (live clipping steps L2–L3).[/]")

@@ -30,4 +30,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0024](0024-captions.md) | Burn word-by-word ASS captions with bundled Poppins fonts |
 | [0025](0025-facecam-layouts.md) | Facecam detection and stacked/inset 9:16 layouts (amends 0018: model bundled) |
 | [0026](0026-packaging.md) | Package clips with model-written text and layout-matched thumbnails |
-| [0027](0027-live-clipping.md) | Live-stream clipping: recorder, two-speed detection, live chat (proposed) |
+| [0027](0027-live-clipping.md) | Live-stream clipping: recorder, two-speed detection, live chat |

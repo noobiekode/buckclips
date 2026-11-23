@@ -1,6 +1,6 @@
 # 0027. Live-stream clipping: recorder, two-speed detection, live chat
 
-- Status: **proposed** (for the owner's review before implementation)
+- Status: accepted (2026-11-24, with the recommended defaults L-D1..L-D6)
 - Date: 2026-11-24
 - Related: 0003, 0007, 0008, 0009, 0023–0026
 

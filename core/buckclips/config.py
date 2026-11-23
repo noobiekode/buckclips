@@ -224,6 +224,13 @@ class PackageSettings(_Section):
     thumbnail_text: bool = Field(description="Draw the title on the thumbnail.")
 
 
+class LiveSettings(_Section):
+    segment_s: float = Field(gt=1, le=60, description="Length of recorded segments (s).")
+    max_disk_gb: float = Field(gt=0, description="Disk cap for a live recording (GB).")
+    reconnect_timeout_s: float = Field(gt=0, description="Give up after this long offline.")
+    rtmp_port: int = Field(gt=0, lt=65536, description="OBS mode RTMP port (127.0.0.1).")
+
+
 class ChatSettings(_Section):
     experimental_fetchers: bool = Field(
         description="Enable undocumented Twitch/Kick chat fetchers (ADR 0008)."
@@ -265,6 +272,7 @@ class Settings(_Section):
     render: RenderSettings
     captions: CaptionSettings
     package: PackageSettings
+    live: LiveSettings
     chat: ChatSettings
     models: ModelRoles
     cost: CostSettings

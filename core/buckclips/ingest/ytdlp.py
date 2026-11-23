@@ -117,7 +117,8 @@ def extract_metadata(url: str, settings: Settings) -> dict[str, Any]:
     if status in ("is_live", "is_upcoming"):
         raise IngestError(
             "This stream is live or hasn't started yet.",
-            hint="Wait until the stream has ended and the VOD is available.",
+            hint="To record it while it's live, use `buckclips live <url>`; or wait until "
+            "the stream has ended and the VOD is available.",
         )
     if status == "post_live":
         raise IngestError(

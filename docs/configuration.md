@@ -177,6 +177,15 @@ max_usd_per_run = 0.50
 | `thumbnail` | `true` | `BUCKCLIPS_PACKAGE__THUMBNAIL` | Make a thumbnail per clip. |
 | `thumbnail_text` | `true` | `BUCKCLIPS_PACKAGE__THUMBNAIL_TEXT` | Draw the title on the thumbnail. |
 
+## `[live]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `segment_s` | `10` | `BUCKCLIPS_LIVE__SEGMENT_S` | Length of recorded segments (s). |
+| `max_disk_gb` | `20.0` | `BUCKCLIPS_LIVE__MAX_DISK_GB` | Disk cap for a live recording (GB). |
+| `reconnect_timeout_s` | `300` | `BUCKCLIPS_LIVE__RECONNECT_TIMEOUT_S` | Give up after this long offline. |
+| `rtmp_port` | `1935` | `BUCKCLIPS_LIVE__RTMP_PORT` | OBS mode RTMP port (127.0.0.1). |
+
 ## `[chat]`
 
 | Key | Default | Env variable | Description |
