@@ -151,6 +151,19 @@ max_usd_per_run = 0.50
 | `true_peak_db` | `-1.0` | `BUCKCLIPS_RENDER__TRUE_PEAK_DB` | True-peak ceiling (dBTP). |
 | `lra` | `11.0` | `BUCKCLIPS_RENDER__LRA` | Loudness range target (LU). |
 
+## `[captions]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `enabled` | `true` | `BUCKCLIPS_CAPTIONS__ENABLED` | Burn captions into rendered clips. |
+| `style` | `"bold"` | `BUCKCLIPS_CAPTIONS__STYLE` | Caption look. |
+| `short_max_words` | `3` | `BUCKCLIPS_CAPTIONS__SHORT_MAX_WORDS` | Most words on screen at once (shorts). |
+| `short_max_chars` | `14` | `BUCKCLIPS_CAPTIONS__SHORT_MAX_CHARS` | Most characters on screen at once (shorts). |
+| `long_max_words` | `7` | `BUCKCLIPS_CAPTIONS__LONG_MAX_WORDS` | Most words on screen at once (long clips). |
+| `long_max_chars` | `36` | `BUCKCLIPS_CAPTIONS__LONG_MAX_CHARS` | Most characters at once (long clips). |
+| `pause_break_s` | `0.6` | `BUCKCLIPS_CAPTIONS__PAUSE_BREAK_S` | A pause this long starts a new page. |
+| `short_position` | `0.7` | `BUCKCLIPS_CAPTIONS__SHORT_POSITION` | Vertical centre of captions on shorts (fraction). |
+
 ## `[chat]`
 
 | Key | Default | Env variable | Description |

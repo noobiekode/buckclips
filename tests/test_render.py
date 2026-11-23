@@ -9,7 +9,7 @@ import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from buckclips.config import Settings, load_settings
+from buckclips.config import CaptionSettings, Settings, load_settings
 from buckclips.detect import DETECT_CANDIDATES, DETECT_RANK
 from buckclips.ingest import INGEST_STAGES
 from buckclips.ingest import ranges as ranges_mod
@@ -17,6 +17,7 @@ from buckclips.ingest.ranges import RANGES, find_offset
 from buckclips.media import find_tools, probe_media, run_ffmpeg
 from buckclips.models import (
     AudioPlan,
+    CaptionPlan,
     ClipFormat,
     CropKey,
     EditPlan,
@@ -33,6 +34,7 @@ from buckclips.models import (
 from buckclips.pipeline import read_model, run_pipeline, write_model
 from buckclips.project import open_project
 from buckclips.render import PLAN, RENDER, motion_track, render_plan
+from buckclips.render.captions import STYLES, TimedWord, build_ass, output_words, paginate
 from buckclips.render.graph import (
     SourceFacts,
     output_spec,
@@ -360,3 +362,98 @@ def test_staged_ranges_are_aligned_by_audio(
     assert rng.aligned
     assert rng.offset == pytest.approx(35 - pad - snap, abs=0.03)
     assert rng.covers(plan.segments[0])
+
+
+# --- captions ------------------------------------------------------------------------
+
+
+def _words(texts: list[str], start: float = 10.0, step: float = 0.5) -> list[Word]:
+    return [Word(start=start + i * step, end=start + i * step + 0.4, text=f" {t}")
+            for i, t in enumerate(texts)]  # fmt: skip
+
+
+def _caption_plan(words: list[Word], segments: list[TimeRange], style: str = "default",
+                  fmt: ClipFormat = ClipFormat.SHORT_9X16) -> EditPlan:  # fmt: skip
+    return EditPlan.new(id="c", format=fmt, segments=segments,
+                        layout=Layout(kind="crop", crop_track=[CropKey(t=0, x=0.5)]),
+                        captions=CaptionPlan(style=style, words=words),
+                        audio=AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11))  # fmt: skip
+
+
+def test_output_words_follow_segments_in_play_order() -> None:
+    words = _words(["a", "b", "c", "d"], start=10.0, step=1.0)  # 10, 11, 12, 13
+    timed = output_words(words, [TimeRange(start=12, end=14), TimeRange(start=10, end=11)])
+    assert [w.text for w in timed] == ["c", "d", "a"]
+    assert timed[0].start == pytest.approx(0.0) and timed[2].start == pytest.approx(2.0)
+
+
+def test_paginate_breaks_on_size_pause_and_sentence() -> None:
+    ws = [TimedWord(0.0, 0.3, "one"), TimedWord(0.4, 0.7, "two."), TimedWord(0.8, 1.0, "three"),
+          TimedWord(2.5, 2.8, "four"), TimedWord(2.9, 3.1, "five"), TimedWord(3.2, 3.4, "six"),
+          TimedWord(3.5, 3.7, "seven")]  # fmt: skip
+    pages = [[w.text for w in p] for p in paginate(ws, max_words=3, max_chars=40, pause_s=0.6)]
+    assert pages == [["one", "two."], ["three"], ["four", "five", "six"], ["seven"]]
+    assert all(len(" ".join(p)) <= 9 for p in
+               ([w.text for w in p] for p in paginate(ws, 9, 9, 9)))  # fmt: skip
+
+
+def test_ass_highlights_each_word_without_gaps() -> None:
+    cs = CaptionSettings(enabled=True, style="bold", short_max_words=3, short_max_chars=30,
+                         long_max_words=7, long_max_chars=40, pause_break_s=0.6,
+                         short_position=0.7)  # fmt: skip
+    plan = _caption_plan(
+        _words(["what", "was", "that", "{\\b1}hack"]), [TimeRange(start=9, end=13)]
+    )
+    ass = build_ass(plan, 1080, 1920, cs)
+    assert ass is not None
+    events = [line for line in ass.splitlines() if line.startswith("Dialogue:")]
+    assert len(events) == 4  # one per word
+    assert "PlayResX: 1080" in ass and "Poppins ExtraBold" in ass
+    assert all("\\pos(540,1344)" in e for e in events)
+    assert "{\\c&H0000D4FF}WHAT{\\r} WAS THAT" in events[0]
+    assert "(/B1)HACK" in ass  # transcript text cannot inject ASS override tags
+    # Each word's event ends exactly where the next begins: the highlight never blinks.
+    ends = [e.split(",")[2] for e in events[:2]]
+    starts = [e.split(",")[1] for e in events[1:3]]
+    assert ends == starts
+    clean = build_ass(_caption_plan(plan.captions.words if plan.captions else [],  # one per page
+                                    plan.segments, style="clean"), 1080, 1920, cs)  # fmt: skip
+    assert clean is not None
+    assert sum(line.startswith("Dialogue:") for line in clean.splitlines()) == 2
+    assert set(STYLES) == {"bold", "pop", "boxed", "clean"}
+
+
+def test_no_words_means_no_caption_file() -> None:
+    cs = CaptionSettings(enabled=True, style="bold", short_max_words=3, short_max_chars=14,
+                         long_max_words=7, long_max_chars=36, pause_break_s=0.6,
+                         short_position=0.7)  # fmt: skip
+    plan = _caption_plan(_words(["late"], start=50.0), [TimeRange(start=1, end=5)])
+    assert build_ass(plan, 1080, 1920, cs) is None
+
+
+@needs_ffmpeg
+def test_captions_are_burned_in(tmp_path: Path, settings: Settings) -> None:
+    if not find_tools().has_libass:
+        pytest.skip("ffmpeg without libass")
+    video = _moving_box(tmp_path / "box.mp4")
+    ws = open_project(str(video), settings)
+    words = _words(["what", "was", "that"], start=2.0)
+    plan = _caption_plan(words, [TimeRange(start=1.0, end=5.0)])
+    clip = render_plan(ws, settings, plan, RangeFile(path=str(video), offset=0, start=0, end=12))
+    assert clip.captions_burned and ws.path("clips/c/captions.ass").exists()
+    out = ws.path(clip.path)
+    tools = find_tools()
+
+    def caption_band(at: float) -> int:
+        raw = subprocess.run(
+            [str(tools.ffmpeg), "-v", "error", "-ss", str(at), "-i", str(out), "-frames:v", "1",
+             "-vf", "format=gray", "-f", "rawvideo", "pipe:1"],
+            capture_output=True, check=True,
+        ).stdout  # fmt: skip
+        frame = np.frombuffer(raw, dtype=np.uint8).reshape(clip.height, clip.width)
+        y = int(clip.height * 0.70)
+        band = frame[y - 20 : y + 20]
+        return int(((band > 230).sum(axis=1) > 0).sum() + (band < 25).sum() // 50)
+
+    assert caption_band(1.6) > 5  # white text with a black outline on the grey frame
+    assert caption_band(3.9) == 0  # after the last word lingers out: nothing there

@@ -19,6 +19,7 @@
 | `plan.py` | The `plan` stage: layout choice (fit for long clips, crop for shorts), caption words, provenance. |
 | `reframe.py` | Motion-crop tracking: motion columns → median target → calm camera path (dead zone, 1 s commit, speed cap) → simplified keys. |
 | `graph.py` | Pure functions: output size, `sendcmd` ramp scripts, the `-filter_complex` string, loudnorm parsing. Unit-testable without FFmpeg. |
+| `captions.py` | Words → pages → ASS events; caption styles (`STYLES`); bundled font directory. |
 | `stage.py` | The `render` stage and `render_plan`. |
 
 ## Rules
@@ -27,4 +28,4 @@
 - Moving crops are `sendcmd` change points that set `crop`'s `x` to linear ramps in `t`; sendcmd arguments must not contain `,` or `;`.
 - Every path in a filter goes through `buckclips.media.escape_filter_value`.
 - Outputs are written to `*.partial.mp4` and renamed, so a cancelled render never leaves a broken `video.mp4`.
-- Captions are carried in plans but burned in from milestone A8.
+- Captions (`captions.py`, ADR 0024): one ASS event per word with the page visible; transcript text is sanitised so it can't inject ASS tags; fonts come from `assets/fonts/` via `fontsdir`.

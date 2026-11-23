@@ -126,6 +126,24 @@ target_lufs = -14.0
 true_peak_db = -1.0
 lra = 11.0
 
+[captions]
+# Burn word-by-word captions into clips (needs FFmpeg with libass; see doctor).
+enabled = true
+# bold | pop | boxed | clean  (see docs/captions.md)
+style = "bold"
+# A caption "page" shows at most this many words / characters at once. Shorts use
+# few big words; long 16:9 clips can show a full line.
+short_max_words = 3
+short_max_chars = 14
+long_max_words = 7
+long_max_chars = 36
+# Start a new page after a pause this long (seconds), so captions don't run
+# across silences.
+pause_break_s = 0.6
+# Vertical centre of the caption block on shorts, as a fraction of the height.
+# 0.70 keeps clear of the faces above and of TikTok/Reels/Shorts buttons below.
+short_position = 0.70
+
 [chat]
 # Undocumented-endpoint fetchers for Twitch/Kick (ADR 0008). Off by default.
 experimental_fetchers = false

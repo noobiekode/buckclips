@@ -34,6 +34,7 @@ from buckclips.models import (
 )
 from buckclips.pipeline import Stage, StageContext, Workspace, read_model, write_model
 from buckclips.pipeline.io import write_json_atomic, write_text_atomic
+from buckclips.render.captions import build_ass, fonts_dir
 from buckclips.render.graph import (
     SourceFacts,
     crop_size,
@@ -84,6 +85,8 @@ def render_key(plan: EditPlan, rng: RangeFile, settings: Settings, encoder: str,
             "plan": plan.model_dump(mode="json"),
             "range": rng.model_dump(mode="json"),
             "render": settings.section_dump("render")["render"],
+            "captions": settings.section_dump("captions")["captions"],
+            "libass": tools.has_libass,
             "encoder": encoder,
             "ffmpeg": tools.version,
             "renderer": RENDER.version,
@@ -148,6 +151,8 @@ def render_plan(
             write_text_atomic(cmd_file, script)
         cmd_files.append(cmd_file)
 
+    captions_file = _write_captions(ws, settings, plan, out.width, out.height, tools)
+
     inputs = input_args(plan, src)
     measure_graph = filter_graph(plan, src, out, cmd_files, lefts,
                                  loudnorm_measure_filter(plan), video=False)  # fmt: skip
@@ -158,7 +163,16 @@ def render_plan(
         lambda f: report(0.1 * f),
     )
     measured = parse_loudnorm(log)
-    graph = filter_graph(plan, src, out, cmd_files, lefts, loudnorm_apply_filter(plan, measured))
+    graph = filter_graph(
+        plan,
+        src,
+        out,
+        cmd_files,
+        lefts,
+        loudnorm_apply_filter(plan, measured),
+        captions=captions_file,
+        fonts=fonts_dir() if captions_file else None,
+    )
     tmp = out_file.with_name(out_file.stem + ".partial.mp4")
     args = [
         *inputs,
@@ -194,7 +208,25 @@ def render_plan(
         duration=round(plan.duration, 3),
         encoder=encoder.name,
         key=render_key(plan, rng, settings, encoder.name, tools),
+        captions_burned=captions_file is not None,
     )
+
+
+def _write_captions(
+    ws: Workspace, settings: Settings, plan: EditPlan, width: int, height: int,
+    tools: FFmpegTools,
+) -> Path | None:  # fmt: skip
+    """Write ``clips/<id>/captions.ass`` and return it, or None if not burning captions."""
+    path = ws.path(clip_dir(plan.id)) / "captions.ass"
+    if not settings.captions.enabled or not tools.has_libass:
+        path.unlink(missing_ok=True)
+        return None
+    text = build_ass(plan, width, height, settings.captions)
+    if text is None:
+        path.unlink(missing_ok=True)
+        return None
+    write_text_atomic(path, text)
+    return path
 
 
 def _scaled_progress(ctx: StageContext, i: int, total: int, label: str) -> Callable[[float], None]:
@@ -216,14 +248,14 @@ def _run(ctx: StageContext) -> None:
     encoder = select_encoder(tools, settings.resolved_cache_dir(), settings.render.encoder)
 
     result = RenderedClips.new(notes=list(index.notes))
-    captions_pending = False
+    captions_missing = False
     total = max(1, len(index.plans))
     for i, entry in enumerate(index.plans):
         plan = read_model(ws.path(entry.path), EditPlan)
         rng = sources.clips.get(entry.id)
         if rng is None:
             raise RenderError(f"no media recorded for {entry.id} in ranges.json")
-        captions_pending |= plan.captions is not None
+        captions_missing |= plan.captions is not None and not tools.has_libass
         key = render_key(plan, rng, settings, encoder.name, tools)
         old = previous.get(entry.id)
         if old is not None and old.key == key and ws.path(old.path).exists():
@@ -249,8 +281,11 @@ def _run(ctx: StageContext) -> None:
         for d in clips_root.iterdir():
             if d.is_dir() and d.name not in keep:
                 shutil.rmtree(d)  # clips from an earlier selection
-    if captions_pending:
-        result.notes.append("Captions are planned but not burned in yet (milestone A8).")
+    if captions_missing and settings.captions.enabled:
+        msg = ("Captions were skipped: this FFmpeg has no libass. Run `buckclips doctor` "
+               "for the one-line fix.")  # fmt: skip
+        result.notes.append(msg)
+        ctx.warn(msg)
     write_model(out_index, result)
 
 
@@ -265,6 +300,6 @@ RENDER = Stage(
     run=_run,
     inputs=("plans", "ranges.json"),
     outputs=(CLIPS_INDEX,),
-    config_sections=("render",),
+    config_sections=("render", "captions"),
     extra_key=_encoder_key,
 )

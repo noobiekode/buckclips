@@ -196,6 +196,19 @@ class RenderSettings(_Section):
     lra: float = Field(gt=0, description="Loudness range target (LU).")
 
 
+class CaptionSettings(_Section):
+    enabled: bool = Field(description="Burn captions into rendered clips.")
+    style: Literal["bold", "pop", "boxed", "clean"] = Field(description="Caption look.")
+    short_max_words: int = Field(ge=1, description="Most words on screen at once (shorts).")
+    short_max_chars: int = Field(ge=4, description="Most characters on screen at once (shorts).")
+    long_max_words: int = Field(ge=1, description="Most words on screen at once (long clips).")
+    long_max_chars: int = Field(ge=4, description="Most characters at once (long clips).")
+    pause_break_s: float = Field(ge=0, description="A pause this long starts a new page.")
+    short_position: float = Field(
+        ge=0.1, le=0.95, description="Vertical centre of captions on shorts (fraction)."
+    )
+
+
 class ChatSettings(_Section):
     experimental_fetchers: bool = Field(
         description="Enable undocumented Twitch/Kick chat fetchers (ADR 0008)."
@@ -235,6 +248,7 @@ class Settings(_Section):
     signals: SignalSettings
     detect: DetectSettings
     render: RenderSettings
+    captions: CaptionSettings
     chat: ChatSettings
     models: ModelRoles
     cost: CostSettings

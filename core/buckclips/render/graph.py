@@ -213,10 +213,14 @@ def filter_graph(
     audio_filter: str,
     *,
     video: bool = True,
+    captions: Path | None = None,
+    fonts: Path | None = None,
 ) -> str:
     """The complete ``-filter_complex`` string. Outputs ``[vout]`` and ``[aout]``.
 
     With ``video=False`` only the audio graph is built (the loudness-measuring pass).
+    ``captions`` is an ASS file in *output* time, burned in after concatenation so
+    pages flow across segment joins; ``fonts`` is the bundled font directory.
     """
     chains: list[str] = []
     pads: list[str] = []
@@ -230,14 +234,20 @@ def filter_graph(
         chains.append(f"[{i}:{src.audio_index}]{audio_chain()}[a{i}]")
         pads.append(f"[a{i}]")
     n = len(plan.segments)
+    post = "null"  # no-op, so the output label is always [vout]
+    if captions is not None:
+        post = f"subtitles=filename={escape_filter_value(str(captions))}"
+        if fonts is not None:
+            post += f":fontsdir={escape_filter_value(str(fonts))}"
     if n == 1:
         acat = "[a0]"
         if video:
-            # Rename by passing through a no-op so the output label is always [vout].
-            chains.append("[v0]null[vout]")
+            chains.append(f"[v0]{post}[vout]")
     else:
-        vout = "[vout]" if video else ""
-        chains.append(f"{''.join(pads)}concat=n={n}:v={1 if video else 0}:a=1{vout}[acat]")
+        vcat = "[vcat]" if video else ""
+        chains.append(f"{''.join(pads)}concat=n={n}:v={1 if video else 0}:a=1{vcat}[acat]")
+        if video:
+            chains.append(f"[vcat]{post}[vout]")
         acat = "[acat]"
     chains.append(f"{acat}{audio_filter}[aout]")
     return ";".join(chains)

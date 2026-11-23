@@ -16,7 +16,7 @@ Stage order for `buckclips run`:
 | 8 | `plan` | `plans/<id>.json`, `plans/index.json` | ✅ A7 |
 | 9 | `ingest.ranges` | `ranges.json`, `media/ranges/*` (staged) | ✅ A7 |
 | 10 | `layout` | updates plans with facecam layouts | planned (A9) |
-| 11 | `render` | `clips/<id>/video.mp4`, `clips/index.json` | ✅ A7 (captions: A8) |
+| 11 | `render` | `clips/<id>/video.mp4`, `clips/index.json` | ✅ A7, captions A8 |
 | 12 | `package` | `clips/*/metadata.json`, thumbnail | planned (A10) |
 
 ## General rules
@@ -229,11 +229,12 @@ A source without video produces no plans and a note.
 |---|---|
 | Inputs | `plans/`, `ranges.json` |
 | Outputs | `clips/<id>/video.mp4`, `clips/<id>/render.json` (filtergraph, encoder, loudness measured), `clips/<id>/crop*.cmd`, `clips/index.json` ([`RenderedClips`](../core/buckclips/models/edit_plan.py)) |
-| Config | `render`, plus the FFmpeg version |
+| Config | `render`, `captions`, plus the FFmpeg version |
 
 - Output size: the shorter side is `min(render.max_height, source height)`; frame rate is the source's, capped at `render.max_fps`.
 - Loudness: two-pass `loudnorm` to `render.target_lufs` / `true_peak_db` / `lra`.
 - Each clip has a render key; clips whose plan, media and settings are unchanged are skipped.
+- Captions: word-by-word ASS captions (`clips/<id>/captions.ass`) burned in with libass, using bundled fonts ([captions.md](captions.md)). Without libass the clip renders uncaptioned, with a note.
 - Encoder: probed (VideoToolbox → NVENC/QSV → libx264) or `render.encoder`.
 - **Fails** when a plan reaches outside its media or FFmpeg errors; the message names the clip.
 

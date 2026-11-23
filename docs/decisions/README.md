@@ -27,3 +27,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0021](0021-language-detection-and-non-latin-scripts.md) | Detect the language from sampled probabilities, and make repetition checks script-aware |
 | [0022](0022-caption-script-and-transliteration.md) | Caption Hindi streams in romanized Hinglish by default, transliterated by the cheap model |
 | [0023](0023-render-v1.md) | Render v1: plan stage, motion crop with sendcmd ramps, audio-aligned staged ranges, two-pass loudness |
+| [0024](0024-captions.md) | Burn word-by-word ASS captions with bundled Poppins fonts |

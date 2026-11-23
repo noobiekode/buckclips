@@ -38,6 +38,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - Only clips whose plan, media or render settings changed are re-rendered. `buckclips render <project | plan file> [--force]` re-renders after hand edits; `buckclips run` lists the rendered clips.
 - New settings: `render.quality`, `render.short_crop`, `render.crop_dead_zone`, `render.crop_max_speed`, `render.target_lufs`, `render.true_peak_db`, `render.lra`.
 
+- Captions (A8, ADR 0024): word-by-word ASS captions burned into every clip with a highlighted active word; styles `bold`, `pop`, `boxed`, `clean`; safe-area placement for shorts; bundled Poppins fonts (OFL) covering Latin and Devanagari; new `[captions]` settings; `docs/captions.md`.
+
 ### Changed
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.

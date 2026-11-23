@@ -63,6 +63,7 @@ uv run buckclips render buckclips-projects/<project>
 - Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap. API keys stay in your environment and are redacted from every log and output file.
 - 9:16 layouts: facecam stacked over gameplay, gameplay with a facecam inset, motion-aware center crop. Automatic facecam detection with manual override.
 - Hardware encoding: VideoToolbox, NVENC, or x264.
+- Word-by-word captions with highlighted active word, four styles, Latin and Devanagari (Hindi/Hinglish).
 - Every clip is a JSON edit plan. Tweak it and re-render without re-running detection.
 
 ## Your responsibility
@@ -74,6 +75,7 @@ uv run buckclips render buckclips-projects/<project>
 - [Architecture](docs/architecture.md)
 - [Pipeline stages and artifacts](docs/pipeline.md)
 - [Configuration](docs/configuration.md)
+- [Captions](docs/captions.md)
 - [AI and transcription providers](docs/providers.md)
 - [Highlight detection](docs/highlight-detection.md)
 - [Extending buckclips](docs/extending.md)
