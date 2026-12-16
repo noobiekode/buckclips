@@ -1,6 +1,6 @@
-# buckclips
+# buckclips: open-source AI clipping for Twitch, YouTube and Kick streams
 
-**The open-source OpusClip alternative for gamers and streamers.**
+**Free, open-source stream clipper: turn gaming VODs and live streams into TikTok, YouTube Shorts and Instagram Reels clips. A self-hosted OpusClip alternative built for streamers.**
 
 | | buckclips | Opus Clip | Klap | Vizard |
 |---|---|---|---|---|
@@ -261,6 +261,14 @@ buckclips is free. You provide the computer, and you pay only for the AI you cho
 | Clips stay on your computer | **Yes** | No | No | No |
 
 Competitor cells come from their public pricing pages, checked December 2026; "—" means we haven't confirmed it either way. Prices and features change, so check their sites before you decide. Corrections are welcome as an issue or pull request.
+
+## Where buckclips is different
+
+- **It's made for gaming streams, not talk.** It scores every second from loudness and screams, chat speed and emotes, motion and scene cuts, plus crowd signals (Twitch viewer clips and YouTube "most replayed"), so wordless clutch plays are found too.
+- **Picks you can check.** A vision model rejects menus, lobbies and BRB screens, and every clip records which signals chose it.
+- **Works with any AI, or none.** Any provider through LiteLLM, or a local model; with no key at all, clips still come from the signals. A cost cap stops each run ($1.00 by default).
+- **Hands-off.** Autopilot clips every new video on a channel, and live clipping makes clips while you're still streaming.
+- **Every way in, MIT-licensed.** A Python library, CLI, local web app, REST API and MCP server, free for commercial use.
 
 ## Technical pipeline
 
