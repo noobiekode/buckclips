@@ -29,6 +29,7 @@ from buckclips.providers import (
     ProviderError,
     ProviderUnavailableError,
     meter_from,
+    provider_configured,
     provider_ready,
 )
 
@@ -190,16 +191,29 @@ def estimate_cost(ws_root: Path, settings: Settings) -> dict[str, Any]:
     Returns a dict with ``total_usd``, per-role estimates and ``ready`` (credentials
     present), for the CLI's confirmation prompt.
     """
-    from buckclips.providers import CostMeter
-
     cands = read_model(ws_root / "candidates.json", Candidates)
-    meter = CostMeter(settings)
-    cfg = settings.detect.rank
     n_short, _ = wanted_counts(
         settings.detect, read_model(ws_root / "source.json", SourceInfo).duration
     )
-    shorts = len(cands.short)
-    bulk_calls = math.ceil(shorts / cfg.batch_size) + (1 if cands.long else 0)
+    return _estimate(settings, len(cands.short), n_short, bool(cands.long))
+
+
+def estimate_per_hour(settings: Settings) -> dict[str, Any]:
+    """Typical worst-case LLM cost of an hour of video with the current models.
+
+    For the Settings page. Assumes three candidates per wanted short, which is
+    about what detection finds on an hour of gameplay. Local models count as free.
+    """
+    n_short, _ = wanted_counts(settings.detect, 3600.0)
+    return _estimate(settings, 3 * n_short, n_short, True)
+
+
+def _estimate(settings: Settings, shorts: int, n_short: int, has_long: bool) -> dict[str, Any]:
+    from buckclips.providers import CostMeter
+
+    meter = CostMeter(settings)
+    cfg = settings.detect.rank
+    bulk_calls = math.ceil(shorts / cfg.batch_size) + (1 if has_long else 0)
     rank_pool = min(shorts, max(1, round(n_short * 2)))
     vision_calls = min(shorts, max(1, math.ceil(n_short * 1.5))) if cfg.vision else 0
     m = settings.models
@@ -211,7 +225,7 @@ def estimate_cost(ws_root: Path, settings: Settings) -> dict[str, Any]:
         "vision": vision_calls * meter.cost(m.vision, 3000, cfg.max_tokens_vision),
     }
     roles = {"bulk", "rank"} | ({"vision"} if cfg.vision else set())
-    ready = all(provider_ready(getattr(m, r))[0] for r in roles)
+    ready = all(provider_ready(getattr(m, r), settings)[0] for r in roles)
     return {
         "total_usd": round(sum(est.values()), 4),
         "by_role": est,
@@ -264,6 +278,8 @@ def _run(ctx: StageContext) -> None:
         notes.append("LLM ranking disabled (detect.rank.enabled = false)")
     elif not ready:
         notes.append(f"LLM ranking skipped: {why_not}. Clips are ranked by signals only.")
+        if llm.may_return("bulk"):
+            ctx.retry_next_run()
     else:
         try:
             # 1) every candidate scored in near-equal batches by the cheap model
@@ -374,6 +390,8 @@ def _run(ctx: StageContext) -> None:
                             c.start = round(new_start, 3)
             elif cfg.vision and not vision_ok:
                 notes.append(f"vision review skipped: {vision_why}")
+                if llm.may_return("vision"):
+                    ctx.retry_next_run()
 
             # 4) long cuts scored by the cheap model on sampled transcript excerpts
             if longs:
@@ -448,9 +466,12 @@ def _run(ctx: StageContext) -> None:
 
 
 def _keys_present(settings: Settings) -> object:
-    """Cache-key extra: re-run when credentials appear/disappear or models change."""
+    """Cache-key extra: re-run when credentials appear/disappear or models change.
+
+    Not when a local model server stops or starts: see :func:`provider_configured`.
+    """
     roles = ("bulk", "rank", "vision")
-    return {r: provider_ready(getattr(settings.models, r))[0] for r in roles}
+    return {r: provider_configured(getattr(settings.models, r), settings) for r in roles}
 
 
 DETECT_RANK = Stage(

@@ -78,7 +78,7 @@ def test_log_records_are_redacted(secret_env: None, caplog: pytest.LogCaptureFix
 def test_provider_error_with_key_never_persists(
     secret_env: None, settings: Settings, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
 
     def completion(**_: Any) -> Any:
         raise litellm.AuthenticationError(  # type: ignore[attr-defined]

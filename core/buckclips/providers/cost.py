@@ -58,9 +58,16 @@ class CostMeter:
         return None if cap <= 0 else cap
 
     def price(self, model: str) -> ModelPrice:
-        """Config pricing first, then LiteLLM's cost map, then the conservative fallback."""
+        """Config pricing first, then LiteLLM's cost map, then the conservative fallback.
+
+        Local models (Ollama, LM Studio, …) run on the user's own hardware: free.
+        """
+        from buckclips.providers.local import is_local
+
         if model in self._settings.pricing:
             return self._settings.pricing[model]
+        if is_local(model):
+            return ModelPrice(input_per_mtok=0.0, output_per_mtok=0.0)
         try:
             import litellm
 

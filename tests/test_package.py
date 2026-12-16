@@ -113,8 +113,8 @@ def test_package_writes_text_and_thumbnails(
     assert meta["post_text"].endswith("#shorts") and meta["thumbnail"] == "thumbnail.jpg"
 
     # With a key: the package model writes the text, once.
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
-    monkeypatch.setattr(pkg_stage, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
+    monkeypatch.setattr(pkg_stage, "provider_ready", lambda model, *_: (True, []))
     calls: list[dict[str, Any]] = []
 
     def completion(**kwargs: Any) -> Any:

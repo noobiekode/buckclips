@@ -160,6 +160,8 @@ def run_pipeline(
             raise PipelineError(stage.name, record.error) from exc
 
         record.status = StageStatus.PARTIAL if ctx.partial_reason else StageStatus.DONE
+        if ctx.retry:
+            record.cache_key = None  # never matches: the stage runs again next time
         record.warnings = ctx.warnings
         record.finished_at = datetime.now(UTC)
         record.duration_s = round(time.monotonic() - t0, 3)

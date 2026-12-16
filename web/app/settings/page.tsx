@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, Check, ProviderKey, SettingsView } from "@/lib/api";
+import { api, Check, LocalModels, LocalTest, ProviderKey, SettingsView } from "@/lib/api";
 import { useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
@@ -106,6 +106,7 @@ function LocalSettings() {
 
   const nav: [string, string, string | null][] = [
     ["#keys", "API keys", s ? (s.llm_ready ? "var(--ok)" : "var(--warn)") : null],
+    ["#local-ai", "Free local AI", s ? (Object.values(s.models).every((m) => m.local) ? "var(--ok)" : null) : null],
     ["#models", "AI models", null],
     ["#captions", "Captions on shorts", null],
     ["#output", "Output", null],
@@ -143,13 +144,18 @@ function LocalSettings() {
                 </div>
               </div>
               <div className="ready-grid">
-                <ReadyTile ok={s.llm_ready} title="AI provider" detail={s.llm_ready ? s.models.rank.model.split("/")[0] : "No key yet"} />
+                <ReadyTile
+                  ok={s.llm_ready}
+                  title="AI provider"
+                  detail={s.llm_ready ? (s.models.rank.local ? "Local, free" : s.models.rank.model.split("/")[0]) : s.models.rank.local ? "Local model not running" : "No key yet"}
+                />
                 <ReadyTile ok={doctor.data ? ffmpegOk : null} title="FFmpeg & captions" detail={doctor.data ? (ffmpegOk ? "Ready" : "Needs a look") : "Checking…"} />
                 <ReadyTile ok={true} title="Transcription" detail={`${s.transcribe.backend}, on this computer`} />
               </div>
             </div>
           )}
           {s && <KeysPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
+          {s && s.local_ai && <LocalAIPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <ModelsPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <SafeZonePanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <OutputPanel s={s} />}
@@ -375,8 +381,8 @@ function ModelsPanel({ settings, onSaved, onToast }: { settings: SettingsView; o
       </div>
       <div className="row" style={{ marginTop: 14 }}>
         <span className="grow small faint">
-          Spend cap ${settings.cost.max_usd_per_run.toFixed(2)} a run{settings.cost.max_usd_per_run === 0 && " (no cap)"}. Model names
-          follow LiteLLM: <code>provider/model</code>.
+          {perHour(settings.cost_per_hour_usd)} Spend cap ${settings.cost.max_usd_per_run.toFixed(2)} a run
+          {settings.cost.max_usd_per_run === 0 && " (no cap)"}. Model names follow LiteLLM: <code>provider/model</code>.
         </span>
         <button
           className="btn primary small"
@@ -388,6 +394,211 @@ function ModelsPanel({ settings, onSaved, onToast }: { settings: SettingsView; o
           Save models
         </button>
       </div>
+    </div>
+  );
+}
+
+function perHour(usd: number | undefined): string {
+  if (usd == null) return "";
+  if (usd === 0) return "Free: every model runs on this computer.";
+  return `About $${usd < 0.1 ? usd.toFixed(3) : usd.toFixed(2)} an hour of video at most.`;
+}
+
+const LOCAL_SERVERS: { id: "ollama" | "lmstudio" | "other"; name: string; kind: "ollama" | "openai"; prefix: string; base: string }[] = [
+  { id: "ollama", name: "Ollama", kind: "ollama", prefix: "ollama_chat/", base: "http://localhost:11434" },
+  { id: "lmstudio", name: "LM Studio", kind: "openai", prefix: "lm_studio/", base: "http://localhost:1234/v1" },
+  { id: "other", name: "Other (OpenAI-compatible)", kind: "openai", prefix: "hosted_vllm/", base: "http://localhost:8000/v1" },
+];
+
+function LocalAIPanel({ settings, onSaved, onToast }: { settings: SettingsView; onSaved: () => void; onToast: (m: string, bad?: boolean) => void }) {
+  const current = settings.models.rank?.model ?? "";
+  const startServer = LOCAL_SERVERS.find((x) => current.startsWith(x.prefix)) ?? LOCAL_SERVERS[0];
+  const [server, setServer] = useState(startServer);
+  // A saved address belongs to one kind of server: show it only for that kind.
+  const saved = settings.local_ai;
+  const [base, setBase] = useState(saved && (!saved.api_base_kind || saved.api_base_kind === startServer.kind) ? saved.api_base : "");
+  const [found, setFound] = useState<LocalModels | null>(null);
+  const [looking, setLooking] = useState(false);
+  const [text, setText] = useState("");
+  const [vision, setVision] = useState("");
+  const [test, setTest] = useState<LocalTest | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const allLocal = Object.values(settings.models).every((m) => m.local);
+  // Ollama has a usual address the server knows. LM Studio and other servers share a kind,
+  // so each sends its own address and never picks up one saved for the other.
+  const addressFor = (srv: typeof server, address: string) => address.trim() || (srv.kind === "openai" ? srv.base : "");
+
+  async function look(srv = server, address = base) {
+    setLooking(true);
+    setTest(null);
+    try {
+      const r = await api.localModels(srv.kind, addressFor(srv, address));
+      // A model list carries the server's own prefix ("ollama_chat/" or "lm_studio/"); "other" servers use hosted_vllm/.
+      const models = r.models.map((m) => ({ ...m, id: srv.prefix + m.name }));
+      setFound({ ...r, models });
+      const textModels = models.filter((m) => !m.vision);
+      const pick = (want: string, list: typeof models) => list.find((m) => m.id === want)?.id ?? list[0]?.id ?? "";
+      setText(pick(settings.models.rank?.model ?? "", textModels.length ? textModels : models));
+      setVision(pick(settings.models.vision?.model ?? "", models.filter((m) => m.vision)));
+    } catch (e) {
+      setFound({ base: address, running: false, problem: e instanceof Error ? e.message : String(e), models: [] });
+    } finally {
+      setLooking(false);
+    }
+  }
+
+  useEffect(() => {
+    void look();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  async function runTest() {
+    setTesting(true);
+    setTest(null);
+    try {
+      setTest(await api.localTest(text, addressFor(server, base)));
+    } catch (e) {
+      setTest({ ok: false, seconds: 0, error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  async function use() {
+    setBusy(true);
+    try {
+      await api.saveModels({ bulk: text, rank: text, package: text, ...(vision ? { vision } : {}), api_base: addressFor(server, base), api_base_kind: server.kind });
+      onToast(vision ? "Using free local AI" : "Using local AI (frame review still uses your previous model)");
+      onSaved();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const models = found?.models ?? [];
+  const visionModels = models.filter((m) => m.vision);
+  const label = (m: { name: string; size_gb: number | null }) => `${m.name}${m.size_gb ? ` · ${m.size_gb} GB` : ""}`;
+
+  return (
+    <div className="panel" id="local-ai">
+      <div className="panel-head">
+        <span className={`icon-tile ${allLocal ? "ok" : ""}`}>
+          <Icon.Cpu />
+        </span>
+        <div className="grow">
+          <h3>Free local AI</h3>
+          <p>
+            Pick and title clips with a model on this computer: no key, no cost, and nothing leaves your machine. Slower than the
+            hosted models, and small models pick clips less well.
+          </p>
+        </div>
+        {allLocal && <span className="chip ok">In use</span>}
+      </div>
+
+      <span className="pref-label">Model server</span>
+      <div className="options" style={{ marginBottom: 12 }}>
+        {LOCAL_SERVERS.map((x) => (
+          <button
+            key={x.id}
+            className={`tile hover option ${server.id === x.id ? "on" : ""}`}
+            onClick={() => {
+              setServer(x);
+              setBase("");
+              void look(x, "");
+            }}
+          >
+            <b>{x.name}</b>
+            <span className="mono tiny">{x.base.replace("http://", "")}</span>
+          </button>
+        ))}
+      </div>
+      <div className="row nowrap" style={{ gap: 8, marginBottom: 12 }}>
+        <input
+          className="input mono grow"
+          placeholder={`${server.base} (usual address)`}
+          value={base}
+          onChange={(e) => setBase(e.target.value)}
+          aria-label="Server address"
+        />
+        <button className="btn small" disabled={looking} onClick={() => look()}>
+          {looking ? "Looking…" : "Find models"}
+        </button>
+      </div>
+
+      {found && !found.running && (
+        <div className="notice warn">
+          <b>{server.name} isn&apos;t running.</b> {found.problem}{" "}
+          {server.id !== "other" && "Start it, or type its address if it runs elsewhere."}
+          {server.id === "ollama" && (
+            <div className="small" style={{ marginTop: 6 }}>
+              Install it from <a href="https://ollama.com/download" target="_blank" rel="noreferrer">ollama.com</a>, then get a
+              model for text and one that can see pictures: <code>ollama pull qwen3:8b</code> and <code>ollama pull gemma3:4b</code>.
+            </div>
+          )}
+        </div>
+      )}
+      {found?.running && models.length === 0 && (
+        <div className="notice warn">
+          {server.name} is running but has no models yet.
+          {server.id === "ollama" && (
+            <>
+              {" "}Get one with <code>ollama pull qwen3:8b</code> (text) and <code>ollama pull gemma3:4b</code> (can see pictures).
+            </>
+          )}
+        </div>
+      )}
+
+      {models.length > 0 && (
+        <div className="stack" style={{ gap: 10 }}>
+          <div className="setting-row tile">
+            <div className="grow">
+              <b>Text model</b>
+              <span>Scores moments, picks the final clips, writes titles</span>
+            </div>
+            <select className="input" style={{ width: 280 }} value={text} onChange={(e) => setText(e.target.value)}>
+              {models.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {label(m)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="setting-row tile">
+            <div className="grow">
+              <b>Vision model</b>
+              <span>{visionModels.length ? "Looks at frames to reject menus and lobbies" : "None of your models can see pictures; frame review keeps your current model"}</span>
+            </div>
+            <select className="input" style={{ width: 280 }} value={vision} onChange={(e) => setVision(e.target.value)} disabled={!visionModels.length}>
+              {!visionModels.length && <option value="">No vision model</option>}
+              {visionModels.map((m) => (
+                <option key={m.id} value={m.id}>
+                  {label(m)}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="row" style={{ marginTop: 4, gap: 8 }}>
+            <span className="grow small">
+              {testing && "Asking the model… the first answer can take a while as it loads."}
+              {test?.ok && (
+                <span className={test.json ? "" : "faint"}>
+                  <span className="chip ok">Answered in {test.seconds} s</span> {test.note}
+                </span>
+              )}
+              {test && !test.ok && <span className="chip bad" title={test.error}>Didn&apos;t answer: {test.error?.slice(0, 120)}</span>}
+            </span>
+            <button className="btn small" disabled={!text || testing} onClick={runTest}>
+              Test
+            </button>
+            <button className="btn primary small" disabled={!text || busy} onClick={use}>
+              {busy ? "Saving…" : "Use these models"}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

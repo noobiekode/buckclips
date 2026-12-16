@@ -77,6 +77,23 @@ class ModelsBody(BaseModel):
     rank: str | None = Field(None, pattern=_MODEL)
     vision: str | None = Field(None, pattern=_MODEL)
     package: str | None = Field(None, pattern=_MODEL)
+    # Where local models run (Ollama, LM Studio, …); "" = the usual address.
+    api_base: str | None = Field(None, pattern=r"^(|https?://[A-Za-z0-9.\-\[\]:]+(/[\w./~-]*)?)$")
+    # The kind of server api_base is, so it never redirects the other kind.
+    api_base_kind: Literal["ollama", "openai"] | None = None
+
+
+_PING_PROMPT = 'Reply with the JSON object {"ok": true} only.'
+
+
+class LocalModelsBody(BaseModel):
+    kind: Literal["ollama", "openai"] = "ollama"
+    api_base: str = Field("", pattern=r"^(|https?://[A-Za-z0-9.\-\[\]:]+(/[\w./~-]*)?)$")
+
+
+class LocalTestBody(BaseModel):
+    model: str = Field(pattern=_MODEL)
+    api_base: str | None = Field(None, pattern=r"^(|https?://[A-Za-z0-9.\-\[\]:]+(/[\w./~-]*)?)$")
 
 
 def write_user_models(path: Path | None, models: dict[str, str], section: str = "models") -> None:
@@ -509,14 +526,18 @@ def _router(state: ServerState) -> APIRouter:
     def settings_view(owner: OwnerDep) -> dict[str, Any]:
         """The settings the UI shows, and whether each model role has a key."""
         from buckclips.actions import detect_presets, preset_weights
+        from buckclips.detect.rank import estimate_per_hour
+        from buckclips.providers import local as local_ai
         from buckclips.providers.llm import provider_ready
 
         s = state.settings()
         roles = {}
         for role in ("bulk", "rank", "vision", "package"):
             model = getattr(s.models, role)
-            ok, missing = provider_ready(model)
-            roles[role] = {"model": model, "ready": ok, "missing": missing}
+            ok, missing = provider_ready(model, s)
+            roles[role] = {
+                "model": model, "ready": ok, "missing": missing, "local": local_ai.is_local(model)
+            }  # fmt: skip
         local = state.opts.allow_local_paths
         from buckclips import apikeys
 
@@ -525,7 +546,17 @@ def _router(state: ServerState) -> APIRouter:
             "keychain": apikeys.keychain_available() if local else False,
             "workspace_root": str(state.space(owner)) if local else None,
             "models": roles,
-            "llm_ready": all(v["ready"] for v in roles.values()),
+            # Ranking and titles need bulk, rank and package. Frame review (vision) is an
+            # extra that is skipped with a note when its model isn't available, so a
+            # text-only local setup is ready.
+            "llm_ready": all(roles[r]["ready"] for r in ("bulk", "rank", "package")),
+            # Worst-case AI cost of an hour of video with these models (local = free).
+            "cost_per_hour_usd": estimate_per_hour(s)["total_usd"],
+            "local_ai": (
+                {"api_base": s.local.api_base, "api_base_kind": s.local.api_base_kind}
+                if local
+                else None
+            ),
             "cost": s.cost.model_dump(mode="json"),
             "rank_enabled": s.detect.rank.enabled,
             "render": {
@@ -618,10 +649,81 @@ def _router(state: ServerState) -> APIRouter:
             value = getattr(body, role)
             if value:
                 models[role] = value.strip()
-        if not models:
+        if not models and body.api_base is None:
             raise HTTPException(422, "nothing to change")
-        write_user_models(state.opts.user_config, models)
+        if models:
+            write_user_models(state.opts.user_config, models)
+        if body.api_base is not None:
+            saved = {"api_base": body.api_base.strip(), "api_base_kind": body.api_base_kind or ""}
+            write_user_models(state.opts.user_config, saved, "local")
         return {"models": models}
+
+    # A POST, not a GET: it makes this server call the address it is given, and only
+    # non-GET requests are refused from other origins (a web page could otherwise aim it).
+    @r.post("/settings/local-models")
+    def local_models(body: LocalModelsBody, _owner: OwnerDep) -> dict[str, Any]:
+        """The models a local server (Ollama, LM Studio, …) has, for picking one."""
+        from buckclips.providers import local as local_ai
+
+        _local_only()
+        kind = body.kind
+        base = body.api_base.strip().rstrip("/") or local_ai.base_url(kind, state.settings())
+        if not re.match(r"^https?://", base):
+            raise HTTPException(422, "the address must start with http:// or https://")
+        try:
+            found = local_ai.list_models(kind, base)
+        except (OSError, ValueError):
+            return {"base": base, "running": False, "models": [],
+                    "problem": f"Nothing is answering at {base}."}  # fmt: skip
+        return {"base": base, "running": True, "problem": None,
+                "models": [m.__dict__ for m in found]}  # fmt: skip
+
+    @r.post("/settings/local-test")
+    def local_test(body: LocalTestBody, _owner: OwnerDep) -> dict[str, Any]:
+        """Ask a local model for a tiny JSON reply: does it answer, and how fast."""
+        import litellm
+
+        from buckclips.providers import local as local_ai
+        from buckclips.providers.llm import extract_json
+        from buckclips.redact import redact
+
+        _local_only()
+        if not local_ai.is_local(body.model):
+            raise HTTPException(422, "not a local model (ollama_chat/, lm_studio/, hosted_vllm/)")
+        s = state.settings()
+        if body.api_base:
+            s = s.model_copy(
+                update={
+                    "local": s.local.model_copy(
+                        update={
+                            "api_base": body.api_base,
+                            "api_base_kind": local_ai.kind_of(body.model) or "",
+                        }
+                    )
+                }
+            )
+        opts = {**local_ai.call_options(body.model, s), "timeout": 300}
+        t0 = time.monotonic()
+        try:
+            resp = litellm.completion(
+                model=body.model,
+                messages=[{"role": "system", "content": _PING_PROMPT},
+                          {"role": "user", "content": "Are you there?"}],
+                max_tokens=40, drop_params=True, **opts,
+            )  # fmt: skip
+            text = resp.choices[0].message.content or ""
+            seconds = round(time.monotonic() - t0, 1)
+            try:
+                extract_json(text)
+                json_ok = True
+            except ValueError:
+                json_ok = False
+        except Exception as exc:
+            return {"ok": False, "seconds": round(time.monotonic() - t0, 1),
+                    "error": redact(str(exc))[:400]}  # fmt: skip
+        return {"ok": True, "seconds": seconds, "json": json_ok,
+                "note": None if json_ok else "It answered, but not with clean JSON: a "
+                "bigger model will pick clips more reliably."}  # fmt: skip
 
     def _local_only() -> None:
         if not state.opts.allow_local_paths:

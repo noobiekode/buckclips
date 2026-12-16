@@ -291,6 +291,25 @@ class ModelRoles(_Section):
     package: str = Field(description="LiteLLM model for titles, captions and hashtags.")
 
 
+class LocalAISettings(_Section):
+    api_base: str = Field(
+        description="Server for local models (roles set to ollama_chat/, lm_studio/ or "
+        "hosted_vllm/ models). Empty: Ollama at http://localhost:11434, LM Studio at "
+        "http://localhost:1234/v1, or OLLAMA_API_BASE when set."
+    )
+    api_base_kind: Literal["", "ollama", "openai"] = Field(
+        description="Which kind of server api_base is: ollama, or openai (LM Studio and "
+        "other OpenAI-compatible servers). Other kinds keep their usual address. Empty: "
+        "api_base applies to whichever local server the roles use."
+    )
+    context_tokens: int = Field(
+        ge=2048, le=262144,
+        description="Context window asked of Ollama models (its own default is too small "
+        "for buckclips' prompts).",
+    )  # fmt: skip
+    timeout_s: float = Field(gt=0, description="Longest wait for one local model reply.")
+
+
 class CostSettings(_Section):
     max_usd_per_run: float = Field(ge=0, description="LLM spend cap per run; 0 disables it.")
     confirm_above_usd: float = Field(ge=0, description="Confirm before runs estimated above.")
@@ -322,6 +341,7 @@ class Settings(_Section):
     live: LiveSettings
     chat: ChatSettings
     models: ModelRoles
+    local: LocalAISettings
     cost: CostSettings
     pricing: dict[str, ModelPrice] = Field(default_factory=dict)
 
