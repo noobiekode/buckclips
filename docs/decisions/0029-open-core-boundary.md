@@ -1,6 +1,6 @@
 # 0029. Open core: what is open source and what the hosted product adds
 
-- Status: proposed (owner to confirm)
+- Status: accepted (owner confirmed 2026-12-16: the open repository stays MIT; `cloud/` stays private)
 - Date: 2026-12-16
 - Related: 0001, 0010, 0013, 0014, 0028; supersedes the original plan's D1 recommendation
 
@@ -41,9 +41,15 @@ ADR 0010 already says core never depends on cloud code and the hosted version pl
 - `cloud/` imports `buckclips` and `buckclips_server`, builds the app with its own implementations and adds its routes. It never patches core.
 - `cloud/` is its own git repository nested in the working copy and listed in the open repository's `.gitignore`, so publishing the open repository can never include it. It moves to a private remote when the owner creates one.
 
+### Licence
+
+- The open repository stays **MIT**. Anyone may use, fork and build on it, commercially too.
+- What is not given away is kept out of the open repository instead of restricted by licence: `cloud/` is a separate private repository (accounts, billing, managed keys, hosted infrastructure).
+
 ## Alternatives considered
 
 - **Everything open (D1 as first written in the original plan).** Simple, but the hosted product would have nothing a self-hoster can't run, and the paid desktop app was the only revenue. Still possible later: moving a hosted feature into the open edition is easy; the reverse isn't.
+- **A noncommercial or source-available licence for the open repository** (PolyForm Noncommercial, BSL 1.1, a creator licence). Considered on 2026-12-16 and rejected: it would block streamers who earn from their clips, stop the project being "open source", and keeping `cloud/` private already protects the hosted product.
 - **A crippled open edition (no live clipping, no editor).** It would not reach the top five, and live clipping is the headline differentiator that brings people to the hosted product.
 - **One repository with a `cloud/` folder under a different licence.** One mistaken publish leaks it.
 

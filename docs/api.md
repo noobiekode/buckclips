@@ -111,12 +111,50 @@ A live session's clips and its best-of are sub-projects: add `?sub=<folder>` to 
 
 `buckclips mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. It uses the same job store as the web app, so jobs an agent starts appear in the app too.
 
+### Connect an agent
+
+The MCP server runs on your computer and talks to its client over stdio, so it works with clients that can start a local command. Replace `/path/to/buckclips` with your clone's folder. The first call may take a moment while `uv` prepares the environment.
+
+**Claude Code**
+
 ```bash
-# Claude Code
 claude mcp add buckclips -- uv run --directory /path/to/buckclips buckclips mcp
 ```
 
-For Cursor or another client, add a stdio server with the command `uv` and the arguments `run --directory /path/to/buckclips buckclips mcp`.
+Then ask: "Use buckclips to clip the best moments of https://…".
+
+**Claude Desktop**
+
+1. Open Claude Desktop → Settings → Developer → Edit Config. This opens `claude_desktop_config.json`.
+2. Add the `buckclips` entry below under `mcpServers` and save.
+3. Restart Claude Desktop. The buckclips tools appear in the tools menu.
+
+```json
+{
+  "mcpServers": {
+    "buckclips": {
+      "command": "/opt/homebrew/bin/uv",
+      "args": ["run", "--directory", "/path/to/buckclips", "buckclips", "mcp"]
+    }
+  }
+}
+```
+
+Desktop apps don't read your shell's `PATH`, so give the full path to `uv` (`which uv` prints it).
+
+**Cursor, Windsurf and other local MCP clients**
+
+Add the same entry to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project). Other clients take the same command and arguments in their own MCP settings.
+
+**n8n, scripts and curl**
+
+Use the [REST API](#endpoints) instead of MCP: `POST /runs` to start, `GET /jobs/{id}` or the events stream to follow, `GET /projects/{id}` for the clips. n8n's HTTP Request node works if n8n runs on the same computer, since the API only answers on `127.0.0.1`.
+
+**claude.ai and ChatGPT**
+
+Web apps need an MCP server they can reach on the internet. That is the hosted buckclips Cloud MCP (coming soon): add one URL as a custom connector, sign in, and the tools appear in every chat. The open-source server stays on your computer on purpose, because it has no login.
+
+### Tools
 
 | Tool | What it does |
 |---|---|
@@ -126,3 +164,5 @@ For Cursor or another client, add a stdio server with the command `uv` and the a
 | `edit_clip` | Trim, retitle or restyle a clip and re-render it |
 | `job_status` | A job's status and progress |
 | `cancel_job` | Cancel a job |
+
+Planned ([ADR 0031](decisions/0031-open-source-desktop-app-and-mcp.md)): a Streamable HTTP transport for self-hosters, and tools for settings, caption styles, downloading clip files and deleting projects.

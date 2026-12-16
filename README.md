@@ -1,5 +1,21 @@
 # buckclips
 
+**The open-source OpusClip alternative for gamers and streamers.**
+
+| | buckclips | Opus Clip | Klap | Vizard |
+|---|---|---|---|---|
+| Open source | Yes | No | No | No |
+| Self-hostable | Yes (Docker or local) | No | No | No |
+| Free without watermark | Yes | No | No | — |
+| Clips live streams while they run | Yes | — | — | — |
+| MCP server for AI agents | Yes | — | — | — |
+
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](docs/self-hosting.md)
+[![GitHub stars](https://img.shields.io/github/stars/noobiekode/buckclips?style=social)](https://github.com/noobiekode/buckclips)
+[![Last commit](https://img.shields.io/github/last-commit/noobiekode/buckclips)](https://github.com/noobiekode/buckclips/commits/main)
+
 **An open-source AI clipper for gaming streams and VODs.** Paste a Twitch, YouTube or Kick link, or a local file. buckclips finds the best moments and exports:
 
 - **Shorts** (15–90 s, 9:16) for TikTok, Reels and YouTube Shorts, with your facecam stacked over the gameplay and burned-in captions.
@@ -7,7 +23,7 @@
 
 Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine using your own API keys. It runs well on Apple Silicon Macs, and no NVIDIA GPU is needed.
 
-> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app. A desktop app is next; see the [plan](docs/PLAN.md).
+> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app. A free desktop app for macOS and Windows is next; see [ADR 0031](docs/decisions/0031-open-source-desktop-app-and-mcp.md).
 
 <!-- TODO(v0.1): demo GIF -->
 
@@ -16,6 +32,7 @@ Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs
 | Option | Details |
 |---|---|
 | **Hosted web app** | buckclips Cloud, coming soon: no setup, no GPU, no keys to manage <!-- TODO(launch): add the buckclips Cloud link --> |
+| **Desktop app** | macOS (Apple Silicon, `.dmg`) and Windows 10/11 64-bit (`.msi`): free and open source, no Terminal or setup. Coming soon <!-- TODO(launch): add the download page link --> |
 | **Self-host** | `docker compose up` (below), or the step-by-step [self-hosting tutorial](docs/self-hosting.md). Free and open source (MIT), on your own computer or server |
 | **Command line** | `buckclips run <link>`: the whole pipeline in one command, scriptable, see the [CLI quickstart](#quickstart-the-command-line) |
 | **MCP server** | `buckclips mcp`: make and edit clips from Claude Code, Cursor and other MCP clients, see [the API guide](docs/api.md#mcp-server) |
@@ -32,6 +49,42 @@ Most AI clippers pick moments by reading the transcript. In gaming, the best mom
 - crowd signals such as Twitch viewer clips and YouTube "most replayed"
 
 An LLM then ranks the best candidates and reviews their frames. Every clip records **why** it was chosen. See [docs/highlight-detection.md](docs/highlight-detection.md).
+
+## Who is this for?
+
+- **Streamers**: turn every VOD into shorts and long cuts, clip while you're still live, or let Autopilot clip every new stream.
+- **Clip editors and channel managers**: get ranked candidates with the reason each was picked, then fix times, text and layout and re-render just that clip.
+- **Gaming YouTubers**: long cuts of whole matches, rounds and boss fights, plus shorts from the same video.
+- **Hindi and Hinglish creators**: captions in Devanagari or romanized Hinglish, and language detection that isn't fooled by English game audio.
+- **Developers and AI-agent users**: a Python library, a CLI, a local REST API and an MCP server, all MIT.
+
+## Self-hosted or hosted
+
+Two ways to run it, same engine either way:
+
+| | Self-hosted (this repo) | buckclips Cloud (coming soon) |
+|---|---|---|
+| **Price** | Free | Plans to be announced |
+| **Speed** | Transcription at about 4× real time on an M1 Pro (a 2-hour stream takes about 30 min); faster with hosted transcription | Runs on our servers; nothing runs on your computer |
+| **AI keys** | Bring your own: Claude, Gemini, OpenAI, OpenRouter, Groq or a local Ollama model | Included, nothing to set up |
+| **Watermark / limits** | None, ever. No caps on videos or minutes | To be announced |
+| **Live clipping** | Included | Included |
+| **Autopilot** | Included, while `buckclips serve` is running | Around the clock on cloud workers |
+| **Posting** | Download clips and post them yourself | Post and schedule to YouTube, TikTok and Instagram |
+| **Setup** | Docker, or `uv` with FFmpeg; Whisper model downloads once | Sign in and paste a link |
+| **MCP / API for agents** | Local MCP server and API, only while your computer is on | Always-on hosted endpoint with API keys |
+| **Your data** | Your computer | Our servers |
+
+## Compared to Opus Clip, Klap and Vizard
+
+From their public pricing pages, checked December 2026. Prices change; check their pages before you decide.
+
+| | Free plan | Paid from | Open source |
+|---|---|---|---|
+| **buckclips** | Self-hosted: free, no watermark, no cap. You pay only your own AI usage, usually a few cents per stream | buckclips Cloud: coming soon | Yes |
+| **Opus Clip** | Watermarked exports, export within 3 days | $15/mo (Starter) | No |
+| **Klap** | One video to try; downloading needs a paid plan | $14.50/mo billed yearly, $29 monthly (100 clips), billed per clip | No |
+| **Vizard** | 60 credits/mo (1 credit per minute uploaded), 720p exports | Creator plan, billed in credits per minute uploaded | No |
 
 ## Quickstart: the web app
 
@@ -52,15 +105,42 @@ docker compose up                 # then open http://localhost:8765
 
 In the app you paste a link (or drop a video), pick clip length, game type and caption style, and watch every step run. Clips come sorted by score. Each one plays on hover and has copy buttons for the title and post text, plus downloads. The editor trims a clip by clicking words in its transcript, changes its text, caption style and layout, and re-renders just that clip. The **Live** page records a stream while you play, with a "Clip that!" button.
 
-### Use it from an AI agent (MCP)
+### Automate it: MCP server and REST API
 
-`buckclips mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. Agents like Claude Code or Cursor can make clips ("clip the best moments of this stream"), read the results, and trim or retitle clips:
+You don't need the web app: the whole pipeline is callable by AI agents and scripts.
+
+**MCP server.** `buckclips mcp` is a built-in [Model Context Protocol](https://modelcontextprotocol.io) server, so Claude Code, Claude Desktop, Cursor or any local MCP client can clip and edit videos for you. It runs on your computer with your own keys, and jobs it starts show up in the web app too.
 
 ```bash
+# Claude Code (run inside the buckclips folder)
 claude mcp add buckclips -- uv run --directory "$PWD" buckclips mcp
 ```
 
-Jobs an agent starts show up in the web app too.
+For Claude Desktop and Cursor, add this server entry (Claude Desktop: Settings → Developer → Edit Config; Cursor: `~/.cursor/mcp.json`). Use the full path to `uv` if the app can't find it, e.g. `/opt/homebrew/bin/uv`:
+
+```json
+{
+  "mcpServers": {
+    "buckclips": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/buckclips", "buckclips", "mcp"]
+    }
+  }
+}
+```
+
+Tools: `make_clips` (a URL or a local file; `clip_length`, `preset` for the game type, `long_cuts`, `language`; waits and reports progress, or `wait: false` to return at once), `list_projects`, `get_clips` (files, titles, post text, scores and why each was picked), `edit_clip` (new start and end, title, caption or hashtags, then re-render), `job_status` and `cancel_job`. A prompt like *"clip the best moments of this stream and make the second clip start 3 seconds earlier"* is a one-liner in your agent.
+
+claude.ai and ChatGPT can only reach a server on the internet; a hosted MCP URL with sign-in comes with buckclips Cloud.
+
+**REST API.** n8n, scripts and curl use the local JSON API at `http://127.0.0.1:8765/api/v1` (interactive docs at `/docs`): start a run, follow it with server-sent events, read the clips.
+
+```bash
+curl -s -X POST http://127.0.0.1:8765/api/v1/runs -H 'content-type: application/json' \
+  -d '{"source": "https://www.youtube.com/watch?v=...", "clip_length": "short"}'
+```
+
+Step-by-step setup for every client and the full endpoint list are in the [API guide](docs/api.md).
 
 ## Quickstart: the command line
 
@@ -124,6 +204,152 @@ uv run buckclips render buckclips-projects/<project>
 - **Real-time progress.** Every pipeline step streams to the browser while your video processes.
 - **Edit plans.** Every clip is a JSON edit plan. Tweak it and re-render without running detection again.
 
+## What works without API keys
+
+The heavy parts are free and run on your machine. You only pay for the AI you choose to plug in, and a cost cap stops it at $1.00 per run by default.
+
+| Feature | Powered by | Cost |
+|---|---|---|
+| Video download from YouTube, Twitch, Kick and 1000+ sites | yt-dlp | $0 |
+| Live stream recording, from a link or from OBS | FFmpeg | $0 |
+| Chat replay (YouTube, chat-file import) | yt-dlp, built-in importers | $0 |
+| Transcription with word timings | Local mlx-whisper (Apple Silicon) or faster-whisper | $0 |
+| Highlight detection: loudness, screams, motion, scene cuts, chat hype, transcript cues | Built-in signals | $0 |
+| Crowd signals: YouTube "most replayed", Twitch viewer clips | yt-dlp, Twitch API (free app key) | $0 |
+| Facecam detection and 9:16 layouts | Bundled YuNet model, FFmpeg | $0 |
+| Word-by-word animated captions, Latin and Devanagari | FFmpeg + ASS subtitles (libass) | $0 |
+| Rendering and thumbnails | FFmpeg with VideoToolbox, NVENC or x264 | $0 |
+| Simple titles and hashtags | Built-in fallback | $0 |
+| Autopilot (clip every new video on a channel) | yt-dlp | $0 |
+
+**With an AI key** (any provider, or a free local Ollama model), buckclips also compares the candidates and picks the best ones, checks their frames for menus and lobbies, writes the hook line burned into each short, and writes better titles, descriptions and hashtags. Typical spend is a few cents per stream. Hosted transcription (for example Groq, about $0.04 per hour of video) is optional.
+
+## How much does it cost?
+
+buckclips is free. You provide the computer, and you pay only for the AI you choose to use. Most runs cost a few cents per stream, and the cost cap stops a run at $1.00 by default.
+
+| Service | Free option | Paid cost | Used for |
+|---|---|---|---|
+| **Local models** (Whisper on your machine, Ollama) | **Free, your hardware** | $0 | Transcription; ranking and titles with a local model |
+| **Anthropic Claude** (default) | No | A few cents per stream | Ranking moments, frame review, hooks, titles |
+| **Google Gemini, OpenAI, OpenRouter** | Gemini has a free tier | Pay per use | The same, with the provider you already have |
+| **Groq** | Free tier available | About $0.04 per hour of video | Fast hosted transcription (optional) |
+| **Twitch API** | **Free app key** | $0 | The Twitch viewer-clips signal (optional) |
+
+**Bottom line:** with local transcription and no AI key, clipping costs nothing. With one AI key, a typical stream costs a few cents.
+
+## buckclips vs competitors
+
+| Feature | buckclips | Opus Clip | Klap | Vizard |
+|---|---|---|---|---|
+| Price | **Free self-hosted**<br>Cloud: coming soon | From $15/mo | $14.50/mo yearly<br>$29 monthly | Credits per minute uploaded |
+| Self-hosted | **Yes** | No | No | No |
+| Open source | **Yes** | No | No | No |
+| Free-plan watermark | **Never** | Yes | No free plan<br>(1 trial video) | — |
+| Usage limits | **None** | Credits | 100 clips/mo on Basic | 60 credits/mo free |
+| Bring your own AI key (any provider, or local Ollama) | **Yes** | No | No | No |
+| Transcription on your own computer | **Yes** | No | No | No |
+| AI clip detection | Yes | Yes | Yes | Yes |
+| Smart 9:16 reframing | Yes | Yes | Yes | Yes |
+| Word-by-word captions | Yes | Yes | Yes | Yes |
+| Facecam stacked over gameplay | **Yes**, detected automatically | — | — | — |
+| Chat, scream and motion signals for gaming | **Yes** | — | — | — |
+| Clips while you're still live | **Yes**, plus "Clip that!" | — | — | — |
+| Hindi and Hinglish captions (Devanagari) | **Yes** | — | — | — |
+| Autopilot for new videos on a channel | **Yes** | — | — | — |
+| MCP server for AI agents | **Yes** | — | — | — |
+| Clips stay on your computer | **Yes** | No | No | No |
+
+Competitor cells come from their public pricing pages, checked December 2026; "—" means we haven't confirmed it either way. Prices and features change, so check their sites before you decide. Corrections are welcome as an issue or pull request.
+
+## Technical pipeline
+
+Each step is a stage that reads and writes JSON files in the project folder, so any step can be re-run on its own ([pipeline.md](docs/pipeline.md)).
+
+### Clip generator (VODs and files)
+
+1. **Probe**: yt-dlp reads the video's metadata, chapters and YouTube "most replayed" heatmap; FFprobe checks local files.
+2. **Ingest**: a low-resolution proxy and 16 kHz audio, downloaded in stages for long VODs so only the needed parts come at full quality.
+3. **Chat**: YouTube chat replay through yt-dlp, or an imported chat file (TwitchDownloader, buckclips JSONL).
+4. **Transcribe**: mlx-whisper on Apple Silicon, faster-whisper on CUDA or CPU, or a hosted API, with word timings, voice detection and language detection.
+5. **Signals**: loudness, screams and onsets, voice, motion, scene cuts, static screens, transcript cues, chat velocity and hype, crowd heatmap.
+6. **Candidates**: signals are normalised and fused into one score per second; peaks become short candidates (15–90 s) and long segments (5–10 min), snapped to cuts, pauses and sentences, each with a record of why.
+7. **Rank**: an LLM scores the candidates in batches, compares the best ones and writes a hook; a vision model reviews 8 frames of each and rejects menus, lobbies and BRB screens. Without a key, signal ranking is used.
+8. **Layout**: YuNet finds the facecam; each clip gets a stacked, inset, crop-follow or fit 9:16 layout.
+9. **Plan**: every clip becomes a JSON edit plan: times, crop, captions, hook.
+10. **Render**: one FFmpeg command per clip with ASS word-by-word captions, the hook, loudness normalisation and hardware encoding (VideoToolbox, NVENC, x264).
+11. **Package**: title, description, hashtags and a thumbnail from the sharpest frame near the peak.
+
+### Live clipping
+
+1. **Record**: yt-dlp and FFmpeg record a YouTube or Twitch stream in segments, or OBS streams to a local RTMP address (`rtmp://127.0.0.1:1935/live`); live chat is followed alongside.
+2. **Drafts**: when chat or the volume jumps far above the stream's last 5 minutes, a 40-second clip is made about 30–60 seconds after the moment, with no AI deciding.
+3. **AI windows**: every 5 minutes the newest stretch goes through the full pipeline (transcription, signals, AI ranking and frame review), up to 2 clips per window, and confirms or drops the drafts. AI spend is capped at $0.50 per hour of stream.
+4. **Clip that!**: a button, hotkey or `buckclips clip` turns the last 60 seconds into a clip straight away.
+5. **Best of**: after the stream, the whole session is ranked together and its best clips are rendered at full quality, reusing the transcripts already made.
+
+## Architecture
+
+```
+ ┌───────────────────────────────────────┐   ┌──────────────────────┐   ┌──────────────────────┐
+ │  Web app: Next.js static export       │   │  CLI                 │   │  MCP server (stdio)  │
+ │  (served by the local server)         │   │  buckclips run …     │   │  buckclips mcp       │
+ │  Create · Library · Jobs · Live       │   │                      │   │  Claude Code, Cursor │
+ │  Autopilot · Settings                 │   │                      │   │                      │
+ └───────────────────┬───────────────────┘   └──────────┬───────────┘   └──────────┬───────────┘
+                     │ HTTP /api/v1 + server-sent events│                          │
+                     ▼                                  │                          ▼
+ ┌───────────────────────────────────────┐              │               (same job store)
+ │  FastAPI · 127.0.0.1:8765             │              │
+ │  Job manager: each job in its own     │              │
+ │  child process, cancel, progress      │              │
+ │  Autopilot: checks watched channels   │              │
+ └───────────────────┬───────────────────┘              │
+                     ▼                                  ▼
+ ┌──────────────────────────────────────────────────────────────────────────┐
+ │  Engine: core/ (Python library `buckclips`)                              │
+ │                                                                          │
+ │  ingest ──── yt-dlp (1000+ sites), local files, chat replay, live record │
+ │  transcribe ─ mlx-whisper · faster-whisper · hosted API                  │
+ │  signals ─── loudness · screams · motion · cuts · chat hype · cues       │
+ │  detect ──── fuse signals → candidates → AI rank + frame review          │
+ │  layout ──── facecam detection (YuNet) → stacked / inset / crop          │
+ │  render ──── one FFmpeg command per clip, ASS captions, HW encoding      │
+ │  package ─── title · description · hashtags · thumbnail                  │
+ └───────┬───────────────────────┬──────────────────────┬───────────────────┘
+         ▼                       ▼                      ▼
+ ┌────────────────────┐ ┌─────────────────────────┐ ┌───────────────────────┐
+ │  SQLite job store  │ │  Project folders        │ │  External APIs        │
+ │  System keychain   │ │  media · transcript     │ │  (your own keys,      │
+ │  (AI keys)         │ │  plans · clips · thumbs │ │  any LiteLLM provider)│
+ └────────────────────┘ └─────────────────────────┘ └───────────────────────┘
+```
+
+Every stage reads and writes JSON files in the project folder, so any stage can be re-run on its own and results are cached. Every clip is a JSON edit plan. See [architecture](docs/architecture.md) and [pipeline](docs/pipeline.md).
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Engine | Python 3.12, Pydantic, NumPy, OpenCV (YuNet face detection), yt-dlp, FFmpeg with libass |
+| Transcription | mlx-whisper (Apple Silicon), faster-whisper (CUDA/CPU), Silero VAD, or a hosted API |
+| AI | LiteLLM: Claude, Gemini, OpenAI, OpenRouter, Groq, Ollama and any other LiteLLM provider |
+| Server | FastAPI, SQLite job store, child process per job, server-sent events, MCP Python SDK |
+| CLI | Typer |
+| Web app | Next.js 16 and React 19, exported as static files |
+| Packaging | uv workspace, Docker and Docker Compose |
+
+## Security and privacy
+
+- **Localhost only.** The server listens on 127.0.0.1 and answers only to `localhost` host names, which blocks DNS-rebinding; state-changing requests from other web origins are refused.
+- **Keys stay secret.** Keys saved in Settings go to the system keychain, never a file; keys and key-shaped strings are removed from every log, artifact and error ([ADR 0020](docs/decisions/0020-secret-redaction-at-sinks.md)).
+- **Your content stays local.** Videos, transcripts and clips stay on your computer. Only the text and frames needed for ranking go to the AI provider you chose.
+- **Isolated jobs.** Every job runs in its own child process, so a crashed or cancelled download or render can't take the app down.
+- **Non-root container.** The Docker image runs as a dedicated `buckclips` user, with the port published on 127.0.0.1 only.
+- **Upload limit.** Uploads are capped at 50 GB, and file paths are checked to stay inside the project.
+
+Found a security issue? See [SECURITY.md](SECURITY.md).
+
 ## Your responsibility
 
 **Only clip content you own or have permission to use.** Respect the platforms' terms of service and the creators whose streams you process. buckclips is a tool, and you are responsible for how you use it and what you publish.
@@ -145,6 +371,10 @@ Everything beyond this page lives in [`docs/`](docs/):
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for the common ways things go wrong |
 
 Topic guides: [highlight detection](docs/highlight-detection.md), [live streams](docs/live.md), [captions](docs/captions.md), [layouts and the facecam](docs/layouts.md), [AI and transcription providers](docs/providers.md), [extending buckclips](docs/extending.md), [deployment notes](docs/deployment.md), [release checklist](docs/release-checklist.md) and the [architecture decisions](docs/decisions/).
+
+## Star history
+
+[![Star history chart](https://api.star-history.com/svg?repos=noobiekode/buckclips&type=Date)](https://star-history.com/#noobiekode/buckclips&Date)
 
 ## Contributing
 

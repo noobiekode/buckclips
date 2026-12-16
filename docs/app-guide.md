@@ -77,6 +77,6 @@ Autopilot only runs while `buckclips serve` is running.
 
 ## Open source and hosted
 
-This app is the open-source edition: everything one person needs to make clips on their own computer, single-user, with no login and your own AI keys ([ADR 0029](decisions/0029-open-core-boundary.md)).
+This app is the open-source edition, and a free desktop app for macOS and Windows with the same screens is coming ([ADR 0031](decisions/0031-open-source-desktop-app-and-mcp.md)). Both are everything one person needs to make clips on their own computer, single-user, with no login and your own AI keys ([ADR 0029](decisions/0029-open-core-boundary.md)).
 
 The hosted buckclips Cloud, coming soon, adds what only makes sense when we run it for you: accounts and teams, our AI keys with monthly plans, cloud workers so Autopilot runs around the clock, and large uploads. Posting and scheduling to YouTube, TikTok or Instagram are not part of the open-source edition: you download the clips and post them yourself ([ADR 0013](decisions/0013-no-platform-uploading-in-mvp.md)).
