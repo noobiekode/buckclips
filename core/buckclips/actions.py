@@ -13,9 +13,9 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, get_args
 
-from buckclips.config import Settings
+from buckclips.config import SafeZoneName, Settings
 from buckclips.models import LiveClip, StageRecord
 from buckclips.pipeline import (
     ProgressCallback,
@@ -85,6 +85,7 @@ def run_overrides(
     clip_length: str | None = None,
     long_cuts: bool | None = None,
     caption_style: str | None = None,
+    safe_zone: str | None = None,
 ) -> dict[str, Any]:
     """Settings overrides for the common ``run`` options (CLI flags, API fields).
 
@@ -106,10 +107,17 @@ def run_overrides(
         detect["long"] = {"count": 0}
     if detect:
         overrides["detect"] = detect
+    captions: dict[str, Any] = {}
     if caption_style == "none":
-        overrides["captions"] = {"enabled": False}
+        captions["enabled"] = False
     elif caption_style:
-        overrides["captions"] = {"style": caption_style}
+        captions["style"] = caption_style
+    if safe_zone:
+        if safe_zone not in get_args(SafeZoneName):
+            raise ValueError(f"safe zone must be one of {', '.join(get_args(SafeZoneName))}")
+        captions["safe_zone"] = safe_zone
+    if captions:
+        overrides["captions"] = captions
     if max_cost is not None:
         overrides["cost"] = {"max_usd_per_run": max_cost}
     if language:

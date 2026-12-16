@@ -489,6 +489,29 @@ details.why p { margin: 6px 0 0; }
 .style-card .sample img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .style-check { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 99px; background: var(--accent); color: #141414; border: 1px solid #141414; font-size: 11px; font-weight: 800; display: grid; place-items: center; }
 .style-hint { margin: 8px 2px 0; }
+/* Safe zones (components/SafeZones.tsx) */
+.zone-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; }
+.zone-option { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 8px; border: var(--bw) solid var(--edge); border-radius: 12px; background: var(--surface); cursor: pointer; box-shadow: var(--hard-sm); transition: transform 0.12s var(--ease), box-shadow 0.12s var(--ease); }
+.zone-option:hover:not(:disabled) { transform: translate(-1px, -1px); box-shadow: 3px 3px 0 var(--edge); }
+.zone-option.on { background: var(--accent); color: #141414; box-shadow: var(--hard); }
+.zone-option:disabled { opacity: 0.45; cursor: not-allowed; }
+.mini-phone { position: relative; width: 34px; height: 60px; border: 1.5px solid #141414; border-radius: 6px; background: linear-gradient(180deg, #4a3f66, #1b1726); overflow: hidden; }
+.mini-phone .cover { position: absolute; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.55) 0 2px, rgba(255, 255, 255, 0.2) 2px 4px); }
+.mini-phone .text-line { position: absolute; height: 4px; border-radius: 2px; background: #ffd400; transform: translateY(-50%); }
+.phone-frame { position: relative; aspect-ratio: 9 / 16; max-height: 60vh; margin: 0 auto; border-radius: 10px; overflow: hidden; border: var(--bw) solid var(--edge); background: #000; }
+.phone-frame video { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; max-height: none; display: block; }
+.phone-overlay { position: absolute; inset: 0; pointer-events: none; }
+.phone-overlay .cover { position: absolute; background: repeating-linear-gradient(135deg, rgba(10, 10, 12, 0.55) 0 6px, rgba(10, 10, 12, 0.35) 6px 12px); }
+.phone-overlay .band { display: flex; align-items: center; padding: 0 8%; }
+.phone-overlay .mock-top { width: 34%; height: 9px; border-radius: 5px; background: rgba(255, 255, 255, 0.75); }
+.phone-overlay .mock-text { display: flex; flex-direction: column; gap: 6px; width: 62%; }
+.phone-overlay .mock-line { height: 7px; border-radius: 4px; background: rgba(255, 255, 255, 0.7); }
+.phone-overlay .mock-line.strong { width: 45%; background: #fff; }
+.phone-overlay .mock-line.short { width: 70%; }
+.phone-overlay .mock-buttons { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 9%; padding-bottom: 4%; top: 30%; }
+.phone-overlay .mock-button { width: 58%; aspect-ratio: 1; border-radius: 99px; background: rgba(255, 255, 255, 0.82); }
+.phone-overlay .zone-label { position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 700; color: #141414; background: var(--accent); border: 1px solid #141414; border-radius: 99px; padding: 1px 8px; }
+.overlay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .style-card .meta { padding: 7px 9px 9px; }
 .layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
 .layout-card { border: var(--bw) solid var(--edge); border-radius: 12px; background: var(--surface); padding: 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; box-shadow: var(--hard-sm); }

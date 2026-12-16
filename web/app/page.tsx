@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, CAPTION_STYLES, PRESET_LABELS, RunOptions, uploadFile } from "@/lib/api";
 import { CaptionStyles } from "@/components/CaptionStyles";
+import { SafeZoneId, SafeZonePicker } from "@/components/SafeZones";
 import { useJobs, useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
@@ -98,6 +99,7 @@ export default function Create() {
   const [preset, setPreset] = useState("default");
   const [style, setStyle] = useState("");
   const [captions, setCaptions] = useState(true);
+  const [safeZone, setSafeZone] = useState<SafeZoneId | "">("");
   const [longCuts, setLongCuts] = useState(true);
   const [llm, setLlm] = useState(true);
   const [language, setLanguage] = useState("");
@@ -113,7 +115,8 @@ export default function Create() {
   useEffect(() => {
     if (s?.detect.preset) setPreset(s.detect.preset);
     if (s?.captions.style) setStyle((v) => v || s.captions.style);
-  }, [s?.detect.preset, s?.captions.style]);
+    if (s?.captions.safe_zone) setSafeZone((v) => v || (s.captions.safe_zone as SafeZoneId));
+  }, [s?.detect.preset, s?.captions.style, s?.captions.safe_zone]);
 
   // Close the options popover on a click outside the composer or on Escape.
   useEffect(() => {
@@ -160,6 +163,7 @@ export default function Create() {
         preset: preset === s?.detect.preset ? null : preset,
         long_cuts: longCuts ? null : false,
         caption_style: captions ? style || null : "none",
+        safe_zone: safeZone && safeZone !== s?.captions.safe_zone ? safeZone : null,
       });
       if (job.project) router.push(`/project/?id=${encodeURIComponent(job.project)}`);
       else router.push("/jobs/");
@@ -296,6 +300,11 @@ export default function Create() {
                   </div>
                   <div style={{ opacity: captions ? 1 : 0.4, pointerEvents: captions ? undefined : "none" }}>
                     <CaptionStyles value={style} onChange={setStyle} />
+                    <h4 style={{ margin: "16px 0 4px" }}>Keep clear of</h4>
+                    <p className="sub" style={{ margin: "0 0 10px" }}>
+                      Apps cover the bottom and right of a Short with buttons and the description. Captions and the hook move out of the way.
+                    </p>
+                    <SafeZonePicker value={safeZone || "all"} onChange={setSafeZone} zones={s?.safe_zones} />
                   </div>
                 </>
               )}

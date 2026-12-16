@@ -35,6 +35,7 @@ curl -s $API/projects/<project id>
 | `GET /settings` | What Settings shows: providers, models, output options. Never key values |
 | `PUT /settings/keys/{provider}` | Save an AI key in the system keychain (local edition only) |
 | `DELETE /settings/keys/{provider}` | Remove a saved key |
+| `PUT /settings/captions` | Save the default safe zone (`{"safe_zone": "tiktok"}`) |
 | `PUT /settings/models` | Set the model for each role, or switch all roles to one provider |
 | `GET /doctor` | The `buckclips doctor` checks, with fixes |
 
@@ -54,6 +55,7 @@ curl -s $API/projects/<project id>
 | `long_cuts` | bool | Also make 5–10 minute 16:9 cuts |
 | `preset` | string | Genre weight preset, e.g. `fps`, `moba`, `horror`, `chatting` |
 | `caption_style` | a style id or `none` | Caption look ([the eleven styles](captions.md#styles), e.g. `bold`, `punch`, `neon`), or no captions |
+| `safe_zone` | `all` \| `tiktok` \| `shorts` \| `reels` \| `none` | Keep shorts' captions and hook clear of these apps' buttons ([safe zones](captions.md#safe-zones)); default: the setting |
 | `llm` | bool (default true) | Use the AI model to rank clips when a key is set |
 | `max_cost` | number | AI spend cap in USD for this run (`0` = no cap) |
 | `language` | string | Spoken language code, e.g. `hi`; detected when unset |
@@ -158,7 +160,7 @@ Web apps need an MCP server they can reach on the internet. That is the hosted b
 
 | Tool | What it does |
 |---|---|
-| `make_clips` | Clip a link or a local file (optionally with a `caption_style`) and wait for the result, reporting progress |
+| `make_clips` | Clip a link or a local file (optionally with a `caption_style` and `safe_zone`) and wait for the result, reporting progress |
 | `list_projects` | The projects made so far |
 | `get_clips` | A project's clips: title, score, why, files |
 | `edit_clip` | Trim, retitle or change the caption style of a clip and re-render it |

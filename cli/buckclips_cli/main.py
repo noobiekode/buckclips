@@ -361,6 +361,14 @@ def run(
     no_long: Annotated[
         bool, typer.Option("--no-long", help="Only make shorts (no 5-10 min long cuts).")
     ] = False,
+    safe_zone: Annotated[
+        str | None,
+        typer.Option(
+            "--safe-zone",
+            help="Keep shorts' captions clear of these apps' buttons: all, tiktok, shorts, "
+            "reels or none (default: captions.safe_zone).",
+        ),
+    ] = None,
 ) -> None:
     """Run the pipeline on a source (re-uses cached stages)."""
     from buckclips.actions import open_source, run_overrides, run_source
@@ -373,6 +381,7 @@ def run(
             preset=preset,
             clip_length=clip_length,
             long_cuts=False if no_long else None,
+            safe_zone=safe_zone,
         )
     except ValueError as exc:
         err_console.print(f"[red]Error:[/] {exc}")

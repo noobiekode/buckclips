@@ -12,7 +12,7 @@ A step-by-step wizard: **Video → Clips → Captions → Review**. Press ⌘↵
 
 1. **Video.** Paste a YouTube, Twitch or Kick link, or drop a video file.
 2. **Clips.** Clip length (auto, short, medium, long), game type (the weight preset: FPS, MOBA, horror, just chatting), and whether to also make 5–10 minute long cuts.
-3. **Captions.** Pick a look from the gallery of eleven caption styles (previews of the real thing), or none.
+3. **Captions.** Pick a look from the gallery of eleven caption styles (previews of the real thing), or none, and which apps' buttons the captions keep clear of ([safe zones](captions.md#safe-zones)).
 4. **Review.** Check the options and the cost cap, then generate.
 
 Without an AI key, the page says so and still works: clips are found from audio, video and chat, with simpler titles.
@@ -25,6 +25,7 @@ Opening a run shows each pipeline step as it runs (download, transcription, sign
 - Copy buttons for the title and the post text (description and hashtags), or copy everything at once.
 - Download the video and thumbnail.
 - Adjust a clip's start and end, title, hook line, caption style or layout, and re-render just that clip.
+- **Show app buttons** shades what TikTok, Shorts or Reels cover on top of a short, so you can check nothing important sits under them.
 - Long cuts are listed separately.
 
 ### Library
@@ -61,6 +62,7 @@ Autopilot only runs while `buckclips serve` is running.
 
 - **API keys.** Paste an Anthropic, Gemini, OpenAI or OpenRouter key. It is saved in your system keychain (Keychain on macOS), never in a file. Keys in environment variables or `.env` take precedence.
 - **AI models.** Switch every model role to Claude or Gemini in one click, or set each role's model.
+- **Captions on shorts.** Which apps' buttons and text captions keep clear of, by default.
 - **Output.** Resolution, shorts layout, captions, transcription, live and the projects folder.
 - **System check.** The same checks as `buckclips doctor` (FFmpeg and captions, encoder, yt-dlp, keys), with a fix for each problem.
 - **About.** Version and links.

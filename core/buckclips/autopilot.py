@@ -38,7 +38,10 @@ DEFAULT_EVERY_MIN = 30
 _SEEN_CAP = 500
 _HISTORY_CAP = 50
 #: Clip options a watch may carry (the server's run request validates the values).
-OPTION_KEYS = ("preset", "clip_length", "caption_style", "llm", "max_cost", "language", "long_cuts")
+OPTION_KEYS = (
+    "preset", "clip_length", "caption_style", "safe_zone", "llm", "max_cost", "language",
+    "long_cuts",
+)  # fmt: skip
 _SKIP_STATUS = ("is_live", "is_upcoming", "post_live")
 
 _YT_HOSTS = ("youtube.com", "www.youtube.com", "m.youtube.com")

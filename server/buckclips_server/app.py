@@ -18,7 +18,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
@@ -29,9 +29,10 @@ from pydantic import BaseModel, Field, ValidationError
 
 import buckclips
 from buckclips.autopilot import Video, Watch, WatchStore, feed_urls, new_watch_id
-from buckclips.config import CaptionStyleName, Settings, load_settings
+from buckclips.config import CaptionStyleName, SafeZoneName, Settings, load_settings
 from buckclips.ingest.errors import IngestError
 from buckclips.pipeline import Workspace
+from buckclips.render.captions import SAFE_ZONES
 from buckclips_server import projects
 from buckclips_server.autopilot import AutopilotScheduler
 from buckclips_server.jobs import (
@@ -78,22 +79,29 @@ class ModelsBody(BaseModel):
     package: str | None = Field(None, pattern=_MODEL)
 
 
-def write_user_models(path: Path | None, models: dict[str, str]) -> None:
-    """Set ``[models]`` entries in the user config file, keeping its comments."""
+def write_user_models(path: Path | None, models: dict[str, str], section: str = "models") -> None:
+    """Set entries of one table (``[models]`` by default) in the user config file,
+    keeping its comments."""
     import tomlkit
 
     from buckclips.config import default_user_config_path
 
     path = path or default_user_config_path()
     doc = tomlkit.parse(path.read_text()) if path.is_file() else tomlkit.document()
-    table = doc.get("models")
+    table = doc.get(section)
     if table is None:
         table = tomlkit.table()
-        doc["models"] = table
-    for role, model in models.items():
-        table[role] = model
+        doc[section] = table
+    for key, value in models.items():
+        table[key] = value
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(tomlkit.dumps(doc))
+
+
+class CaptionsBody(BaseModel):
+    """Caption settings the app can change; saved in the user config file."""
+
+    safe_zone: SafeZoneName
 
 
 class RunRequest(BaseModel):
@@ -113,6 +121,9 @@ class RunRequest(BaseModel):
     long_cuts: bool | None = Field(None, description="Also make 5-10 min long cuts.")
     #: A caption look, or "none" for no captions.
     caption_style: CaptionStyleName | Literal["none"] | None = None
+    safe_zone: SafeZoneName | None = Field(
+        None, description="Keep captions clear of these apps' buttons (shorts)."
+    )
 
 
 class LiveRequest(BaseModel):
@@ -146,6 +157,9 @@ class WatchOptions(BaseModel):
     preset: str | None = Field(None, max_length=40)
     clip_length: Literal["auto", "short", "medium", "long"] | None = None
     caption_style: CaptionStyleName | Literal["none"] | None = None
+    safe_zone: SafeZoneName | None = Field(
+        None, description="Keep captions clear of these apps' buttons (shorts)."
+    )
     llm: bool = True
     max_cost: float | None = Field(None, ge=0)
     language: str | None = Field(None, max_length=12)
@@ -523,7 +537,12 @@ def _router(state: ServerState) -> APIRouter:
                 "style": s.captions.style,
                 "script": s.captions.script,
                 "enabled": s.captions.enabled,
+                "safe_zone": s.captions.safe_zone,
+                "short_position": s.captions.short_position,
             },
+            # Covered edges of a 9:16 frame per app, as fractions (ADR 0033), for the
+            # editor's phone-frame overlay.
+            "safe_zones": {name: asdict(zone) for name, zone in SAFE_ZONES.items()},
             "transcribe": {"backend": s.transcribe.backend, "language": s.transcribe.language},
             "presets": detect_presets(),
             # What each stream type listens for, with the user's own weight overrides.
@@ -572,6 +591,13 @@ def _router(state: ServerState) -> APIRouter:
         except apikeys.KeyStoreUnavailableError as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"keys": apikeys.status()}
+
+    @r.put("/settings/captions")
+    def save_captions(body: CaptionsBody, _owner: OwnerDep) -> dict[str, Any]:
+        """Change caption settings (the safe zone); saved in the user config file."""
+        _local_only()
+        write_user_models(state.opts.user_config, {"safe_zone": body.safe_zone}, "captions")
+        return {"captions": {"safe_zone": body.safe_zone}}
 
     @r.put("/settings/models")
     def save_models(body: ModelsBody, _owner: OwnerDep) -> dict[str, Any]:

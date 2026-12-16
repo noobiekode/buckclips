@@ -56,6 +56,14 @@ What it changes, on shorts only:
 
 Google's and Meta's figures are drawn for ads, whose buttons are a little larger, so they err on the safe side. If you only post to TikTok, `safe_zone = "tiktok"` keeps captions lower (0.70 fits there). Long 16:9 clips are not affected.
 
+**In the app:**
+
+- **Settings → Captions on shorts** sets the default. Each choice shows a tiny phone with the covered edges shaded. New clips use it; re-render older ones to apply it.
+- **Create → Captions → Keep clear of** picks it for one run.
+- In the **clip editor**, **Show app buttons** (All, TikTok, Shorts, Reels) shades what that app covers on top of the clip, with mock buttons and description, so you can see why the captions sit where they do. The ✓ marks the app your setting keeps clear of.
+
+From the command line, `buckclips run --safe-zone tiktok <link>` sets it for one run. The API's `POST /runs`, Autopilot watches and the MCP tool `make_clips` take `safe_zone` too.
+
 ## Hindi and Hinglish (script)
 
 Hindi streams are transcribed in Devanagari, but most viewers of Indian gaming content read romanized Hinglish ("bhai ye kya ho gaya"). `captions.script` decides ([ADR 0022](decisions/0022-caption-script-and-transliteration.md)):

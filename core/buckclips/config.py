@@ -216,6 +216,11 @@ CaptionStyleName = Literal[
 ]  # fmt: skip
 
 
+# Apps whose buttons and text captions keep clear of on shorts (ADR 0033);
+# buckclips.render.captions.SAFE_ZONES has the covered edges of each.
+SafeZoneName = Literal["all", "tiktok", "shorts", "reels", "none"]
+
+
 class CaptionSettings(_Section):
     enabled: bool = Field(description="Burn captions into rendered clips.")
     style: CaptionStyleName = Field(description="Caption look.")
@@ -233,7 +238,7 @@ class CaptionSettings(_Section):
         description="Vertical centre of captions on shorts (fraction); moved into the "
         "safe zone if it falls outside.",
     )
-    safe_zone: Literal["all", "tiktok", "shorts", "reels", "none"] = Field(
+    safe_zone: SafeZoneName = Field(
         description="Keep captions and the hook clear of this platform's buttons and text "
         "on shorts (all = clear of every one)."
     )

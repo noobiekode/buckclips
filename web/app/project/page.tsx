@@ -144,6 +144,8 @@ function Project() {
           sourceDuration={data.duration}
           hasFacecam={!!data.facecam?.found}
           defaultStyle={settings.data?.captions.style}
+          safeZones={settings.data?.safe_zones}
+          safeZone={settings.data?.captions.safe_zone}
           onClose={() => setEditing(null)}
           onSaved={(rendering) => {
             setEditing(null);

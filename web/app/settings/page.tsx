@@ -6,6 +6,7 @@ import { useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
 import { Toast, useToast } from "@/components/Toast";
+import { SAFE_ZONE_OPTIONS, SafeZoneId, SafeZonePicker } from "@/components/SafeZones";
 
 const ROLES: { id: "bulk" | "rank" | "vision" | "package"; help: string }[] = [
   { id: "bulk", help: "Scores every candidate moment (cheap, many calls)" },
@@ -106,6 +107,7 @@ function LocalSettings() {
   const nav: [string, string, string | null][] = [
     ["#keys", "API keys", s ? (s.llm_ready ? "var(--ok)" : "var(--warn)") : null],
     ["#models", "AI models", null],
+    ["#captions", "Captions on shorts", null],
     ["#output", "Output", null],
     ["#system", "System check", systemOk == null ? null : systemOk ? "var(--ok)" : "var(--bad)"],
     ["#about", "About", null],
@@ -149,6 +151,7 @@ function LocalSettings() {
           )}
           {s && <KeysPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <ModelsPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
+          {s && <SafeZonePanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <OutputPanel s={s} />}
           <SystemPanel checks={doctor.data?.checks ?? null} error={doctor.error} onRefresh={async () => doctor.setData(await api.doctor(true))} />
           <div className="panel" id="about">
@@ -385,6 +388,44 @@ function ModelsPanel({ settings, onSaved, onToast }: { settings: SettingsView; o
           Save models
         </button>
       </div>
+    </div>
+  );
+}
+
+function SafeZonePanel({ settings, onSaved, onToast }: { settings: SettingsView; onSaved: () => void; onToast: (m: string, bad?: boolean) => void }) {
+  const [busy, setBusy] = useState(false);
+  const value = (settings.captions.safe_zone ?? "all") as SafeZoneId;
+
+  async function pick(id: SafeZoneId) {
+    if (id === value) return;
+    setBusy(true);
+    try {
+      await api.saveCaptions({ safe_zone: id });
+      onToast(id === "none" ? "Safe zone off" : `Captions keep clear of ${SAFE_ZONE_OPTIONS.find((o) => o.id === id)?.name}`);
+      onSaved();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel" id="captions">
+      <div className="panel-head">
+        <span className="icon-tile">
+          <Icon.Captions />
+        </span>
+        <div className="grow">
+          <h3>Captions on shorts</h3>
+          <p>
+            TikTok, YouTube Shorts and Instagram Reels cover the bottom and right of a Short with their buttons, name and
+            description. Captions and the hook move clear of the app you pick. Used for new clips; re-render older ones to apply it.
+          </p>
+        </div>
+      </div>
+      <span className="pref-label">Keep clear of</span>
+      <SafeZonePicker value={value} onChange={pick} zones={settings.safe_zones} disabled={busy} />
     </div>
   );
 }

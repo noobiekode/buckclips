@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, Clip, fileUrl, fmtTime, TranscriptWord } from "@/lib/api";
 import { CaptionStyles } from "./CaptionStyles";
+import { PhoneOverlay, SAFE_ZONE_OPTIONS, SafeZoneId, Zone } from "./SafeZones";
 
 interface Props {
   project: string;
@@ -11,6 +12,9 @@ interface Props {
   sourceDuration?: number | null;
   hasFacecam?: boolean;
   defaultStyle?: string;
+  /** Covered edges per app and the configured safe zone, for the phone-frame overlay. */
+  safeZones?: Record<string, Zone>;
+  safeZone?: SafeZoneId;
   onClose: () => void;
   onSaved: (rendering: boolean) => void;
   onError: (message: string) => void;
@@ -25,7 +29,7 @@ const LAYOUTS: { id: string; name: string; needsCam: boolean }[] = [
 const CONTEXT_S = 30; // transcript shown around the clip, to extend it
 
 /** Trim a clip by its words, change its text and look, then re-render it. */
-export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam = false, defaultStyle, onClose, onSaved, onError }: Props) {
+export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam = false, defaultStyle, safeZones, safeZone, onClose, onSaved, onError }: Props) {
   const plan = clip.plan!;
   const [tab, setTab] = useState<"trim" | "text" | "style">("trim");
   const [start, setStart] = useState(plan.start);
@@ -42,6 +46,7 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
   const [saving, setSaving] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
   const isShort = clip.format === "short_9x16";
+  const [overlay, setOverlay] = useState<SafeZoneId | null>(null);
   const win0 = Math.max(0, plan.start - CONTEXT_S);
   const win1 = Math.min(sourceDuration ?? Infinity, plan.end + CONTEXT_S);
 
@@ -144,7 +149,31 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                 Video not on disk; save and re-render to see it.
               </div>
             ) : (
-              <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail) : undefined} />
+              isShort ? (
+                <div className="phone-frame">
+                  <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail) : undefined} />
+                  {overlay && safeZones?.[overlay] && <PhoneOverlay zone={safeZones[overlay]} app={overlay} />}
+                </div>
+              ) : (
+                <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail) : undefined} />
+              )
+            )}
+            {isShort && safeZones && !clip.missing && (
+              <div className="overlay-bar" role="group" aria-label="Show what an app covers">
+                <span className="small dim">Show app buttons:</span>
+                {SAFE_ZONE_OPTIONS.filter((o) => o.id !== "none").map((o) => (
+                  <button
+                    key={o.id}
+                    className={`chip ${overlay === o.id ? "accent" : ""}`}
+                    style={{ cursor: "pointer" }}
+                    aria-pressed={overlay === o.id}
+                    onClick={() => setOverlay((v) => (v === o.id ? null : o.id))}
+                  >
+                    {o.id === "all" ? "All" : o.name.replace("YouTube ", "").replace("Instagram ", "")}
+                    {o.id === safeZone && " ✓"}
+                  </button>
+                ))}
+              </div>
             )}
             <div className="small dim">The preview shows the clip as last rendered. Changes appear after re-rendering.</div>
           </div>

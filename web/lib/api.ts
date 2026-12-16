@@ -1,3 +1,4 @@
+import type { SafeZoneId, Zone } from "@/components/SafeZones";
 // Client for the local buckclips API (/api/v1). Types mirror the server's JSON.
 
 export const API = (process.env.NEXT_PUBLIC_API_BASE ?? "") + "/api/v1";
@@ -196,7 +197,9 @@ export interface SettingsView {
   cost: { max_usd_per_run: number; confirm_above_usd: number };
   rank_enabled: boolean;
   render: { max_height: number; quality: string; short_layout: string };
-  captions: { style: string; script: string; enabled: boolean };
+  captions: { style: string; script: string; enabled: boolean; safe_zone?: SafeZoneId; short_position?: number };
+  /** Covered edges of a 9:16 frame per app, as fractions (ADR 0033). */
+  safe_zones?: Record<string, Zone>;
   transcribe: { backend: string; language: string };
   live: { manual_clip_s: number; rtmp_port: number; clip_while_live: boolean };
   keys_help: string;
@@ -268,6 +271,8 @@ export const api = {
   saveKey: (provider: string, value: string) =>
     request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "PUT", body: JSON.stringify({ value }) }),
   deleteKey: (provider: string) => request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "DELETE" }),
+  saveCaptions: (body: { safe_zone: SafeZoneId }) =>
+    request<{ captions: { safe_zone: SafeZoneId } }>("/settings/captions", { method: "PUT", body: JSON.stringify(body) }),
   saveModels: (body: { preset?: string } & Partial<Record<"bulk" | "rank" | "vision" | "package", string>>) =>
     request<{ models: Record<string, string> }>("/settings/models", { method: "PUT", body: JSON.stringify(body) }),
   doctor: (refresh = false) =>
@@ -358,6 +363,8 @@ export interface RunOptions {
   clip_length?: "auto" | "short" | "medium" | "long" | null;
   long_cuts?: boolean | null;
   caption_style?: string | null;
+  /** Keep shorts' captions clear of these apps' buttons; omitted = the setting. */
+  safe_zone?: SafeZoneId | null;
   llm?: boolean;
   max_cost?: number | null;
   language?: string | null;
