@@ -151,11 +151,11 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
             ) : (
               isShort ? (
                 <div className="phone-frame">
-                  <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail) : undefined} />
+                  <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video, clip.version)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined} />
                   {overlay && safeZones?.[overlay] && <PhoneOverlay zone={safeZones[overlay]} app={overlay} />}
                 </div>
               ) : (
-                <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail) : undefined} />
+                <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video, clip.version)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined} />
               )
             )}
             {isShort && safeZones && !clip.missing && (

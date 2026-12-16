@@ -91,3 +91,12 @@ def test_captions_can_be_turned_off_for_a_run() -> None:
 
     assert run_overrides(caption_style="none")["captions"] == {"enabled": False}
     assert run_overrides(caption_style="pop")["captions"] == {"style": "pop"}
+
+
+def test_every_provider_has_a_key_the_doctor_knows() -> None:
+    # A key saved in Settings must be the one the doctor and LiteLLM look for.
+    from buckclips.doctor import _PROVIDER_KEYS
+
+    for p in apikeys.PROVIDERS:
+        assert _PROVIDER_KEYS.get(p.id) == p.env, p.id
+    assert {"groq", "xai", "deepseek", "mistral"} <= {p.id for p in apikeys.PROVIDERS}

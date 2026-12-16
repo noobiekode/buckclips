@@ -60,6 +60,13 @@ PROVIDERS: tuple[Provider, ...] = (
     ),
     Provider("openai", "OpenAI", "OPENAI_API_KEY", "https://platform.openai.com/api-keys", None),
     Provider("openrouter", "OpenRouter", "OPENROUTER_API_KEY", "https://openrouter.ai/keys", None),
+    # Groq: fast, cheap hosted transcription (transcribe.api_model) and models.
+    Provider("groq", "Groq", "GROQ_API_KEY", "https://console.groq.com/keys", None),
+    Provider("xai", "xAI (Grok)", "XAI_API_KEY", "https://console.x.ai", None),
+    Provider(
+        "deepseek", "DeepSeek", "DEEPSEEK_API_KEY", "https://platform.deepseek.com/api_keys", None
+    ),
+    Provider("mistral", "Mistral", "MISTRAL_API_KEY", "https://console.mistral.ai/api-keys", None),
 )
 
 Source = Literal["keychain", "environment"]

@@ -28,8 +28,8 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
   const [copy, copied] = useCopy();
   const [playing, setPlaying] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
-  const video = fileUrl(project, clip.video);
-  const poster = clip.thumbnail ? fileUrl(project, clip.thumbnail) : undefined;
+  const video = fileUrl(project, clip.video, clip.version);
+  const poster = clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined;
   const tags = clip.hashtags.map((t) => `#${t}`).join(" ");
   const k = (what: string) => `${clip.video}:${what}`;
   const name = `${clip.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) || clip.id}.mp4`;

@@ -140,6 +140,7 @@ def test_project_list_and_detail(root: Path) -> None:
     assert items[0]["clip_count"] == 1
     d = c.get("/api/v1/projects/demo-1234").json()
     assert d["clips"][0]["video"] == "clips/s01/video.mp4"
+    assert d["clips"][0]["version"]  # changes per render, for cache-busting file URLs
     assert d["clips"][0]["missing"] is False
     assert d["clips"][0]["plan"]["start"] == 10
     assert c.get("/api/v1/projects/nope").status_code == 404

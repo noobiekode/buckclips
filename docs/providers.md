@@ -90,7 +90,7 @@ Typical spend with the defaults is a few US cents per hour of VOD. Most of it is
 
 ### API keys
 
-Keys are read from the environment, or from `.env` in the current directory (git-ignored; copy `.env.example`). They are never part of the settings, so `buckclips config show` can't print them. Provider errors sometimes quote a key back; buckclips redacts key values and key-shaped strings from every artifact, `llm_calls.jsonl`, log record and error message before it's written or shown (ADR 0020).
+Paste a key in the web app's **Settings → API keys** (saved in the system keychain, never a file) for Anthropic, Google Gemini, OpenAI, OpenRouter, Groq, xAI (Grok), DeepSeek or Mistral; Anthropic and Gemini can also switch every role at once. Keys are also read from the environment, or from `.env` in the current directory (git-ignored; copy `.env.example`); those win over saved keys. They are never part of the settings, so `buckclips config show` can't print them. Provider errors sometimes quote a key back; buckclips redacts key values and key-shaped strings from every artifact, `llm_calls.jsonl`, log record and error message before it's written or shown (ADR 0020).
 
 ### Adding a provider
 

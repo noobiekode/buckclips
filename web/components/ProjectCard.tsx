@@ -30,7 +30,7 @@ export function ProjectCard({ p, job, onDelete }: { p: ProjectSummary; job?: Job
         </button>
       )}
       <Link href={`/project/?id=${encodeURIComponent(p.id)}`} style={{ textDecoration: "none" }}>
-        <div className="thumb" style={p.thumbnail ? { backgroundImage: `url("${fileUrl(p.id, p.thumbnail)}")` } : undefined}>
+        <div className="thumb" style={p.thumbnail ? { backgroundImage: `url("${fileUrl(p.id, p.thumbnail, p.updated_at)}")` } : undefined}>
           {!p.thumbnail && (p.kind === "live" ? "◉" : "▶")}
           {!ready && <span className={`badge chip ${st.cls}`}>{st.label}</span>}
           {p.clip_count > 0 && !prog && (

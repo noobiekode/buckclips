@@ -174,6 +174,10 @@ def _clip_view(
         "fps": clip.fps,
         "video": prefix + clip.path,
         "thumbnail": (prefix + pkg.thumbnail) if pkg and pkg.thumbnail else None,
+        # Changes with every render and every repackaging (which redraws the
+        # thumbnail after the render): the UI adds it to file URLs so the new video
+        # and thumbnail are fetched instead of shown from the browser's cache.
+        "version": clip.key[:8] + (pkg.key[:8] if pkg else ""),
         "title": title,
         "caption": caption,
         "hashtags": tags,

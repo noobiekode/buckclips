@@ -60,7 +60,7 @@ Autopilot only runs while `buckclips serve` is running.
 
 ### Settings
 
-- **API keys.** Paste an Anthropic, Gemini, OpenAI or OpenRouter key. It is saved in your system keychain (Keychain on macOS), never in a file. Keys in environment variables or `.env` take precedence.
+- **API keys.** Paste an Anthropic, Gemini, OpenAI, OpenRouter, Groq, xAI (Grok), DeepSeek or Mistral key. A Groq key enables fast hosted transcription. It is saved in your system keychain (Keychain on macOS), never in a file. Keys in environment variables or `.env` take precedence.
 - **AI models.** Switch every model role to Claude or Gemini in one click, or set each role's model.
 - **Captions on shorts.** Which apps' buttons and text captions keep clear of, by default.
 - **Output.** Resolution, shorts layout, captions, transcription, live and the projects folder.

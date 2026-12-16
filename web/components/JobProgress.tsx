@@ -70,6 +70,10 @@ export function stageProgress(job: Job): { label: string; pct: number | null } {
 /** What a job is working on, in words: the project, link or kind. */
 export function jobTitle(job: Job): string {
   const src = job.params.source ?? job.params.url;
-  if (typeof src === "string" && src) return src.replace(/^https?:\/\/(www\.)?/, "");
+  if (typeof src === "string" && src) {
+    if (/^https?:\/\//.test(src)) return src.replace(/^https?:\/\/(www\.)?/, "");
+    // A file on this computer or an upload: its name, not the whole path.
+    if (!src.startsWith("upload:")) return src.split(/[\\/]/).filter(Boolean).pop() ?? src;
+  }
   return job.project ?? jobLabel(job);
 }

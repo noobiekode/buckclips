@@ -61,6 +61,8 @@ export interface Clip {
   fps: number;
   video: string;
   thumbnail: string | null;
+  /** Changes with every render; pass it to fileUrl so the browser refetches. */
+  version?: string;
   title: string;
   caption: string;
   hashtags: string[];
@@ -496,9 +498,10 @@ export interface PlanEdit {
   layout?: string;
 }
 
-export function fileUrl(project: string, path: string): string {
+export function fileUrl(project: string, path: string, version?: string | number): string {
   const parts = path.split("/").map(encodeURIComponent).join("/");
-  return `${API}/projects/${encodeURIComponent(project)}/files/${parts}`;
+  const v = version != null && version !== "" ? `?v=${encodeURIComponent(String(version))}` : "";
+  return `${API}/projects/${encodeURIComponent(project)}/files/${parts}${v}`;
 }
 
 export function fmtTime(seconds: number | null | undefined): string {

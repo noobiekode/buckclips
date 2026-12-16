@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **More AI providers in Settings → API keys:** Groq (fast hosted transcription), xAI (Grok), DeepSeek and Mistral, next to Anthropic, Gemini, OpenAI and OpenRouter.
 - **Alerts.** A Discord message, a Telegram message or a signed JSON webhook (for n8n, Zapier or a script) when a video's clips are ready, a run fails or a live session ends. Set up in Settings → Alerts with a test button; saved in the system keychain (ADR 0035, docs/alerts.md).
 - **Safe zones in the app.** Pick which apps captions keep clear of in **Settings → Captions on shorts** (the default) or per run in **Create → Captions**, each with a tiny phone showing what the app covers. The clip editor can shade what TikTok, Shorts or Reels cover on top of the clip, with mock buttons and description. `buckclips run --safe-zone`, `POST /runs`, Autopilot and the MCP tool `make_clips` take it too.
 - **Free local AI.** Pick and title clips with a model on your own computer: Ollama, LM Studio or any OpenAI-compatible server, with no key and no cost. **Settings → Free local AI** finds your models (and which can see pictures), tests one, and switches every role to it. Local models count as free in estimates and the spend cap, get a 16k context window on Ollama and must answer in the exact shape buckclips asks for (every field filled), and `buckclips doctor` checks the server. Settings shows the worst-case AI cost of an hour of video for the chosen models.
@@ -109,6 +110,8 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- After editing and re-rendering a clip, its card and editor kept showing the old video and thumbnail until the page was reloaded; clip files now carry a version that changes with every render.
+- Jobs started from a file on this computer showed the whole file path as their name in the sidebar and on Jobs; they now show the file name.
 - `buckclips doctor`: with no AI key, the hint now says where to add one (Settings → API keys or `.env`) and offers the free local AI option instead.
 - **Windows:** project files stored paths with backslashes, which broke the clip gallery's video links and staged downloads there; paths are now always written with `/`. ffprobe is found next to `ffmpeg.exe`, and the "ffmpeg not found" message gives the Windows install command. CI now runs the tests on Windows.
 - Hashtags in Hindi and other scripts kept their letters but lost vowel signs ("गेमिंग" became "गमग"); accented Latin letters are now plain ("pokémon" → "pokemon").
