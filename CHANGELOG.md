@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **AI agents (MCP):** `buckclips serve --mcp` also serves MCP over Streamable HTTP at `/mcp` (off by default, same Host/Origin checks, shares the app's projects and job queue). New tools: `check_setup`, `export_clip` (copy a clip's files to a folder) and `delete_project` (needs `confirm: true`). **Settings → AI agents (MCP)** shows the Claude Code command and the Claude Desktop / Cursor config for this computer with copy buttons (`GET /agents`), so it works from the desktop app too. `python -m buckclips_cli` runs the CLI.
 - **More AI providers in Settings → API keys:** Groq (fast hosted transcription), xAI (Grok), DeepSeek and Mistral, next to Anthropic, Gemini, OpenAI and OpenRouter.
 - **Alerts.** A Discord message, a Telegram message or a signed JSON webhook (for n8n, Zapier or a script) when a video's clips are ready, a run fails or a live session ends. Set up in Settings → Alerts with a test button; saved in the system keychain (ADR 0035, docs/alerts.md).
 - **Safe zones in the app.** Pick which apps captions keep clear of in **Settings → Captions on shorts** (the default) or per run in **Create → Captions**, each with a tiny phone showing what the app covers. The clip editor can shade what TikTok, Shorts or Reels cover on top of the clip, with mock buttons and description. `buckclips run --safe-zone`, `POST /runs`, Autopilot and the MCP tool `make_clips` take it too.

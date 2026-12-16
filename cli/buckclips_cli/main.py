@@ -795,6 +795,14 @@ def serve(
             "login: anyone who can reach it can use it.",
         ),
     ] = None,
+    mcp_http: Annotated[
+        bool,
+        typer.Option(
+            "--mcp",
+            help="Also serve MCP over HTTP at /mcp, for AI agents "
+            "(claude mcp add --transport http buckclips http://localhost:8765/mcp).",
+        ),
+    ] = False,
     dev_origin: Annotated[
         list[str] | None,
         typer.Option(
@@ -833,12 +841,15 @@ def serve(
         extra_origins=tuple(dev_origin or ()),
         hosts=hosts,
         app_url=f"http://127.0.0.1:{port}",
+        mcp_http=mcp_http,
     )
     url = f"http://127.0.0.1:{port}/"
     console.print(
         f"buckclips is running at [bold][link={url}]{url}[/][/]  [dim](Ctrl+C to stop)[/]"
     )
     console.print(f"[dim]Projects: {settings.paths.workspace_root.expanduser().resolve()}[/]")
+    if mcp_http:
+        console.print(f"[dim]MCP for AI agents: {url}mcp[/]")
     if open_page:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
     try:

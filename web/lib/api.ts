@@ -322,6 +322,7 @@ export const api = {
     request<Record<string, unknown>>(`/projects/${encodeURIComponent(project)}/plans/${clipId}${subQuery(sub)}`),
   settings: () => request<SettingsView>("/settings"),
   alerts: () => request<AlertsView>("/settings/alerts"),
+  agents: () => request<AgentsView>("/agents"),
   saveAlert: (channel: string, values: Record<string, string>) =>
     request<AlertsView>(`/settings/alerts/${channel}`, { method: "PUT", body: JSON.stringify({ values }) }),
   deleteAlert: (channel: string) => request<AlertsView>(`/settings/alerts/${channel}`, { method: "DELETE" }),
@@ -496,6 +497,12 @@ export interface PlanEdit {
   hashtags?: string[];
   caption_style?: string;
   layout?: string;
+}
+
+/** How an AI agent connects over MCP (GET /agents). */
+export interface AgentsView {
+  stdio: { command: string; args: string[]; env: Record<string, string> };
+  http: { enabled: boolean; url: string };
 }
 
 export function fileUrl(project: string, path: string, version?: string | number): string {

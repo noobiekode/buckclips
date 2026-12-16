@@ -33,6 +33,9 @@ into ready-to-post clips (9:16 shorts with captions, and 16:9 long cuts).
   scores and why each clip was picked.
 - edit_clip: change a clip's start/end (source seconds), title, description or hashtags,
   then it is re-rendered.
+- check_setup: whether FFmpeg, captions, transcription and AI keys are ready (with fixes).
+- export_clip: copy a clip's video, thumbnail and post text to a folder.
+- delete_project: only when the user asks, with confirm=true.
 Only clip content the user owns or has permission to use."""
 
 _POLL_S = 2.0
@@ -41,19 +44,36 @@ _POLL_S = 2.0
 class Clipper:
     """The state the tools share: settings, the project folder and the jobs."""
 
-    def __init__(self, config_path: Path | None = None) -> None:
+    def __init__(
+        self,
+        config_path: Path | None = None,
+        *,
+        root: Path | None = None,
+        jobs: JobManager | None = None,
+    ) -> None:
+        """Args:
+        config_path: Project config file.
+        root: The projects folder; from the settings when None.
+        jobs: An existing job manager to share (``buckclips serve --mcp``); when
+            None, the MCP server gets its own worker on the shared job store.
+        """
         self.config_path = config_path
-        settings = load_settings(config_path)
-        self.root = settings.paths.workspace_root.expanduser().resolve()
+        if root is None:
+            root = load_settings(config_path).paths.workspace_root.expanduser()
+        self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
-        store = SQLiteJobStore(self.root / ".buckclips" / "jobs.sqlite")
-        self.jobs = JobManager(
-            store, spaces=lambda _owner: self.root, config_path=config_path, lanes=("work",)
-        )
+        self.owns_jobs = jobs is None
+        if jobs is None:
+            store = SQLiteJobStore(self.root / ".buckclips" / "jobs.sqlite")
+            jobs = JobManager(
+                store, spaces=lambda _owner: self.root, config_path=config_path, lanes=("work",)
+            )
+        self.jobs = jobs
 
     def start(self) -> None:
         # recover=False: a `buckclips serve` may be running jobs from the same store.
-        self.jobs.start(recover=False)
+        if self.owns_jobs:
+            self.jobs.start(recover=False)
 
     def project(self, project_id: str) -> Workspace:
         root = self.root / project_id
@@ -107,11 +127,16 @@ class Clipper:
             await asyncio.sleep(_POLL_S)
 
 
-def build_mcp(config_path: Path | None = None) -> MCPServer:
-    """The MCP server with its tools (jobs start when the server runs)."""
+def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -> MCPServer:
+    """The MCP server with its tools (jobs start when the server runs).
+
+    Args:
+        config_path: Project config file.
+        clipper: Shared state (``buckclips serve --mcp`` passes its own job queue).
+    """
     from buckclips_server.app import PlanEdit, apply_edit
 
-    clipper = Clipper(config_path)
+    clipper = clipper or Clipper(config_path)
     server: MCPServer = MCPServer(name="buckclips", instructions=INSTRUCTIONS)
 
     def result(job: Job) -> dict[str, Any]:
@@ -265,6 +290,68 @@ def build_mcp(config_path: Path | None = None) -> MCPServer:
     def cancel_job(job: str) -> dict[str, Any]:
         """Stop a queued or running job (downloads and renders are killed)."""
         return {"cancelled": clipper.jobs.cancel(job)}
+
+    @server.tool()
+    def check_setup() -> dict[str, Any]:
+        """Is this computer ready to make clips? FFmpeg, captions, transcription and AI
+        keys, each with a fix when something is missing, plus the stream types."""
+        from buckclips.actions import detect_presets
+        from buckclips.doctor import run_checks
+
+        settings = load_settings(clipper.config_path)
+        checks = [
+            {"name": c.name, "status": c.status.value, "detail": c.detail, "fix": c.fix}
+            for c in run_checks(settings)
+        ]
+        return {
+            "ready": all(c["status"] != "fail" for c in checks),
+            "checks": checks,
+            "models": settings.models.model_dump(),
+            "stream_types": detect_presets(),
+            "projects_folder": str(clipper.root),
+        }
+
+    @server.tool()
+    def export_clip(project: str, clip: str, folder: str) -> dict[str, Any]:
+        """Copy a clip's video, thumbnail and post text (title, description, hashtags)
+        into a folder the user chose, e.g. ~/Desktop/clips. Returns the new paths."""
+        import shutil
+
+        ws = clipper.project(project)
+        found = next((c for c in clipper.clips(ws) if c["id"] == clip), None)
+        if found is None:
+            raise ValueError(f"no clip {clip!r} in {project}; call get_clips")
+        if found["missing"]:
+            raise ValueError(f"clip {clip!r} hasn't been rendered (or its file is gone)")
+        dest = Path(folder).expanduser().resolve()
+        dest.mkdir(parents=True, exist_ok=True)
+        stem = f"{project}-{clip}"
+        out: dict[str, Any] = {"folder": str(dest)}
+        video = dest / f"{stem}.mp4"
+        shutil.copy2(found["video"], video)
+        out["video"] = str(video)
+        if found["thumbnail"]:
+            thumb = dest / f"{stem}.jpg"
+            shutil.copy2(found["thumbnail"], thumb)
+            out["thumbnail"] = str(thumb)
+        text = dest / f"{stem}.txt"
+        text.write_text(f"{found['title']}\n\n{found['post_text']}\n", encoding="utf-8")
+        out["post_text"] = str(text)
+        return out
+
+    @server.tool()
+    def delete_project(project: str, confirm: bool = False) -> dict[str, Any]:
+        """Delete a project and all its files (source video, clips, plans). This can't be
+        undone: only call it when the user asked to delete this project, with confirm=true."""
+        import shutil
+
+        ws = clipper.project(project)
+        if not confirm:
+            raise ValueError("deleting can't be undone; ask the user, then pass confirm=true")
+        if clipper.jobs.store.list_jobs(5, project, LOCAL_OWNER, active_only=True):
+            raise ValueError("a job is working on this project; cancel it first")
+        shutil.rmtree(ws.root)
+        return {"deleted": project}
 
     server._buckclips = clipper  # type: ignore[attr-defined]  # for `run_mcp` and tests
     return server

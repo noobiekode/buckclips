@@ -167,5 +167,21 @@ Web apps need an MCP server they can reach on the internet. That is the hosted b
 | `list_caption_styles` | The caption looks, with a one-line description each |
 | `job_status` | A job's status and progress |
 | `cancel_job` | Cancel a job |
+| `check_setup` | Whether FFmpeg, captions, transcription and AI keys are ready, each with a fix, plus the stream types |
+| `export_clip` | Copy a clip's video, thumbnail and post text to a folder the user chose |
+| `delete_project` | Delete a project and its files; refuses unless called with `confirm: true` after the user asked |
 
-Planned ([ADR 0031](decisions/0031-open-source-desktop-app-and-mcp.md)): a Streamable HTTP transport for self-hosters, and tools for settings, caption styles, downloading clip files and deleting projects.
+### Easiest setup: Settings → AI agents
+
+The web app's **Settings → AI agents (MCP)** shows the exact command for Claude Code and the config block for Claude Desktop and Cursor, filled in for this computer (the right Python, projects folder and FFmpeg), with copy buttons. It's the same in the desktop app, where there's no `uv` or checkout to point at. The API behind it is `GET /agents`.
+
+### Over HTTP (`buckclips serve --mcp`)
+
+`buckclips serve --mcp` also serves MCP over Streamable HTTP at `/mcp`, on the same port as the app, sharing its projects and job queue:
+
+```bash
+uv run buckclips serve --mcp
+claude mcp add --transport http buckclips http://localhost:8765/mcp
+```
+
+It's off by default and answers only on this computer, behind the same Host and Origin checks as the rest of the local server, so a web page you have open can't use it. It has no login: don't publish the port. A hosted MCP with sign-in (for claude.ai and ChatGPT) belongs to buckclips Cloud.
