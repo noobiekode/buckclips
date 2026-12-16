@@ -113,6 +113,27 @@ def test_partial_status(ws: Workspace, settings: Settings) -> None:
     assert records["p"].status is StageStatus.PARTIAL
 
 
+def test_a_stage_can_ask_to_run_again_next_time(ws: Workspace, settings: Settings) -> None:
+    """For output that had to do without something temporary (a local model server)."""
+    calls: list[str] = []
+    again = True
+
+    def run(ctx: StageContext) -> None:
+        calls.append("r")
+        write_json_atomic(ctx.workspace.path("r.json"), {})
+        if again:
+            ctx.retry_next_run()
+
+    stage = Stage(name="r", run=run, outputs=("r.json",))
+    assert run_pipeline(ws, settings, [stage])["r"].status is StageStatus.DONE
+    run_pipeline(ws, settings, [stage])
+    assert calls == ["r", "r"]  # not cached while it keeps asking
+    again = False
+    run_pipeline(ws, settings, [stage])
+    run_pipeline(ws, settings, [stage])
+    assert calls == ["r", "r", "r"]  # satisfied on the third run, cached after
+
+
 def test_workspace_root_is_absolute(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Relative workspace roots broke ``relative_to`` on yt-dlp's absolute paths."""
     monkeypatch.chdir(tmp_path)

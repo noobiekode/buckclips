@@ -21,7 +21,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import BaseModel, Field
@@ -35,6 +35,13 @@ LIST_LIMIT = 12
 MAX_NEW_PER_CHECK = 3
 MIN_EVERY_MIN = 10
 DEFAULT_EVERY_MIN = 30
+#: How often a watch with ``live`` on asks whether the channel is live. One metadata
+#: request; frequent enough that a session starts within a few minutes of going live.
+LIVE_EVERY_MIN = 3
+_LIVE_SEEN_CAP = 100
+# yt-dlp's words for "this channel isn't streaming right now" (not an error).
+_OFFLINE_MARKERS = ("not currently live", "is offline", "is not live", "not live now",
+                    "will begin", "premieres in", "has ended")  # fmt: skip
 _SEEN_CAP = 500
 _HISTORY_CAP = 50
 #: Clip options a watch may carry (the server's run request validates the values).
@@ -118,6 +125,95 @@ def video_url(entry: dict[str, Any]) -> str | None:
     if key.startswith("youtube") or not key:
         return f"https://www.youtube.com/watch?v={vid}"
     return None
+
+
+def live_url(url: str) -> str | None:
+    """The page that shows a channel's current live stream, or None when the link can't
+    go live (a playlist, one tab other than live, another site).
+
+    YouTube channels answer at ``/live``; a Twitch channel's own page is its stream.
+    """
+    try:
+        feeds = feed_urls(url)
+    except IngestError:
+        return None
+    first = feeds[0]
+    if first.startswith("https://www.youtube.com/") and "/playlist" not in first:
+        base, _, tab = first.rpartition("/")
+        if tab in ("videos", "streams", "live", "featured"):
+            return f"{base}/live"
+        return None
+    if first.startswith("https://www.twitch.tv/"):
+        return first.split("/videos", 1)[0]
+    return None
+
+
+@dataclass(frozen=True)
+class LiveNow:
+    """A stream a watched channel is broadcasting right now."""
+
+    id: str
+    url: str
+    title: str
+
+
+LiveFn = Callable[[str, Settings], "LiveNow | None"]
+
+
+def live_now(url: str, settings: Settings) -> LiveNow | None:
+    """The channel's current live stream, or None when it isn't live.
+
+    Metadata only, one request. ``url`` is the channel link of a watch.
+
+    Raises:
+        IngestError: The link can't go live, the channel doesn't exist, or yt-dlp
+            failed for another reason (network, bot check).
+    """
+    import yt_dlp
+
+    from buckclips.ingest.ytdlp import _friendly_error, _QuietLogger, base_options
+
+    page = live_url(url)
+    if page is None:
+        raise IngestError(
+            "Only YouTube and Twitch channels can start live sessions.",
+            hint="Turn live recording off for this watch, or watch the channel's own link.",
+        )
+    opts = {**base_options(settings), "logger": _QuietLogger(), "skip_download": True,
+            "ignore_no_formats_error": True}  # fmt: skip
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.sanitize_info(ydl.extract_info(page, download=False, process=False))
+    except yt_dlp.utils.DownloadError as exc:
+        if any(m in str(exc).lower() for m in _OFFLINE_MARKERS):
+            return None
+        raise _friendly_error(exc) from exc
+    if not isinstance(info, dict):
+        return None
+    # /live can redirect to the stream's own page; follow it once for its details.
+    if info.get("_type") in ("url", "url_transparent") and info.get("url"):
+        try:
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                info = ydl.sanitize_info(
+                    ydl.extract_info(info["url"], download=False, process=False)
+                )
+        except yt_dlp.utils.DownloadError as exc:
+            if any(m in str(exc).lower() for m in _OFFLINE_MARKERS):
+                return None
+            raise _friendly_error(exc) from exc
+    if not isinstance(info, dict):
+        return None
+    status = info.get("live_status")
+    if status != "is_live" and not (status is None and info.get("is_live")):
+        return None
+    vid = str(info.get("id") or "")
+    if not vid:
+        return None
+    return LiveNow(
+        id=vid,
+        url=str(info.get("webpage_url") or page),
+        title=str(info.get("title") or info.get("fulltitle") or "Live stream"),
+    )
 
 
 # --- listing ----------------------------------------------------------------------------
@@ -229,6 +325,8 @@ class Clipped(BaseModel):
     at: str
     project: str | None = None
     job: str | None = None
+    #: "video" for a finished video Autopilot clipped, "live" for a live session it started.
+    kind: Literal["video", "live"] = "video"
 
 
 class Watch(BaseModel):
@@ -251,6 +349,20 @@ class Watch(BaseModel):
     last_hint: str | None = None
     seen: list[str] = Field(default_factory=list)
     history: list[Clipped] = Field(default_factory=list)
+    #: Start a live clipping session when the channel goes live (YouTube, Twitch).
+    live: bool = False
+    live_checked_at: str | None = None
+    live_error: str | None = None
+    #: Streams a live session was started for, so one stream starts one session.
+    live_seen: list[str] = Field(default_factory=list)
+
+    def live_due(self, now: datetime | None = None) -> bool:
+        if not (self.enabled and self.live):
+            return False
+        if self.live_checked_at is None:
+            return True
+        last = datetime.fromisoformat(self.live_checked_at)
+        return (now or _now()) - last >= timedelta(minutes=LIVE_EVERY_MIN)
 
     def due(self, now: datetime | None = None) -> bool:
         if not self.enabled:
@@ -269,7 +381,7 @@ class Watch(BaseModel):
         return _iso(last + timedelta(minutes=self.every_min))
 
     def public(self) -> dict[str, Any]:
-        data = self.model_dump(exclude={"seen", "owner"})
+        data = self.model_dump(exclude={"seen", "owner", "live_seen"})
         data["next_check_at"] = self.next_check_at()
         data["history"] = list(reversed(data["history"]))  # newest first
         return data
@@ -423,5 +535,55 @@ def check(
             -_SEEN_CAP:
         ]
         w.history = (w.history + queued)[-_HISTORY_CAP:]
+
+    return store.update(owner, watch_id, done)
+
+
+LiveStartFn = Callable[[Watch, LiveNow], tuple[str | None, str | None]]
+
+
+def check_live(
+    store: WatchStore,
+    owner: str,
+    watch_id: str,
+    settings: Settings,
+    start: LiveStartFn,
+    live_fn: LiveFn = live_now,
+) -> Watch | None:
+    """Ask whether a watched channel is live; start one live session per stream.
+
+    ``start`` begins a live session and returns ``(project id, job id)``; it may raise
+    (another session is already recording), and the stream is then tried again on the
+    next check. The stream's id is also remembered as seen, so its replay (the same
+    id on YouTube) isn't clipped a second time as a new video.
+    """
+    watch = store.get(owner, watch_id)
+    if watch is None or not watch.live:
+        return watch
+    error: str | None = None
+    started: Clipped | None = None
+    try:
+        now_live = live_fn(watch.url, settings)
+    except IngestError as exc:
+        now_live, error = None, exc.message
+    except Exception as exc:  # yt-dlp can raise anything; keep the schedule alive
+        now_live, error = None, f"Couldn't check whether the channel is live: {type(exc).__name__}"
+    if now_live is not None and now_live.id not in watch.live_seen:
+        try:
+            project, job = start(watch, now_live)
+        except Exception as exc:
+            error = f"Couldn't start recording “{now_live.title}”: {exc}"
+        else:
+            started = Clipped(video_id=now_live.id, title=now_live.title, url=now_live.url,
+                              at=_iso(_now()), project=project, job=job, kind="live")  # fmt: skip
+
+    def done(w: Watch) -> None:
+        w.live_checked_at = _iso(_now())
+        w.live_error = error
+        if started is not None:
+            w.live_seen = [*w.live_seen, started.video_id][-_LIVE_SEEN_CAP:]
+            if started.video_id not in w.seen:
+                w.seen = [*w.seen, started.video_id][-_SEEN_CAP:]
+            w.history = [*w.history, started][-_HISTORY_CAP:]
 
     return store.update(owner, watch_id, done)

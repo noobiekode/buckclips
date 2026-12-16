@@ -28,7 +28,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 import buckclips
-from buckclips.autopilot import Video, Watch, WatchStore, feed_urls, new_watch_id
+from buckclips.autopilot import (
+    LiveNow,
+    Video,
+    Watch,
+    WatchStore,
+    feed_urls,
+    live_url,
+    new_watch_id,
+)
 from buckclips.config import CaptionStyleName, Settings, load_settings
 from buckclips.ingest.errors import IngestError
 from buckclips.pipeline import Workspace
@@ -76,22 +84,40 @@ class ModelsBody(BaseModel):
     rank: str | None = Field(None, pattern=_MODEL)
     vision: str | None = Field(None, pattern=_MODEL)
     package: str | None = Field(None, pattern=_MODEL)
+    # Where local models run (Ollama, LM Studio, …); "" = the usual address.
+    api_base: str | None = Field(None, pattern=r"^(|https?://[A-Za-z0-9.\-\[\]:]+(/[\w./~-]*)?)$")
+    # The kind of server api_base is, so it never redirects the other kind.
+    api_base_kind: Literal["ollama", "openai"] | None = None
 
 
-def write_user_models(path: Path | None, models: dict[str, str]) -> None:
-    """Set ``[models]`` entries in the user config file, keeping its comments."""
+_PING_PROMPT = 'Reply with the JSON object {"ok": true} only.'
+
+
+class LocalModelsBody(BaseModel):
+    kind: Literal["ollama", "openai"] = "ollama"
+    api_base: str = Field("", pattern=r"^(|https?://[A-Za-z0-9.\-\[\]:]+(/[\w./~-]*)?)$")
+
+
+class LocalTestBody(BaseModel):
+    model: str = Field(pattern=_MODEL)
+    api_base: str | None = Field(None, pattern=r"^(|https?://[A-Za-z0-9.\-\[\]:]+(/[\w./~-]*)?)$")
+
+
+def write_user_models(path: Path | None, models: dict[str, str], section: str = "models") -> None:
+    """Set entries of one table (``[models]`` by default) in the user config file,
+    keeping its comments."""
     import tomlkit
 
     from buckclips.config import default_user_config_path
 
     path = path or default_user_config_path()
     doc = tomlkit.parse(path.read_text()) if path.is_file() else tomlkit.document()
-    table = doc.get("models")
+    table = doc.get(section)
     if table is None:
         table = tomlkit.table()
-        doc["models"] = table
-    for role, model in models.items():
-        table[role] = model
+        doc[section] = table
+    for key, value in models.items():
+        table[key] = value
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(tomlkit.dumps(doc))
 
@@ -159,12 +185,14 @@ class WatchCreate(BaseModel):
     options: WatchOptions = Field(default_factory=WatchOptions)
     every_min: int = Field(30, ge=10, le=24 * 60, description="Minutes between checks.")
     backfill: int = Field(0, ge=0, le=3, description="Also clip this many of the newest now.")
+    live: bool = Field(False, description="Start a live session when the channel goes live.")
 
 
 class WatchUpdate(BaseModel):
     enabled: bool | None = None
     every_min: int | None = Field(None, ge=10, le=24 * 60)
     options: WatchOptions | None = None
+    live: bool | None = None
 
 
 class PlanEdit(BaseModel):
@@ -315,7 +343,12 @@ class ServerState:
         self.autopilot: AutopilotScheduler | None = None
         if opts.allow_autopilot:
             watches = WatchStore(self.workspace_root / ".buckclips" / "autopilot.json")
-            self.autopilot = AutopilotScheduler(watches, self.settings, self._autopilot_run)
+            self.autopilot = AutopilotScheduler(
+                watches,
+                self.settings,
+                self._autopilot_run,
+                start_live=self._autopilot_live if opts.allow_live else None,
+            )
 
     def _autopilot_run(self, watch: Watch, video: Video) -> tuple[str | None, str | None]:
         """Queue a run for a new video of a watched channel: (project id, job id)."""
@@ -325,6 +358,17 @@ class ServerState:
         except HTTPException as exc:
             raise RuntimeError(str(exc.detail)) from exc
         return out.get("project"), out.get("id")
+
+    def _autopilot_live(self, watch: Watch, stream: LiveNow) -> tuple[str | None, str | None]:
+        """Start a live session for a watched channel that just went live: (None, job id).
+
+        The session's project is made by the job once recording starts.
+        """
+        active = self.store.list_jobs(20, None, watch.owner, active_only=True)
+        if any(j.kind == "live" for j in active):
+            raise RuntimeError("another live session is already recording")
+        job = self.jobs.submit("live", LiveRequest(url=stream.url).model_dump(), None, watch.owner)
+        return None, job.id
 
     @property
     def store(self) -> JobStore:
@@ -495,14 +539,18 @@ def _router(state: ServerState) -> APIRouter:
     def settings_view(owner: OwnerDep) -> dict[str, Any]:
         """The settings the UI shows, and whether each model role has a key."""
         from buckclips.actions import detect_presets, preset_weights
+        from buckclips.detect.rank import estimate_per_hour
+        from buckclips.providers import local as local_ai
         from buckclips.providers.llm import provider_ready
 
         s = state.settings()
         roles = {}
         for role in ("bulk", "rank", "vision", "package"):
             model = getattr(s.models, role)
-            ok, missing = provider_ready(model)
-            roles[role] = {"model": model, "ready": ok, "missing": missing}
+            ok, missing = provider_ready(model, s)
+            roles[role] = {
+                "model": model, "ready": ok, "missing": missing, "local": local_ai.is_local(model)
+            }  # fmt: skip
         local = state.opts.allow_local_paths
         from buckclips import apikeys
 
@@ -511,7 +559,17 @@ def _router(state: ServerState) -> APIRouter:
             "keychain": apikeys.keychain_available() if local else False,
             "workspace_root": str(state.space(owner)) if local else None,
             "models": roles,
-            "llm_ready": all(v["ready"] for v in roles.values()),
+            # Ranking and titles need bulk, rank and package. Frame review (vision) is an
+            # extra that is skipped with a note when its model isn't available, so a
+            # text-only local setup is ready.
+            "llm_ready": all(roles[r]["ready"] for r in ("bulk", "rank", "package")),
+            # Worst-case AI cost of an hour of video with these models (local = free).
+            "cost_per_hour_usd": estimate_per_hour(s)["total_usd"],
+            "local_ai": (
+                {"api_base": s.local.api_base, "api_base_kind": s.local.api_base_kind}
+                if local
+                else None
+            ),
             "cost": s.cost.model_dump(mode="json"),
             "rank_enabled": s.detect.rank.enabled,
             "render": {
@@ -592,10 +650,81 @@ def _router(state: ServerState) -> APIRouter:
             value = getattr(body, role)
             if value:
                 models[role] = value.strip()
-        if not models:
+        if not models and body.api_base is None:
             raise HTTPException(422, "nothing to change")
-        write_user_models(state.opts.user_config, models)
+        if models:
+            write_user_models(state.opts.user_config, models)
+        if body.api_base is not None:
+            saved = {"api_base": body.api_base.strip(), "api_base_kind": body.api_base_kind or ""}
+            write_user_models(state.opts.user_config, saved, "local")
         return {"models": models}
+
+    # A POST, not a GET: it makes this server call the address it is given, and only
+    # non-GET requests are refused from other origins (a web page could otherwise aim it).
+    @r.post("/settings/local-models")
+    def local_models(body: LocalModelsBody, _owner: OwnerDep) -> dict[str, Any]:
+        """The models a local server (Ollama, LM Studio, …) has, for picking one."""
+        from buckclips.providers import local as local_ai
+
+        _local_only()
+        kind = body.kind
+        base = body.api_base.strip().rstrip("/") or local_ai.base_url(kind, state.settings())
+        if not re.match(r"^https?://", base):
+            raise HTTPException(422, "the address must start with http:// or https://")
+        try:
+            found = local_ai.list_models(kind, base)
+        except (OSError, ValueError):
+            return {"base": base, "running": False, "models": [],
+                    "problem": f"Nothing is answering at {base}."}  # fmt: skip
+        return {"base": base, "running": True, "problem": None,
+                "models": [m.__dict__ for m in found]}  # fmt: skip
+
+    @r.post("/settings/local-test")
+    def local_test(body: LocalTestBody, _owner: OwnerDep) -> dict[str, Any]:
+        """Ask a local model for a tiny JSON reply: does it answer, and how fast."""
+        import litellm
+
+        from buckclips.providers import local as local_ai
+        from buckclips.providers.llm import extract_json
+        from buckclips.redact import redact
+
+        _local_only()
+        if not local_ai.is_local(body.model):
+            raise HTTPException(422, "not a local model (ollama_chat/, lm_studio/, hosted_vllm/)")
+        s = state.settings()
+        if body.api_base:
+            s = s.model_copy(
+                update={
+                    "local": s.local.model_copy(
+                        update={
+                            "api_base": body.api_base,
+                            "api_base_kind": local_ai.kind_of(body.model) or "",
+                        }
+                    )
+                }
+            )
+        opts = {**local_ai.call_options(body.model, s), "timeout": 300}
+        t0 = time.monotonic()
+        try:
+            resp = litellm.completion(
+                model=body.model,
+                messages=[{"role": "system", "content": _PING_PROMPT},
+                          {"role": "user", "content": "Are you there?"}],
+                max_tokens=40, drop_params=True, **opts,
+            )  # fmt: skip
+            text = resp.choices[0].message.content or ""
+            seconds = round(time.monotonic() - t0, 1)
+            try:
+                extract_json(text)
+                json_ok = True
+            except ValueError:
+                json_ok = False
+        except Exception as exc:
+            return {"ok": False, "seconds": round(time.monotonic() - t0, 1),
+                    "error": redact(str(exc))[:400]}  # fmt: skip
+        return {"ok": True, "seconds": seconds, "json": json_ok,
+                "note": None if json_ok else "It answered, but not with clean JSON: a "
+                "bigger model will pick clips more reliably."}  # fmt: skip
 
     def _local_only() -> None:
         if not state.opts.allow_local_paths:
@@ -803,6 +932,14 @@ def _router(state: ServerState) -> APIRouter:
             raise HTTPException(404, "no such watch")
         return watch
 
+    def _check_live_ok(url: str) -> None:
+        if not _pilot().live_enabled:
+            raise HTTPException(403, "Live sessions aren't available here.")
+        if live_url(url) is None:
+            raise HTTPException(
+                422, "Only YouTube and Twitch channels can start live sessions by themselves."
+            )
+
     def _check_options(options: WatchOptions) -> dict[str, Any]:
         if options.preset is not None:
             from buckclips.actions import detect_presets
@@ -828,6 +965,8 @@ def _router(state: ServerState) -> APIRouter:
         for existing in pilot.store.list(owner):
             if feed_urls(existing.url) == feeds:
                 raise HTTPException(409, "You're already watching this channel.")
+        if body.live:
+            _check_live_ok(url)
         watch = Watch(
             id=new_watch_id(),
             owner=owner,
@@ -835,6 +974,7 @@ def _router(state: ServerState) -> APIRouter:
             options=_check_options(body.options),
             every_min=body.every_min,
             backfill=body.backfill,
+            live=body.live,
             created_at=time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
         )
         pilot.store.add(watch)
@@ -844,8 +984,10 @@ def _router(state: ServerState) -> APIRouter:
 
     @r.put("/autopilot/{watch_id}")
     def update_watch(watch_id: str, body: WatchUpdate, owner: OwnerDep) -> dict[str, Any]:
-        _watch(owner, watch_id)
+        current = _watch(owner, watch_id)
         options = _check_options(body.options) if body.options is not None else None
+        if body.live:
+            _check_live_ok(current.url)
 
         def change(w: Watch) -> None:
             if body.enabled is not None:
@@ -854,6 +996,9 @@ def _router(state: ServerState) -> APIRouter:
                 w.every_min = body.every_min
             if options is not None:
                 w.options = options
+            if body.live is not None:
+                w.live = body.live
+                w.live_error = None
 
         updated = _pilot().store.update(owner, watch_id, change)
         if updated is None:

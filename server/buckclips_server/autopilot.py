@@ -3,6 +3,8 @@
 A background thread wakes every :data:`TICK_S` seconds and checks each watch that
 is due. Checks only list a channel (metadata, a few entries); the clipping itself
 is an ordinary run job, queued through the same validation as ``POST /runs``.
+Watches with ``live`` on are also asked every few minutes whether the channel is
+live; a new stream starts an ordinary live session job.
 """
 
 from __future__ import annotations
@@ -11,7 +13,18 @@ import logging
 import threading
 from collections.abc import Callable
 
-from buckclips.autopilot import ListFn, QueueFn, Watch, WatchStore, check, list_channel
+from buckclips.autopilot import (
+    ListFn,
+    LiveFn,
+    LiveStartFn,
+    QueueFn,
+    Watch,
+    WatchStore,
+    check,
+    check_live,
+    list_channel,
+    live_now,
+)
 from buckclips.config import Settings
 
 log = logging.getLogger(__name__)
@@ -29,11 +42,15 @@ class AutopilotScheduler:
         queue: QueueFn,
         list_fn: ListFn = list_channel,
         tick_s: float = TICK_S,
+        start_live: LiveStartFn | None = None,
+        live_fn: LiveFn = live_now,
     ) -> None:
         self.store = store
         self._settings = settings
         self._queue = queue
         self._list = list_fn
+        self._start_live = start_live
+        self._live = live_fn
         self._tick = tick_s
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -61,10 +78,24 @@ class AutopilotScheduler:
                 return self.store.get(owner, watch_id)
             self._busy.add(key)
         try:
-            return check(self.store, owner, watch_id, self._settings(), self._queue, self._list)
+            watch = check(self.store, owner, watch_id, self._settings(), self._queue, self._list)
+            if watch is not None and watch.live:
+                watch = self._check_live(owner, watch_id) or watch
+            return watch
         finally:
             with self._busy_lock:
                 self._busy.discard(key)
+
+    @property
+    def live_enabled(self) -> bool:
+        """Whether watches can start live sessions here."""
+        return self._start_live is not None
+
+    def _check_live(self, owner: str, watch_id: str) -> Watch | None:
+        if self._start_live is None:
+            return None
+        return check_live(self.store, owner, watch_id, self._settings(), self._start_live,
+                          self._live)  # fmt: skip
 
     def run_due(self) -> int:
         """Check every due watch once; returns how many were checked."""
@@ -73,7 +104,19 @@ class AutopilotScheduler:
             if self._stop.is_set():
                 break
             if watch.due():
-                self.check_now(watch.owner, watch.id)
+                self.check_now(watch.owner, watch.id)  # includes the live check
+                checked += 1
+            elif watch.live_due():
+                key = (watch.owner, watch.id)
+                with self._busy_lock:
+                    if key in self._busy:
+                        continue
+                    self._busy.add(key)
+                try:
+                    self._check_live(watch.owner, watch.id)
+                finally:
+                    with self._busy_lock:
+                        self._busy.discard(key)
                 checked += 1
         return checked
 

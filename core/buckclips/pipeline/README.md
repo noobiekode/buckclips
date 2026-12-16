@@ -16,7 +16,7 @@ records = run_pipeline(ws, settings, STAGES, force={"render"}, progress=print)
 | `Workspace` | A project directory. `path(rel)` resolves artifact paths and refuses ones that escape the workspace. Also loads and saves `manifest.json`. |
 | `make_project_id(source, title)` | A stable, filesystem-safe id: a slug plus 8 hex characters of a hash. |
 | `Stage` | Declares `name`, `run`, `inputs`, `outputs`, `config_sections` and `version`. |
-| `StageContext` | Passed to `run`. Provides `workspace`, `settings`, `progress(fraction, message)`, `warn(msg)` and `mark_partial(reason)`. |
+| `StageContext` | Passed to `run`. Provides `workspace`, `settings`, `progress(fraction, message)`, `warn(msg)`, `mark_partial(reason)` and `retry_next_run()` (run again next time, for output that had to do without something temporary). |
 | `run_pipeline(...)` | Runs stages in order, with caching, progress events and failure bookkeeping. Raises `PipelineError`. |
 | `ProgressEvent` / `ProgressKind` | Typed progress updates for front-ends. |
 | `write_model`, `read_model`, `write_json_atomic` | Atomic artifact I/O. |

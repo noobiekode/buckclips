@@ -37,3 +37,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0031](0031-open-source-desktop-app-and-mcp.md) | The desktop app is part of the open-source edition; the MCP server grows |
 | [0032](0032-caption-style-gallery.md) | Caption style gallery: more looks, a per-word box layer, real previews |
 | [0033](0033-caption-safe-zones.md) | Caption safe zones: keep text clear of TikTok, Shorts and Reels buttons |
+| [0034](0034-live-autopilot.md) | Autopilot starts a live session when a watched channel goes live |

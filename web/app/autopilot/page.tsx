@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { api, CAPTION_STYLES, fmtAgo, PRESET_LABELS, RunOptions, Watch } from "@/lib/api";
 import { useLoad } from "@/lib/hooks";
+import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
 import { HintText } from "@/components/HintText";
 import { Toast, useToast } from "@/components/Toast";
@@ -47,6 +48,10 @@ export default function Autopilot() {
   const [style, setStyle] = useState("");
   const [every, setEvery] = useState(30);
   const [backfill, setBackfill] = useState(false);
+  const [live, setLive] = useState(false);
+  const { health } = useSession();
+  const canLive = health?.features.live !== false;
+  const liveCapable = (link: string) => /^https?:\/\/(www\.|m\.)?(youtube\.com\/(@|channel\/|c\/|user\/)|twitch\.tv\/)/i.test(link.trim());
   const [adding, setAdding] = useState(false);
   const [checking, setChecking] = useState<string | null>(null);
   const list = watches.data?.watches ?? [];
@@ -70,6 +75,7 @@ export default function Autopilot() {
         url: url.trim(),
         every_min: every,
         backfill: backfill ? 1 : 0,
+        live: canLive && live,
         options: { preset, clip_length: length, caption_style: style || null },
       });
       setUrl("");
@@ -97,6 +103,16 @@ export default function Autopilot() {
       showToast(e instanceof Error ? e.message : String(e), true);
     } finally {
       setChecking(null);
+    }
+  };
+
+  const toggleLive = async (w: Watch) => {
+    try {
+      await api.updateWatch(w.id, { live: !w.live });
+      await watches.reload();
+      showToast(w.live ? "Live recording off" : "Live recording on: checks every 3 minutes");
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : String(e), true);
     }
   };
 
@@ -214,6 +230,26 @@ export default function Autopilot() {
           </div>
           <button className={`toggle ${backfill ? "on" : ""}`} role="switch" aria-checked={backfill} onClick={() => setBackfill((v) => !v)} />
         </div>
+        {canLive && (
+          <div className="setting-row tile">
+            <div className="grow">
+              <b>Record live streams too</b>
+              <span>
+                {url.trim() && !liveCapable(url)
+                  ? "Works with YouTube and Twitch channel links."
+                  : "When the channel goes live, buckclips starts a live session by itself and clips during the stream."}
+              </span>
+            </div>
+            <button
+              className={`toggle ${live ? "on" : ""}`}
+              role="switch"
+              aria-checked={live}
+              aria-label="Record live streams too"
+              disabled={!!url.trim() && !liveCapable(url)}
+              onClick={() => setLive((v) => !v)}
+            />
+          </div>
+        )}
       </div>
 
       <h2>Watching</h2>
@@ -237,6 +273,7 @@ export default function Autopilot() {
                   ) : (
                     <span className="chip">Paused</span>
                   )}
+                  {w.enabled && w.live && <span className="chip live">Live on</span>}
                 </div>
                 <div className="small faint ellipsis">
                   <a href={w.url} target="_blank" rel="noreferrer" className="link">
@@ -256,6 +293,11 @@ export default function Autopilot() {
                 <button className="btn small" onClick={() => checkNow(w)} disabled={checking === w.id}>
                   {checking === w.id ? "Checking…" : "Check now"}
                 </button>
+                {canLive && liveCapable(w.url) && (
+                  <button className="btn small ghost" onClick={() => toggleLive(w)} aria-pressed={w.live}>
+                    {w.live ? "Live off" : "Live on"}
+                  </button>
+                )}
                 <button className="btn small ghost" onClick={() => toggle(w)}>
                   {w.enabled ? "Pause" : "Resume"}
                 </button>
@@ -277,13 +319,26 @@ export default function Autopilot() {
             <div className="tiny faint" style={{ marginTop: 10 }}>
               {w.last_checked_at ? `Checked ${fmtAgo(w.last_checked_at)}` : "Not checked yet"}
               {w.enabled && w.next_check_at && ` · next check ${until(w.next_check_at)}`}
+              {w.enabled && w.live && (w.live_checked_at ? ` · live checked ${fmtAgo(w.live_checked_at)}` : " · live check soon")}
             </div>
+            {w.live && w.live_error && (
+              <div className="notice warn" style={{ marginTop: 10 }}>
+                <b>Live: </b>
+                {w.live_error}
+              </div>
+            )}
             {w.history.length > 0 && (
               <ul className="watch-history">
                 {w.history.slice(0, 5).map((h) => (
                   <li key={h.video_id + h.at}>
+                    {h.kind === "live" && <span className="chip live">LIVE</span>}
                     <span className="ellipsis grow">{h.title}</span>
                     <span className="tiny faint">{fmtAgo(h.at)}</span>
+                    {h.kind === "live" && (
+                      <Link href="/live/" className="btn small ghost">
+                        Watch
+                      </Link>
+                    )}
                     {h.project && (
                       <Link href={`/project/?id=${encodeURIComponent(h.project)}`} className="btn small ghost">
                         Open
