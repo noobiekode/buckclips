@@ -37,6 +37,7 @@ from buckclips.providers import (
     ProviderError,
     ProviderUnavailableError,
     meter_from,
+    provider_configured,
     provider_ready,
 )
 from buckclips.render.romanize import romanize_word
@@ -54,11 +55,13 @@ def _key(plan: EditPlan, render_key: str, settings: Settings) -> str:
     """Changes when the clip, its metadata, the settings or the model's availability do.
 
     Availability matters: a clip packaged by the fallback must be redone once a key
-    is added.
+    is added. A local model counts as available whether or not its server is running
+    (:func:`provider_configured`), so stopping it doesn't redo finished clips;
+    :func:`_upgradable` covers the other direction.
     """
     blob = json.dumps(
         {
-            "model_ready": provider_ready(settings.models.package, settings)[0],
+            "model_ready": provider_configured(settings.models.package, settings),
             "render": render_key,
             "metadata": plan.metadata.model_dump(mode="json"),
             "package": settings.section_dump("package")["package"],
@@ -149,11 +152,16 @@ def _run(ctx: StageContext) -> None:
 
     plans: dict[str, EditPlan] = {}
     todo: list[tuple[EditPlan, Candidate | None]] = []
+    upgrade = _upgradable(settings)  # a local model is back: redo fallback titles
     for clip in rendered.clips:
         plan = read_model(ws.path(index[clip.id].path), EditPlan)
         plans[clip.id] = plan
         old = previous.get(clip.id)
-        if old is None or old.key != _key(plan, clip.key, settings):
+        if (
+            old is None
+            or old.key != _key(plan, clip.key, settings)
+            or (upgrade and old.source == "fallback")
+        ):
             todo.append((plan, cands.get(plan.provenance.candidate_id) if plan.provenance
                          else None))  # fmt: skip
 
@@ -173,6 +181,8 @@ def _run(ctx: StageContext) -> None:
             texts = _llm_text(ctx, llm, todo, header, pt.language_rule(language, romanized))
         else:
             result.notes.append(f"Titles use the simple fallback: {why}")
+            if llm.may_return("package"):
+                ctx.retry_next_run()
 
     tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
     total = max(1, len(rendered.clips))
@@ -180,7 +190,7 @@ def _run(ctx: StageContext) -> None:
         plan = plans[clip.id]
         key = _key(plan, clip.key, settings)
         old = previous.get(clip.id)
-        if old is not None and old.key == key:
+        if old is not None and old.key == key and not (upgrade and old.source == "fallback"):
             result.clips.append(old)
             continue
         ctx.progress(0.3 + 0.7 * n / total, f"packaging {clip.id}")
@@ -233,8 +243,17 @@ def _run(ctx: StageContext) -> None:
     build_gallery(ws)
 
 
+def _upgradable(settings: Settings) -> bool:
+    """Whether clips packaged by the fallback should be redone now: the package model
+    is a local one (free to ask again) and its server answers."""
+    from buckclips.providers import local
+
+    model = settings.models.package
+    return local.is_local(model) and provider_ready(model, settings)[0]
+
+
 def _package_key(settings: Settings) -> object:
-    return {"package_ready": provider_ready(settings.models.package, settings)[0]}
+    return {"package_ready": provider_configured(settings.models.package, settings)}
 
 
 PACKAGE = Stage(

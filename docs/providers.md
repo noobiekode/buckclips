@@ -68,7 +68,7 @@ Settings (`[local]`):
 Good to know:
 
 - **Free.** Local models count as $0 in the cost estimate and the spend cap, and Settings shows "Free" for an hour of video.
-- **Ready** means the server answers; `buckclips doctor` checks it. If the server isn't running, clips are still found from signals, as without a key.
+- **Ready** means the server answers; `buckclips doctor` checks it. If the server isn't running, clips are still found from signals, as without a key, and buckclips asks the model again on the next run of that video. Stopping the server later never redoes clips that are already finished.
 - **Answers in the right shape.** Ollama is held to each reply's JSON Schema with every field required, so even small models return usable scores, hooks and reasons instead of `{}` or empty fields.
 - **Quality and speed.** Tested with `gemma3:4b` on an Apple Silicon Mac: ranking a 10-minute video (scoring, comparing, frame review) took about 1–2 minutes, at $0. Small models pick clips noticeably less well than Claude or Gemini and sometimes rank only a few of the candidates; an hour-long stream takes several minutes. Bigger models (14B–32B) close much of the gap if your computer has the memory. You can mix: a local model for `bulk` and `package` (most of the calls), and a hosted model for `rank`.
 - **Vision** needs a model that can see pictures (gemma3, qwen2.5vl, llava, llama3.2-vision, minicpm-v). Without one, keep a hosted model for `vision`, or turn the frame review off with `detect.rank.vision = false`.

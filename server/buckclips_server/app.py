@@ -533,7 +533,10 @@ def _router(state: ServerState) -> APIRouter:
             "keychain": apikeys.keychain_available() if local else False,
             "workspace_root": str(state.space(owner)) if local else None,
             "models": roles,
-            "llm_ready": all(v["ready"] for v in roles.values()),
+            # Ranking and titles need bulk, rank and package. Frame review (vision) is an
+            # extra that is skipped with a note when its model isn't available, so a
+            # text-only local setup is ready.
+            "llm_ready": all(roles[r]["ready"] for r in ("bulk", "rank", "package")),
             # Worst-case AI cost of an hour of video with these models (local = free).
             "cost_per_hour_usd": estimate_per_hour(s)["total_usd"],
             "local_ai": (

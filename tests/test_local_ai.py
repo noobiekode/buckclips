@@ -231,3 +231,51 @@ def test_strict_schema_requires_every_field() -> None:
     assert item["properties"]["reason"]["minLength"] == 1  # "" is not an answer
     assert {"type": "null"} in item["properties"]["hook"]["anyOf"]  # may still be null
     assert "required" not in Rerank.model_json_schema()["$defs"]["RankItem"]["properties"]
+
+
+def test_stopping_the_server_does_not_invalidate_finished_work(
+    ollama: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cache keys ask "is it set up", not "is it answering": quitting Ollama used to
+    rebuild plans and replace AI titles with fallback ones on the next render."""
+    from buckclips.detect.rank import _keys_present
+    from buckclips.package.stage import _package_key, _upgradable
+    from buckclips.providers import provider_configured
+    from buckclips.render.plan import _plan_settings
+
+    monkeypatch.chdir(tmp_path)  # no ./.env from the checkout
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    models = {r: "ollama_chat/qwen3:8b" for r in ("bulk", "rank", "vision", "package")}
+    up, down = _settings(ollama, **models), _settings("http://127.0.0.1:9", **models)
+    assert provider_ready("ollama_chat/qwen3:8b", down)[0] is False  # really not answering
+    assert provider_configured("ollama_chat/qwen3:8b", down) is True
+    assert _keys_present(up) == _keys_present(down)
+    assert _package_key(up) == _package_key(down)
+    assert _plan_settings(up) == _plan_settings(down)
+    # The other direction: fallback titles are redone once the server is back.
+    assert _upgradable(up) and not _upgradable(down)
+    # Hosted models keep following their key.
+    assert provider_configured("anthropic/claude-haiku-5-5", _settings(ollama)) is False
+
+
+def test_a_text_only_local_setup_counts_as_ready(
+    ollama: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """No vision model and no hosted key: ranking and titles work, so the app must not
+    say "No AI key yet"."""
+    monkeypatch.chdir(tmp_path)  # no ./.env from the checkout
+    for var in ("ANTHROPIC_API_KEY", "OLLAMA_API_BASE"):
+        monkeypatch.delenv(var, raising=False)
+    c = TestClient(
+        create_app(workspace_root=tmp_path / "ws", ui_dir=None, start_jobs=False,
+                   user_config=tmp_path / "config.toml"),
+        base_url="http://127.0.0.1:8765",
+    )  # fmt: skip
+    text = "ollama_chat/qwen3:8b"
+    saved = c.put("/api/v1/settings/models", json={
+        "bulk": text, "rank": text, "package": text, "api_base": ollama, "api_base_kind": "ollama",
+    })  # fmt: skip
+    assert saved.status_code == 200, saved.text
+    view = c.get("/api/v1/settings").json()
+    assert view["models"]["vision"]["ready"] is False  # still the hosted default, no key
+    assert view["llm_ready"] is True

@@ -29,6 +29,7 @@ from buckclips.providers import (
     ProviderError,
     ProviderUnavailableError,
     meter_from,
+    provider_configured,
     provider_ready,
 )
 
@@ -277,6 +278,8 @@ def _run(ctx: StageContext) -> None:
         notes.append("LLM ranking disabled (detect.rank.enabled = false)")
     elif not ready:
         notes.append(f"LLM ranking skipped: {why_not}. Clips are ranked by signals only.")
+        if llm.may_return("bulk"):
+            ctx.retry_next_run()
     else:
         try:
             # 1) every candidate scored in near-equal batches by the cheap model
@@ -387,6 +390,8 @@ def _run(ctx: StageContext) -> None:
                             c.start = round(new_start, 3)
             elif cfg.vision and not vision_ok:
                 notes.append(f"vision review skipped: {vision_why}")
+                if llm.may_return("vision"):
+                    ctx.retry_next_run()
 
             # 4) long cuts scored by the cheap model on sampled transcript excerpts
             if longs:
@@ -461,9 +466,12 @@ def _run(ctx: StageContext) -> None:
 
 
 def _keys_present(settings: Settings) -> object:
-    """Cache-key extra: re-run when credentials appear/disappear or models change."""
+    """Cache-key extra: re-run when credentials appear/disappear or models change.
+
+    Not when a local model server stops or starts: see :func:`provider_configured`.
+    """
     roles = ("bulk", "rank", "vision")
-    return {r: provider_ready(getattr(settings.models, r), settings)[0] for r in roles}
+    return {r: provider_configured(getattr(settings.models, r), settings) for r in roles}
 
 
 DETECT_RANK = Stage(

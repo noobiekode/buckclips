@@ -10,7 +10,6 @@ import pytest
 from pydantic import ValidationError
 
 import buckclips.providers.llm as llm_mod
-import buckclips.render.plan as plan_mod
 import buckclips.render.romanize as romanize_mod
 from buckclips.config import Settings, load_settings
 from buckclips.models import (
@@ -119,7 +118,6 @@ def test_plan_romanizes_with_the_package_model(
     tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
-    monkeypatch.setattr(plan_mod, "provider_ready", lambda model, *_: (True, []))
     replies = [
         ["bhai", "ye", "kya"],  # wrong count: must be repaired, not accepted
         ["bhai", "ye", "kya", "ho", "gaya", "subscribe"],
@@ -151,7 +149,6 @@ def test_one_bad_reply_only_affects_that_clip(
 ) -> None:
     """A truncated reply used to switch the whole run to rules (live GTA run)."""
     monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
-    monkeypatch.setattr(plan_mod, "provider_ready", lambda model, *_: (True, []))
     ws = _project(tmp_path)
     sel = read_model(ws.path("selection.json"), Selection)
     second = sel.short[0].model_copy(update={"id": "s02"})
@@ -182,7 +179,6 @@ def test_long_clips_are_romanized_in_batches(
 ) -> None:
     """A miscounted batch falls back alone; other batches keep the model's text."""
     monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
-    monkeypatch.setattr(plan_mod, "provider_ready", lambda model, *_: (True, []))
     monkeypatch.setattr(romanize_mod, "BATCH", 4)
     calls: list[int] = []
 

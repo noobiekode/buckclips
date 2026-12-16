@@ -92,6 +92,18 @@ def provider_ready(model: str, settings: Settings | None = None) -> tuple[bool, 
     return bool(info.get("keys_in_environment")), list(info.get("missing_keys") or [])
 
 
+def provider_configured(model: str, settings: Settings | None = None) -> bool:
+    """Whether ``model`` is set up, for cache keys: not whether it answers right now.
+
+    A hosted model is set up when its key is present. A local model always is: its
+    server being stopped must not invalidate finished work (plans, titles, renders).
+    A stage that had to do without it asks to be retried (``ctx.retry_next_run()``).
+    """
+    from buckclips.providers import local
+
+    return True if local.is_local(model) else provider_ready(model, settings)[0]
+
+
 def _looks_like_secret(name: str) -> bool:
     return name.endswith(("_API_KEY", "_KEY", "_TOKEN", "_SECRET")) or name.endswith("_API_BASE")
 
@@ -129,6 +141,13 @@ class LLM:
         model = self.model_for(role)
         ok, missing = provider_ready(model, self.settings)
         return ok, "ok" if ok else f"{model}: missing {', '.join(missing)}"
+
+    def may_return(self, role: Role) -> bool:
+        """Whether an unavailable role can come back without a settings change: a local
+        model whose server just isn't running. Worth another try on the next run."""
+        from buckclips.providers import local
+
+        return local.is_local(self.model_for(role))
 
     def _estimate_input(self, model: str, messages: list[dict[str, Any]], images: int) -> int:
         text_only = [

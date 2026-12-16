@@ -14,6 +14,7 @@ from buckclips.providers.llm import (
     ProviderRefusalError,
     ProviderUnavailableError,
     extract_json,
+    provider_configured,
     provider_ready,
 )
 
@@ -29,5 +30,6 @@ __all__ = [
     "ProviderUnavailableError",
     "extract_json",
     "meter_from",
+    "provider_configured",
     "provider_ready",
 ]
