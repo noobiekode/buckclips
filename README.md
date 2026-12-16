@@ -101,7 +101,7 @@ uv run buckclips render buckclips-projects/<project>
 - Chat replay: YouTube via yt-dlp, any platform via chat-file import, and experimental Twitch/Kick fetchers.
 - Local transcription: mlx-whisper (Apple Silicon), faster-whisper (CUDA/CPU), or hosted APIs.
 - Multi-signal highlight scoring with configurable weights and genre presets.
-- Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap. API keys stay in your environment and are redacted from every log and output file.
+- Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap. Add keys in **Settings → API keys** (saved in your system keychain, never a file) or as environment variables; they are redacted from every log and output file. Claude and Gemini work out of the box: pick one in **Settings → AI models**.
 - 9:16 layouts: facecam stacked over gameplay (default when there's a cam), gameplay with a facecam inset, or a crop that follows the action. Automatic facecam detection with a debug picture and manual override.
 - Hardware encoding: VideoToolbox, NVENC, or x264.
 - Word-by-word captions with highlighted active word, four styles, Latin and Devanagari (Hindi/Hinglish).

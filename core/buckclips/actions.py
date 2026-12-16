@@ -90,7 +90,9 @@ def run_overrides(
         detect["long"] = {"count": 0}
     if detect:
         overrides["detect"] = detect
-    if caption_style:
+    if caption_style == "none":
+        overrides["captions"] = {"enabled": False}
+    elif caption_style:
         overrides["captions"] = {"style": caption_style}
     if max_cost is not None:
         overrides["cost"] = {"max_usd_per_run": max_cost}

@@ -58,8 +58,12 @@ def test_fallback_text() -> None:
     assert fallback_title(None, "bhai ye kya ho gaya yaar sach mein abhi abhi", ["fail"]) == (
         "bhai ye kya ho gaya yaar sach mein")  # fmt: skip
     assert fallback_title(None, "", ["clutch"]) == "Clutch moment"
+    assert fallback_title(None, "", []) == "Highlight"
     assert fallback_hashtags("🔴 PHANTOM BLADE ZERO | Hellwalker difficulty", ["skill"]) == [
         "phantom", "blade", "skill", "gaming"]  # fmt: skip
+    # A podcast is not tagged #gaming.
+    assert fallback_hashtags("The Next Wave of Personal Brands", ["story"], gaming=False) == [
+        "next", "wave", "story"]  # fmt: skip
     assert "Hinglish" in language_rule("hi", romanized=True)
     assert language_rule("en", False) == "English."
 
@@ -164,3 +168,31 @@ def test_gallery_server_answers_range_requests(tmp_path: Path) -> None:
         server.shutdown()
         server.server_close()
     assert server.server_address[0] == "127.0.0.1"  # never exposed beyond this machine
+
+
+def test_prompts_name_the_kind_of_video() -> None:
+    from buckclips.content import is_gaming, video_lines
+    from buckclips.detect.prompts import SYSTEM as RANK_SYSTEM
+    from buckclips.detect.prompts import stream_header
+    from buckclips.package.text import SYSTEM
+
+    talk = "\n".join(
+        video_lines("The Next Wave of Personal Brands", "Matt Gray", "not_live", "chatting")
+    )
+    assert "not about a video game" in talk and "uploaded video" in talk
+    unknown = "\n".join(video_lines("Big Buck Bunny", None, None, "default"))
+    assert "Never assume it is gaming" in unknown
+    assert "livestream" in "\n".join(video_lines("x", None, "was_live", "fps"))
+    assert is_gaming("fps", "anything") and not is_gaming("chatting", "GTA gameplay")
+    assert is_gaming("default", "GTA VI gameplay part 1") and not is_gaming("default", "My podcast")
+    header = stream_header("A podcast", "en", {}, uploader="Host", preset="chatting")
+    assert header.startswith("Video: A podcast (channel: Host)")
+    assert "podcasts" in RANK_SYSTEM and "Mid-stream" in SYSTEM  # banned phrase is named
+
+
+def test_hashtags_drop_latin_accents_but_keep_other_scripts() -> None:
+    from buckclips.package.text import clean_hashtag
+
+    assert clean_hashtag("#AlìAbdaal") == "aliabdaal"
+    assert clean_hashtag("Pokémon") == "pokemon"
+    assert clean_hashtag("#गेमिंग") == "गेमिंग"

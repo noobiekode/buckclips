@@ -79,6 +79,9 @@ def main(
     """buckclips command group."""
     install_log_redaction()
     _State.config_path = config
+    from buckclips.apikeys import load_into_environ
+
+    load_into_environ()  # keys saved in Settings → API keys (the system keychain)
 
 
 @app.command()

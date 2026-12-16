@@ -58,6 +58,41 @@ OwnerResolver = Callable[[Request], Awaitable[str] | str]
 # --- request bodies --------------------------------------------------------------
 
 
+class KeyBody(BaseModel):
+    value: str = Field(min_length=8, max_length=400)
+
+
+_MODEL = r"^[A-Za-z0-9][A-Za-z0-9._:/@~-]{2,120}$"
+
+
+class ModelsBody(BaseModel):
+    """A whole-provider preset, and/or the model for single roles."""
+
+    preset: str | None = None
+    bulk: str | None = Field(None, pattern=_MODEL)
+    rank: str | None = Field(None, pattern=_MODEL)
+    vision: str | None = Field(None, pattern=_MODEL)
+    package: str | None = Field(None, pattern=_MODEL)
+
+
+def write_user_models(path: Path | None, models: dict[str, str]) -> None:
+    """Set ``[models]`` entries in the user config file, keeping its comments."""
+    import tomlkit
+
+    from buckclips.config import default_user_config_path
+
+    path = path or default_user_config_path()
+    doc = tomlkit.parse(path.read_text()) if path.is_file() else tomlkit.document()
+    table = doc.get("models")
+    if table is None:
+        table = tomlkit.table()
+        doc["models"] = table
+    for role, model in models.items():
+        table[role] = model
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomlkit.dumps(doc))
+
+
 class RunRequest(BaseModel):
     """Start (or continue) a run on a URL, an uploaded file or a local file."""
 
@@ -73,7 +108,8 @@ class RunRequest(BaseModel):
     preset: str | None = Field(None, max_length=40, description="Game/genre weight preset.")
     clip_length: Literal["auto", "short", "medium", "long"] | None = None
     long_cuts: bool | None = Field(None, description="Also make 5-10 min long cuts.")
-    caption_style: Literal["bold", "pop", "boxed", "clean"] | None = None
+    #: A caption look, or "none" for no captions.
+    caption_style: Literal["bold", "pop", "boxed", "clean", "none"] | None = None
 
 
 class LiveRequest(BaseModel):
@@ -149,6 +185,8 @@ class AppOptions:
     """
 
     config_path: Path | None = None
+    #: The user config file Settings writes to; the platform default when None.
+    user_config: Path | None = None
     workspace_root: Path | None = None
     ui_dir: Path | None = None
     extra_origins: tuple[str, ...] = ()
@@ -247,7 +285,7 @@ class ServerState:
         return self.jobs.store
 
     def settings(self) -> Settings:
-        return load_settings(self.config_path)
+        return load_settings(self.config_path, user_config=self.opts.user_config)
 
     def space(self, owner: str) -> Path:
         path = self.spaces(owner)
@@ -327,6 +365,11 @@ def create_app(config_path: Path | None = None, **kwargs: Any) -> Any:
 def build_app(opts: AppOptions) -> FastAPI:
     """Build the app from options (the hosted product's entry point)."""
     state = ServerState(opts)
+    if opts.allow_local_paths:
+        # This machine's own keys, saved from Settings (never on a hosted server).
+        from buckclips.apikeys import load_into_environ
+
+        load_into_environ()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -410,7 +453,11 @@ def _router(state: ServerState) -> APIRouter:
             ok, missing = provider_ready(model)
             roles[role] = {"model": model, "ready": ok, "missing": missing}
         local = state.opts.allow_local_paths
+        from buckclips import apikeys
+
         return {
+            "keys": apikeys.status() if local else None,
+            "keychain": apikeys.keychain_available() if local else False,
             "workspace_root": str(state.space(owner)) if local else None,
             "models": roles,
             "llm_ready": all(v["ready"] for v in roles.values()),
@@ -441,6 +488,63 @@ def _router(state: ServerState) -> APIRouter:
             "keys_help": "Add a key to .env in the folder you run buckclips from "
             "(see .env.example), then restart the server.",
         }
+
+    @r.put("/settings/keys/{provider_id}")
+    def save_key(provider_id: str, body: KeyBody, _owner: OwnerDep) -> dict[str, Any]:
+        """Save a provider key to this machine's keychain (local server only)."""
+        from buckclips import apikeys
+
+        _local_only()
+        try:
+            apikeys.save(provider_id, body.value)
+        except KeyError as exc:
+            raise HTTPException(404, "unknown provider") from exc
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except apikeys.KeyStoreUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"keys": apikeys.status()}
+
+    @r.delete("/settings/keys/{provider_id}")
+    def delete_key(provider_id: str, _owner: OwnerDep) -> dict[str, Any]:
+        from buckclips import apikeys
+
+        _local_only()
+        try:
+            apikeys.remove(provider_id)
+        except KeyError as exc:
+            raise HTTPException(404, "unknown provider") from exc
+        except apikeys.KeyStoreUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"keys": apikeys.status()}
+
+    @r.put("/settings/models")
+    def save_models(body: ModelsBody, _owner: OwnerDep) -> dict[str, Any]:
+        """Pick the model for each AI role; saved in the user config file."""
+        from buckclips import apikeys
+
+        _local_only()
+        models: dict[str, str] = {}
+        if body.preset:
+            try:
+                preset = apikeys.provider(body.preset).preset
+            except KeyError as exc:
+                raise HTTPException(404, "unknown provider") from exc
+            if preset is None:
+                raise HTTPException(422, "pick a model for each role for this provider")
+            models.update(preset)
+        for role in ("bulk", "rank", "vision", "package"):
+            value = getattr(body, role)
+            if value:
+                models[role] = value.strip()
+        if not models:
+            raise HTTPException(422, "nothing to change")
+        write_user_models(state.opts.user_config, models)
+        return {"models": models}
+
+    def _local_only() -> None:
+        if not state.opts.allow_local_paths:
+            raise HTTPException(404, "not available")
 
     @r.get("/doctor")
     def doctor(_owner: OwnerDep, refresh: bool = False) -> dict[str, Any]:

@@ -233,7 +233,12 @@ def _run(ctx: StageContext) -> None:
     index_path = ctx.workspace.path("signals/index.json")
     available = read_model(index_path, SignalIndex).signals if index_path.exists() else {}
     header = prompts.stream_header(
-        source.title, transcript.language if transcript else None, available
+        source.title,
+        transcript.language if transcript else None,
+        available,
+        uploader=source.uploader,
+        live_status=source.live_status.value if source.live_status else None,
+        preset=settings.detect.preset,
     )
 
     meter = meter_from(ctx.resources, settings, ws.path(LLM_LOG))

@@ -95,7 +95,7 @@ function Project() {
     if (!window.confirm(`Delete “${data.title}” and all its clips? This can't be undone.`)) return;
     try {
       await api.deleteProject(id);
-      router.push("/");
+      router.push("/library/");
     } catch (e) {
       err(e instanceof Error ? e.message : String(e));
     }
@@ -163,7 +163,7 @@ function Header({ data }: { data: ProjectDetail }) {
   return (
     <section>
       <div className="small dim" style={{ marginBottom: 10 }}>
-        <Link href="/">← All projects</Link>
+        <Link href="/library/">← Library</Link>
       </div>
       <h1>{data.title}</h1>
       <div className="row small dim" style={{ marginTop: 6 }}>

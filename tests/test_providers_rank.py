@@ -364,7 +364,7 @@ def test_stream_header_says_what_is_missing() -> None:
     text = stream_header(
         "GTA VI", "hi", {"audio.voice": True, "chat.velocity": False, "transcript.cues": True}
     )
-    assert "NOT available for this stream: video (motion, scene cuts), chat replay" in text
+    assert "NOT available for this video: video (motion, scene cuts), chat replay" in text
     assert "Never mention" in text and "Transcript language: hi" in text
     assert "NOT available" not in stream_header(
         "x",

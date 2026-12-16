@@ -44,7 +44,7 @@ uv run buckclips doctor                  # environment check
 - Paths use `pathlib`. Subprocesses use argument lists, never `shell=True`.
 - Anything that goes into an FFmpeg filter must pass through `buckclips.media.escape`.
 - Write files atomically (`buckclips.pipeline.io.write_json_atomic`).
-- Never log or persist API keys. Settings dumps go through redaction.
+- Never log API keys or write them to files. Keys saved from the UI live only in the OS keychain (`buckclips.apikeys`); environment variables and `.env` still win. Settings dumps go through redaction.
 - Tests:
   - Unit tests use synthetic numpy data or tiny generated media (`buckclips.testing.synth`).
   - Never add copyrighted media to the repo.

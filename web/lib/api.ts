@@ -172,7 +172,20 @@ export interface RoleInfo {
   missing: string[];
 }
 
+export interface ProviderKey {
+  id: string;
+  name: string;
+  env: string;
+  url: string;
+  set: boolean;
+  source: "keychain" | "environment" | null;
+  hint: string | null;
+  preset: Record<string, string> | null;
+}
+
 export interface SettingsView {
+  keys: ProviderKey[] | null;
+  keychain: boolean;
   workspace_root: string | null;
   presets: string[];
   detect: { preset: string; short_min_s: number; short_max_s: number };
@@ -250,6 +263,11 @@ export const api = {
   plan: (project: string, clipId: string, sub = "") =>
     request<Record<string, unknown>>(`/projects/${encodeURIComponent(project)}/plans/${clipId}${subQuery(sub)}`),
   settings: () => request<SettingsView>("/settings"),
+  saveKey: (provider: string, value: string) =>
+    request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "PUT", body: JSON.stringify({ value }) }),
+  deleteKey: (provider: string) => request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "DELETE" }),
+  saveModels: (body: { preset?: string } & Partial<Record<"bulk" | "rank" | "vision" | "package", string>>) =>
+    request<{ models: Record<string, string> }>("/settings/models", { method: "PUT", body: JSON.stringify(body) }),
   doctor: (refresh = false) =>
     request<{ checks: Check[]; ok: boolean }>(`/doctor${refresh ? "?refresh=true" : ""}`),
   projects: () => request<{ projects: ProjectSummary[] }>("/projects"),

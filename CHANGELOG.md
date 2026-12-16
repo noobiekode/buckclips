@@ -5,6 +5,10 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **API keys in Settings.** Paste an Anthropic, Google Gemini, OpenAI or OpenRouter key in the web app; it is saved in the system keychain (Keychain on macOS), never in a file, and used at once. Environment variables and `.env` still win. Not offered on hosted servers.
+- **Pick the AI provider in Settings.** One click switches every model role to Claude or Gemini (`gemini-flash-latest` / `gemini-pro-latest`), or set each role's model; saved to the user config file.
+- **New web app look and layout.** A flat "glass" design (Geist type, one dark backdrop, a blue accent), a grouped sidebar (Create, Library, Jobs, Live, Settings) with live job progress and a "Ready to clip" status, a step-by-step Create wizard (Video → Clips → Captions → Review, ⌘↵ to generate), a searchable Library, a Jobs page (active jobs and history) and a sectioned Settings page.
+- Runs can turn captions off (`caption_style: "none"`).
 - Project scaffold: uv workspace (`core/`, `cli/`), CI, community files, documentation skeleton.
 - Architecture decision records 0001–0019 (`docs/decisions/`).
 - Phase 1 design analysis (`docs/ANALYSIS.md`).
@@ -82,6 +86,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - ADR 0029 (open core: what is open source and what the hosted product adds).
 
 ### Changed
+- **Clip text fits the video, and reads less like AI.** Ranking and packaging prompts no longer assume every video is a gaming livestream: they use the detection preset (chatting = talk, game presets = gaming) or work the kind out from the title and transcript. Titles and captions avoid narration and stock AI phrases ("Mid-stream", "dive into", "game-changer"), don't invent first person or guess who is speaking, skip filler and swearing, and hashtags follow the topic (no #gaming or #livestream on a podcast). On-screen hooks get the same "say it like a person" rule. Existing projects pick up the new text on their next render (package stage v7).
 - Transcription sends Whisper only the speech the voice detector found (merged across gaps under 8 s, padded by 1 s, and packed into 30 s windows so it never decodes more than before), and skips chunks with under 2 s of speech. Whisper had been decoding muted stretches too: a 10-minute video with no dialogue took 13 minutes and produced only hallucinated "Thank you." lines; now it takes 5 seconds and returns nothing.
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
 - The hosted-API transcription backend checks for its key up front with an actionable message.
@@ -94,6 +99,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- Hashtags in Hindi and other scripts kept their letters but lost vowel signs ("गेमिंग" became "गमग"); accented Latin letters are now plain ("pokémon" → "pokemon").
 - Long VODs: the full-quality clip ranges are fetched in one yt-dlp call instead of one per clip. Eighteen back-to-back calls made YouTube ask "confirm you're not a bot" after a 50-minute run; now YouTube sees one request.
 - Live clips across a reconnect: a draft or window that spanned a reconnect mapped file time to stream time with one offset, so clip times and chat alignment were off by the gap; stretches now keep a piece-by-piece map (`stretch.json`).
 - Found during a real internet outage while recording Twitch: the chat reader sat on a dead connection forever (now pings every minute and redials after 90 s of silence); network failures printed raw yt-dlp tracebacks twice (now "Can't reach the platform right now (network problem)", once per problem); the live summary says how much was recorded versus missed while offline.

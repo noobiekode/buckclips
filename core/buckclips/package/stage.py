@@ -11,6 +11,7 @@ import hashlib
 import json
 
 from buckclips.config import Settings
+from buckclips.content import is_gaming, video_lines
 from buckclips.media import MediaToolError, find_tools
 from buckclips.models import (
     ClipFormat,
@@ -163,8 +164,11 @@ def _run(ctx: StageContext) -> None:
         llm = LLM(settings, meter_from(ctx.resources, settings, ws.path("llm_calls.jsonl")))
         ok, why = llm.available("package")
         if ok:
-            header = f"Stream: {source.title}" + (f" (by {source.uploader})" if source.uploader
-                                                  else "")  # fmt: skip
+            header = "\n".join(video_lines(
+                source.title, source.uploader,
+                source.live_status.value if source.live_status else None,
+                settings.detect.preset,
+            ))  # fmt: skip
             ctx.progress(0.05, "writing titles")
             texts = _llm_text(ctx, llm, todo, header, pt.language_rule(language, romanized))
         else:
@@ -194,7 +198,8 @@ def _run(ctx: StageContext) -> None:
                 hook = " ".join(romanize_word(w) for w in hook.split())
             title = pt.fallback_title(hook or None, _clip_text(plan), cats)
             caption = title
-            tags = pt.fallback_hashtags(source.title, pt.public_categories(cats))
+            gaming = is_gaming(settings.detect.preset, source.title)
+            tags = pt.fallback_hashtags(source.title, pt.public_categories(cats), gaming)
             who = "fallback"
         title = (meta.title or title).strip()
         caption = (meta.caption or caption).strip()
@@ -233,7 +238,9 @@ def _package_key(settings: Settings) -> object:
 
 
 PACKAGE = Stage(
-    version=4,  # 2: budget/fallbacks/hashtags; 3: no emoji boxes; 4: no gender, no doubts
+    version=7,  # 2: budget/fallbacks/hashtags; 3: no emoji boxes; 4: no gender, no doubts;
+    # 5: text fits the kind of video (not always gaming) and avoids AI-sounding phrases;
+    # 6: no guessed speakers, no swearing; 7: no filler captions
     name="package",
     run=_run,
     inputs=("clips/index.json", "plans", "selection.json", "ranges.json"),

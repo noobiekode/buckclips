@@ -55,3 +55,21 @@ export function JobMeta({ job }: { job: Job }) {
     </span>
   );
 }
+
+/** Where a job is, for progress bars: the current step and the overall share done. */
+export function stageProgress(job: Job): { label: string; pct: number | null } {
+  const p = job.progress ?? {};
+  if (job.status === "queued") return { label: "Waiting in line", pct: null };
+  if (!p.stage) return { label: "Starting", pct: null };
+  const idx = STAGE_ORDER.indexOf(p.stage);
+  const within = p.kind === "finished" ? 1 : (p.fraction ?? 0);
+  const pct = idx >= 0 && job.kind === "run" ? ((idx + within) / STAGE_ORDER.length) * 100 : null;
+  return { label: STAGE_LABELS[p.stage] ?? p.stage, pct };
+}
+
+/** What a job is working on, in words: the project, link or kind. */
+export function jobTitle(job: Job): string {
+  const src = job.params.source ?? job.params.url;
+  if (typeof src === "string" && src) return src.replace(/^https?:\/\/(www\.)?/, "");
+  return job.project ?? jobLabel(job);
+}
