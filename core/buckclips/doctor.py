@@ -270,8 +270,10 @@ def check_api_keys(settings: Settings, environ: dict[str, str] | None = None) ->
                     label,
                     CheckStatus.WARN,
                     f"{var} is not set (needed for role '{role}': {model})",
-                    f"Add {var}=... to .env (see .env.example). Clips can still be "
-                    "found from signals alone without an LLM.",
+                    f"Add {var} in the web app (Settings → API keys) or to .env, or "
+                    "use a free model on this computer (Settings → Free local AI, "
+                    "docs/providers.md). Clips are still found from signals alone "
+                    "without an LLM.",
                 )
             )
     return results
