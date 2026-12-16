@@ -170,6 +170,31 @@ export interface RoleInfo {
   model: string;
   ready: boolean;
   missing: string[];
+  /** Runs on this computer (Ollama, LM Studio, …): free, no key. */
+  local?: boolean;
+}
+
+export interface LocalModel {
+  /** The model string to save, e.g. "ollama_chat/qwen3:8b". */
+  id: string;
+  name: string;
+  size_gb: number | null;
+  vision: boolean;
+}
+
+export interface LocalModels {
+  base: string;
+  running: boolean;
+  problem: string | null;
+  models: LocalModel[];
+}
+
+export interface LocalTest {
+  ok: boolean;
+  seconds: number;
+  json?: boolean;
+  note?: string | null;
+  error?: string;
 }
 
 export interface ProviderKey {
@@ -193,6 +218,9 @@ export interface SettingsView {
   detect: { preset: string; short_min_s: number; short_max_s: number };
   models: Record<string, RoleInfo>;
   llm_ready: boolean;
+  /** Worst-case AI cost of an hour of video with the current models (0 = all local). */
+  cost_per_hour_usd?: number;
+  local_ai?: { api_base: string; api_base_kind?: "" | "ollama" | "openai" } | null;
   cost: { max_usd_per_run: number; confirm_above_usd: number };
   rank_enabled: boolean;
   render: { max_height: number; quality: string; short_layout: string };
@@ -268,8 +296,12 @@ export const api = {
   saveKey: (provider: string, value: string) =>
     request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "PUT", body: JSON.stringify({ value }) }),
   deleteKey: (provider: string) => request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "DELETE" }),
-  saveModels: (body: { preset?: string } & Partial<Record<"bulk" | "rank" | "vision" | "package", string>>) =>
+  saveModels: (body: { preset?: string; api_base?: string; api_base_kind?: "ollama" | "openai" } & Partial<Record<"bulk" | "rank" | "vision" | "package", string>>) =>
     request<{ models: Record<string, string> }>("/settings/models", { method: "PUT", body: JSON.stringify(body) }),
+  localModels: (kind: "ollama" | "openai", apiBase = "") =>
+    request<LocalModels>("/settings/local-models", { method: "POST", body: JSON.stringify({ kind, api_base: apiBase }) }),
+  localTest: (model: string, apiBase = "") =>
+    request<LocalTest>("/settings/local-test", { method: "POST", body: JSON.stringify({ model, api_base: apiBase }) }),
   doctor: (refresh = false) =>
     request<{ checks: Check[]; ok: boolean }>(`/doctor${refresh ? "?refresh=true" : ""}`),
   projects: () => request<{ projects: ProjectSummary[] }>("/projects"),

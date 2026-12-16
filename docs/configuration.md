@@ -217,6 +217,15 @@ max_usd_per_run = 0.50
 | `vision` | `"anthropic/claude-sonnet-5-5"` | `BUCKCLIPS_MODELS__VISION` | LiteLLM model (with vision) for frame review. |
 | `package` | `"anthropic/claude-haiku-5-5"` | `BUCKCLIPS_MODELS__PACKAGE` | LiteLLM model for titles, captions and hashtags. |
 
+## `[local]`
+
+| Key | Default | Env variable | Description |
+|---|---|---|---|
+| `api_base` | `""` | `BUCKCLIPS_LOCAL__API_BASE` | Server for local models (roles set to ollama_chat/, lm_studio/ or hosted_vllm/ models). Empty: Ollama at http://localhost:11434, LM Studio at http://localhost:1234/v1, or OLLAMA_API_BASE when set. |
+| `api_base_kind` | `""` | `BUCKCLIPS_LOCAL__API_BASE_KIND` | Which kind of server api_base is: ollama, or openai (LM Studio and other OpenAI-compatible servers). Other kinds keep their usual address. Empty: api_base applies to whichever local server the roles use. |
+| `context_tokens` | `16384` | `BUCKCLIPS_LOCAL__CONTEXT_TOKENS` | Context window asked of Ollama models (its own default is too small for buckclips' prompts). |
+| `timeout_s` | `900` | `BUCKCLIPS_LOCAL__TIMEOUT_S` | Longest wait for one local model reply. |
+
 ## `[cost]`
 
 | Key | Default | Env variable | Description |

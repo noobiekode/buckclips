@@ -59,10 +59,10 @@ def _response(text: str, finish: str = "stop", tokens: tuple[int, int] = (1000, 
 
 @pytest.fixture
 def keys(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
     import buckclips.detect.rank as rank_mod
 
-    monkeypatch.setattr(rank_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(rank_mod, "provider_ready", lambda model, *_: (True, []))
 
 
 def _stub(monkeypatch: pytest.MonkeyPatch, fn: Callable[..., Any]) -> list[dict[str, Any]]:
@@ -130,7 +130,7 @@ def test_refusal_raises(settings: Settings, keys: None, monkeypatch: pytest.Monk
 
 
 def test_missing_key(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda m: (False, ["ANTHROPIC_API_KEY"]))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda m, *_: (False, ["ANTHROPIC_API_KEY"]))
     with pytest.raises(ProviderUnavailableError, match="ANTHROPIC_API_KEY"):
         LLM(settings, CostMeter(settings)).complete_json(
             "bulk", stage="t", system="s", user="u", schema=Echo
@@ -312,8 +312,8 @@ def test_rank_stage_without_key_falls_back_to_signals(
 ) -> None:
     import buckclips.detect.rank as rank_mod
 
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda m: (False, ["ANTHROPIC_API_KEY"]))
-    monkeypatch.setattr(rank_mod, "provider_ready", lambda m: (False, ["ANTHROPIC_API_KEY"]))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda m, *_: (False, ["ANTHROPIC_API_KEY"]))
+    monkeypatch.setattr(rank_mod, "provider_ready", lambda m, *_: (False, ["ANTHROPIC_API_KEY"]))
     run_pipeline(ranked_ws, settings, [DETECT_RANK])
     sel = read_model(ranked_ws.path("selection.json"), Selection)
     assert not sel.llm_used

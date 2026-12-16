@@ -387,7 +387,7 @@ def _plan_settings(settings: Settings) -> object:
     return {
         "caption_script": settings.captions.script,
         "package_model": settings.models.package,
-        "package_ready": provider_ready(settings.models.package)[0],
+        "package_ready": provider_ready(settings.models.package, settings)[0],
         "short_crop": r.short_crop,
         "short_layout": r.short_layout,
         "cam_share": r.cam_share,

@@ -217,6 +217,20 @@ rank = "anthropic/claude-sonnet-5-5"     # final comparative ranking
 vision = "anthropic/claude-sonnet-5-5"   # frame review of top candidates
 package = "anthropic/claude-haiku-5-5"   # titles, captions, hashtags
 
+[local]
+# Free AI on your own computer (docs/providers.md#free-local-ai): set the [models]
+# roles to "ollama_chat/<model>" (Ollama), "lm_studio/<model>" (LM Studio) or
+# "hosted_vllm/<model>" (any OpenAI-compatible server, e.g. vLLM or llama.cpp).
+# Server address; empty = Ollama's or LM Studio's usual one on this computer.
+api_base = ""
+# Which kind of server api_base is: "ollama", or "openai" (LM Studio and other
+# OpenAI-compatible servers). Other kinds keep their usual address. Empty = any.
+api_base_kind = ""
+# Ollama answers from a 2-4k token window unless asked; buckclips' prompts need more.
+context_tokens = 16384
+# Local models on a laptop can be slow; one reply may take minutes.
+timeout_s = 900
+
 [cost]
 # Hard cap on LLM spend per run in USD; 0 disables it (ADR 0009).
 max_usd_per_run = 1.00

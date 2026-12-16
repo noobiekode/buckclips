@@ -58,7 +58,7 @@ def _key(plan: EditPlan, render_key: str, settings: Settings) -> str:
     """
     blob = json.dumps(
         {
-            "model_ready": provider_ready(settings.models.package)[0],
+            "model_ready": provider_ready(settings.models.package, settings)[0],
             "render": render_key,
             "metadata": plan.metadata.model_dump(mode="json"),
             "package": settings.section_dump("package")["package"],
@@ -234,7 +234,7 @@ def _run(ctx: StageContext) -> None:
 
 
 def _package_key(settings: Settings) -> object:
-    return {"package_ready": provider_ready(settings.models.package)[0]}
+    return {"package_ready": provider_ready(settings.models.package, settings)[0]}
 
 
 PACKAGE = Stage(

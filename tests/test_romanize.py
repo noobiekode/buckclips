@@ -118,8 +118,8 @@ def test_plan_keeps_native_script_when_asked(tmp_path: Path, settings: Settings)
 def test_plan_romanizes_with_the_package_model(
     tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
-    monkeypatch.setattr(plan_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
+    monkeypatch.setattr(plan_mod, "provider_ready", lambda model, *_: (True, []))
     replies = [
         ["bhai", "ye", "kya"],  # wrong count: must be repaired, not accepted
         ["bhai", "ye", "kya", "ho", "gaya", "subscribe"],
@@ -150,8 +150,8 @@ def test_one_bad_reply_only_affects_that_clip(
     tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A truncated reply used to switch the whole run to rules (live GTA run)."""
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
-    monkeypatch.setattr(plan_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
+    monkeypatch.setattr(plan_mod, "provider_ready", lambda model, *_: (True, []))
     ws = _project(tmp_path)
     sel = read_model(ws.path("selection.json"), Selection)
     second = sel.short[0].model_copy(update={"id": "s02"})
@@ -181,8 +181,8 @@ def test_long_clips_are_romanized_in_batches(
     tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """A miscounted batch falls back alone; other batches keep the model's text."""
-    monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
-    monkeypatch.setattr(plan_mod, "provider_ready", lambda model: (True, []))
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda model, *_: (True, []))
+    monkeypatch.setattr(plan_mod, "provider_ready", lambda model, *_: (True, []))
     monkeypatch.setattr(romanize_mod, "BATCH", 4)
     calls: list[int] = []
 
