@@ -205,7 +205,7 @@ def _best_of(ws: Any, config_path: str, workspace_root: str, out: _Out) -> dict[
     )
     if project is None:
         raise ValueError("nothing was recorded in this session")
-    return {"project": ws.root.name, "best_of": str(project.root.relative_to(ws.root))}
+    return {"project": ws.root.name, "best_of": project.root.relative_to(ws.root).as_posix()}
 
 
 def _clip(ws: Any, params: dict[str, Any], config_path: str, workspace_root: str) -> dict[str, Any]:

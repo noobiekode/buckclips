@@ -708,7 +708,7 @@ def _router(state: ServerState) -> APIRouter:
             return busy
         if not ws.path("plans/index.json").exists():
             raise HTTPException(409, "this project has no edit plans yet; run it first")
-        target = str(ws.root.relative_to(state.space(owner)))
+        target = ws.root.relative_to(state.space(owner)).as_posix()
         return state.jobs.submit("render", body.model_dump(), target, owner).public()
 
     @r.post("/projects/{project_id}/best-of", status_code=202)

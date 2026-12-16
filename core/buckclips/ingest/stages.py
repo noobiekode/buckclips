@@ -95,7 +95,7 @@ def _run_analysis(ctx: StageContext) -> None:
                 label="downloading video",
             )
             full = files[0]
-            render_source = str(full.relative_to(ws.root))
+            render_source = full.relative_to(ws.root).as_posix()
         info = probe_media(tools, full)
         ctx.progress(0.75, "extracting audio")
         extract_audio(tools, full, ws.path(AUDIO_WAV), info)
@@ -139,7 +139,7 @@ def _run_analysis(ctx: StageContext) -> None:
         proxy_files[0].replace(proxy_path)
         media = MediaFiles.new(
             audio=AUDIO_WAV,
-            proxy=str(proxy_path.relative_to(ws.root)),
+            proxy=proxy_path.relative_to(ws.root).as_posix(),
             render_source=None,
             proxy_media=probe_media(tools, proxy_path),
         )

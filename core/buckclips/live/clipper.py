@@ -282,13 +282,13 @@ class LiveClipper:
         for c in rendered.clips:
             plan = read_model(p.path(index[c.id].path), EditPlan)
             span = plan.span
-            video = str(p.path(c.path).resolve().relative_to(self.ws.root))
+            video = p.path(c.path).resolve().relative_to(self.ws.root).as_posix()
             out.append((c.id, stretch.to_stream(span.start), stretch.to_stream(span.end),
                         video, titles.get(c.id)))  # fmt: skip
         return out
 
     def _rel(self, stretch: Stretch) -> str:
-        return str(stretch.project.root.relative_to(self.ws.root))
+        return stretch.project.root.relative_to(self.ws.root).as_posix()
 
     def _do_short(self, job: _Job) -> None:
         """A draft (from a spike) or a manual clip: one clip, no detection."""

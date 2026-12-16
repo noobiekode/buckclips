@@ -197,7 +197,8 @@ def render_plan(
             "inputs": inputs,
         },
     )
-    rel = str(out_file.relative_to(ws.root)) if out_file.is_relative_to(ws.root) else str(out_file)
+    inside = out_file.is_relative_to(ws.root)
+    rel = out_file.relative_to(ws.root).as_posix() if inside else str(out_file)
     return RenderedClip(
         id=plan.id,
         path=rel,
