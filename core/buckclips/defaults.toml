@@ -1,0 +1,241 @@
+# Built-in defaults for buckclips.
+#
+# This file is the single home for default values (ADR 0017). Override any of
+# them in ~/.config/buckclips/config.toml, ./buckclips.toml, or with
+# BUCKCLIPS_<SECTION>__<KEY> environment variables. Never put API keys here.
+
+[paths]
+# Where project workspaces are created (relative paths resolve against the
+# current directory).
+workspace_root = "buckclips-projects"
+# ffmpeg = "/path/to/ffmpeg"   # auto-detected when unset (prefers builds with libass)
+
+[ingest]
+# auto: "staged" for sources longer than staged_threshold_min, otherwise "full".
+download_mode = "auto"
+staged_threshold_min = 45
+# Highest video resolution fetched for rendering.
+max_height = 1080
+# Analysis proxy height: enough for facecam detection and vision stills.
+proxy_height = 480
+# Refuse sources longer than this many minutes before downloading (0 = no limit).
+max_duration_min = 0
+# Extra seconds fetched around each selected range so boundaries can move.
+range_padding_s = 10.0
+# cookies_from_browser = "chrome"
+# cookies_file = "cookies.txt"
+# Proxy for downloads only (hosted servers whose IPs YouTube blocks). Prefer the
+# BUCKCLIPS_INGEST__PROXY environment variable: proxy URLs often carry a password.
+# proxy = "http://user:pass@host:port"
+
+[transcribe]
+backend = "auto"
+language = "auto"
+# Auto-detection samples 15 windows. English game dialogue, trailers and intros make
+# Whisper say "English" for whole windows, and it under-detects code-switched speech
+# (Hinglish, Taglish, Spanglish), so any other language that reaches
+# language_min_prob in at least language_min_windows of the windows wins.
+language_min_prob = 0.15
+language_min_windows = 0.25
+# Long audio is transcribed in chunks of this length (cut at silence) and each
+# chunk is checkpointed, so an interrupted run resumes where it stopped.
+chunk_minutes = 10
+# Voice activity detection: game audio and music are silenced before Whisper, which
+# otherwise loops on them ("no no no …"), slowly. faster-whisper always runs its own.
+vad = true
+mlx_model = "mlx-community/whisper-large-v3-turbo"
+faster_whisper_model = "large-v3-turbo"
+faster_whisper_device = "auto"
+faster_whisper_compute_type = "default"
+# Hosted transcription via LiteLLM (needs the provider's key, e.g. GROQ_API_KEY).
+api_model = "groq/whisper-large-v3-turbo"
+
+[signals]
+# Every signal is a series with one value per hop_s seconds.
+hop_s = 0.5
+disabled = []
+
+[detect]
+# Weight preset from core/buckclips/detect/presets/<name>.toml.
+preset = "default"
+# Per-signal overrides, e.g. weights = { "chat.velocity" = 2.0 }
+weights = {}
+baseline_window_s = 600
+z_cap = 6.0
+agreement_bonus = 0.15
+static_penalty = 0.7
+smooth_sigma_s = 2.0
+chat_lag_s = "auto"
+chat_lag_min_s = 2.0
+chat_lag_max_s = 15.0
+chat_lag_default_s = 6.0
+chat_lag_min_correlation = 0.05
+
+[detect.short]
+count = "auto"
+min_s = 15
+max_s = 90
+candidate_multiplier = 3
+min_gap_s = 45
+pre_roll_min_s = 3
+pre_roll_max_s = 25
+post_roll_min_s = 4
+post_roll_max_s = 20
+calm_fraction = 0.3
+snap_window_s = 3
+max_overlap = 0.25
+
+[detect.long]
+count = "auto"
+min_s = 300
+max_s = 600
+static_boundary_s = 15
+
+[detect.rank]
+# LLM review of candidates. Without an API key (or once the cost cap is hit) clips
+# are ranked by signals alone.
+enabled = true
+vision = true
+batch_size = 8
+# Output limits include thinking tokens on reasoning models; the cost cap assumes
+# the full limit is used, so these also bound worst-case spend.
+max_tokens_bulk = 2048
+max_tokens_rank = 4096
+max_tokens_vision = 1024
+
+# final = (signal·s + llm·l + vision·v) / (sum of weights used)
+[detect.rank.weights]
+signal = 0.45
+llm = 0.40
+vision = 0.15
+
+[render]
+# Shorter side of the output, in pixels: 1080 gives 1920x1080 long clips and
+# 1080x1920 shorts. Long clips are never upscaled beyond the source.
+max_height = 1080
+max_fps = 60
+# "auto" probes VideoToolbox, then NVENC, then libx264. Or force one by name.
+encoder = "auto"
+# "high" for final renders, "draft" for fast previews.
+quality = "high"
+# 9:16 crop window for shorts: "motion" follows where the action is, "center"
+# keeps it in the middle. Facecam-aware layouts come with milestone A9.
+short_crop = "motion"
+# Motion crop: the window holds still until the action is this far (fraction of
+# source width) from its centre, then pans no faster than crop_max_speed
+# (source widths per second). Calm, deliberate pans read better than jitter.
+# Shorts layout when the stream has a facecam overlay (ADR 0025): "auto" stacks the
+# cam above the gameplay when one is found; "stacked", "inset" (cam overlaid at the
+# top) or "crop" force one. Without a facecam, shorts always use "crop".
+short_layout = "auto"
+# Stacked: share of the output height given to the cam.
+cam_share = 0.35
+crop_dead_zone = 0.10
+crop_max_speed = 0.25
+# EBU R128 loudness targets; -14 LUFS matches YouTube, TikTok and Instagram.
+target_lufs = -14.0
+true_peak_db = -1.0
+lra = 11.0
+
+[captions]
+# Burn word-by-word captions into clips (needs FFmpeg with libass; see doctor).
+enabled = true
+# bold | pop | boxed | clean | punch | loud | minimal | social | neon | podcast |
+# highlighter  (see docs/captions.md)
+style = "bold"
+# Script for Hindi and other Indic-language captions (ADR 0022):
+# "auto" romanizes Indic-script transcripts into Hinglish-style Latin ("bhai kya
+# hua"), which most viewers read; "roman" always does; "native" keeps Devanagari.
+script = "auto"
+# A caption "page" shows at most this many words / characters at once. Shorts use
+# few big words; long 16:9 clips can show a full line.
+short_max_words = 3
+short_max_chars = 14
+long_max_words = 7
+long_max_chars = 36
+# Start a new page after a pause this long (seconds), so captions don't run
+# across silences.
+pause_break_s = 0.6
+# Vertical centre of the caption block on shorts, as a fraction of the height.
+# 0.70 keeps clear of the faces above and of TikTok/Reels/Shorts buttons below.
+short_position = 0.70
+# The hook (a short line the AI writes to make viewers stay, e.g. "He did NOT see
+# that coming") is shown at the top of shorts for this many seconds. 0 = off.
+hook_s = 3.0
+
+[package]
+# Write a title, description and hashtags for every clip (package model, ADR 0026).
+enabled = true
+# Clips per model call.
+batch_size = 6
+max_hashtags = 5
+# A thumbnail per clip from the sharpest frame near its peak; optionally with the
+# title drawn on it.
+thumbnail = true
+thumbnail_text = true
+
+[live]
+# Live-stream clipping (ADR 0027). Segment length of the recording, in seconds.
+segment_s = 10
+# The whole recording is kept (the end-of-stream pass uses it), up to this much disk;
+# beyond it the oldest segments are deleted, with a warning.
+max_disk_gb = 20.0
+# Give up when the stream has been unreachable this long (seconds).
+reconnect_timeout_s = 300
+# OBS mode: listen for RTMP on 127.0.0.1 at this port (never on the network).
+rtmp_port = 1935
+# Clip while recording (ADR 0027 L3). Fast path: a chat or loudness spike, measured
+# against this stream's own last 5 minutes, makes a draft clip within seconds.
+clip_while_live = true
+fast_path = true
+trigger_audio_z = 3.5
+trigger_chat_z = 3.0
+# Seconds of a draft before and after the moment, and the quiet time between two.
+draft_before_s = 25
+draft_after_s = 15
+cooldown_s = 45
+# Smart path: every window_minutes, the newest stretch (plus overlap) goes through
+# the full pipeline with AI ranking and makes up to clips_per_window clips.
+window_minutes = 5
+overlap_s = 60
+clips_per_window = 2
+# AI spend cap per hour of stream, shared out across windows (ADR 0027 L-D2).
+max_usd_per_hour = 0.50
+# Render quality during the stream: "draft" is faster and keeps the laptop usable.
+quality = "draft"
+# "Clip that!" (Enter in the live terminal, or `buckclips clip`): seconds kept.
+manual_clip_s = 60
+
+[chat]
+# Undocumented-endpoint fetchers for Twitch/Kick (ADR 0008). Off by default.
+experimental_fetchers = false
+
+# LLM model per role, as LiteLLM model strings (ADR 0002).
+[models]
+bulk = "anthropic/claude-haiku-5-5"      # many cheap calls: window scoring
+rank = "anthropic/claude-sonnet-5-5"     # final comparative ranking
+vision = "anthropic/claude-sonnet-5-5"   # frame review of top candidates
+package = "anthropic/claude-haiku-5-5"   # titles, captions, hashtags
+
+[cost]
+# Hard cap on LLM spend per run in USD; 0 disables it (ADR 0009).
+max_usd_per_run = 1.00
+# Ask before starting when the estimate exceeds this.
+confirm_above_usd = 0.50
+# Price assumed for models with no known price, so the cap still protects you.
+unpriced_input_per_mtok = 5.00
+unpriced_output_per_mtok = 25.00
+
+# USD per million tokens. Takes precedence over LiteLLM's built-in cost map.
+# Prices as published by Anthropic (2026-10). Check your provider's pricing page.
+[pricing."anthropic/claude-haiku-5-5"]
+input_per_mtok = 0.10
+output_per_mtok = 0.50
+# Haiku 5.5 prompts above 100K tokens are billed at a higher rate.
+tier_threshold_tokens = 100000
+tier_input_per_mtok = 0.50
+tier_output_per_mtok = 2.50
+
+[pricing."anthropic/claude-sonnet-5-5"]
+input_per_mtok = 2.00
+output_per_mtok = 10.00

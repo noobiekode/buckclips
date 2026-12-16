@@ -1,0 +1,475 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api, Check, ProviderKey, SettingsView } from "@/lib/api";
+import { useLoad } from "@/lib/hooks";
+import { useSession } from "@/lib/session";
+import { Icon } from "@/components/Icons";
+import { Toast, useToast } from "@/components/Toast";
+
+const ROLES: { id: "bulk" | "rank" | "vision" | "package"; help: string }[] = [
+  { id: "bulk", help: "Scores every candidate moment (cheap, many calls)" },
+  { id: "rank", help: "Compares the best ones and picks the final clips" },
+  { id: "vision", help: "Looks at frames to reject menus, lobbies and BRB screens" },
+  { id: "package", help: "Writes titles, descriptions and hashtags" },
+];
+
+const SUGGESTED_MODELS = [
+  "anthropic/claude-haiku-5-5",
+  "anthropic/claude-sonnet-5-5",
+  "anthropic/claude-opus-5-5",
+  "gemini/gemini-flash-latest",
+  "gemini/gemini-flash-lite-latest",
+  "gemini/gemini-pro-latest",
+  "openrouter/anthropic/claude-sonnet-5-5",
+];
+
+const KEY_HINTS: Record<string, string> = {
+  anthropic: "sk-ant-…",
+  gemini: "AIza…",
+  openai: "sk-…",
+  openrouter: "sk-or-v1-…",
+};
+
+export default function SettingsPage() {
+  const { health, me } = useSession();
+  if (health?.features.accounts) {
+    return (
+      <div style={{ maxWidth: 880, margin: "0 auto" }}>
+        <PageHead />
+        <div className="panel">
+          <div className="panel-head">
+            <span className="icon-tile">
+              <Icon.Info />
+            </span>
+            <div className="grow">
+              <h3>Account</h3>
+              <p>Your plan and what it includes.</p>
+            </div>
+          </div>
+          {me && (
+            <div className="checks">
+              <div className="checkrow">
+                <b>Email</b>
+                <span />
+                <span>{me.email}</span>
+              </div>
+              <div className="checkrow">
+                <b>Plan</b>
+                <span className="chip accent" style={{ textTransform: "capitalize" }}>
+                  {me.plan}
+                </span>
+                <span>
+                  {me.usage.minutes_included >= 1e8 ? "Unlimited" : `${me.usage.minutes_included} minutes`} of video a month ·
+                  videos up to {me.usage.max_source_minutes} min · {me.usage.max_height}p
+                </span>
+              </div>
+              <div className="checkrow">
+                <b>This month</b>
+                <span />
+                <span>{me.usage.minutes_used.toFixed(1)} minutes used</span>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="panel small dim" style={{ marginTop: 14 }}>
+          AI ranking, titles and transcription are included; you don&apos;t need your own keys.
+        </div>
+      </div>
+    );
+  }
+  return <LocalSettings />;
+}
+
+function PageHead() {
+  return (
+    <div className="page-head">
+      <div className="grow">
+        <div className="eyebrow">Preferences</div>
+        <h1>Settings</h1>
+        <p className="desc">Everything runs on this computer. Keys are kept in your system keychain.</p>
+      </div>
+    </div>
+  );
+}
+
+function LocalSettings() {
+  const settings = useLoad(() => api.settings(), []);
+  const doctor = useLoad(() => api.doctor(), []);
+  const [toast, showToast] = useToast();
+  const s = settings.data;
+  const checks = doctor.data?.checks ?? [];
+  const ffmpeg = checks.filter((c) => /ffmpeg|libass|encoder/i.test(c.name));
+  const ffmpegOk = ffmpeg.length > 0 && ffmpeg.every((c) => c.status === "ok");
+  const systemOk = doctor.data ? !checks.some((c) => c.status === "fail") : null;
+
+  const nav: [string, string, string | null][] = [
+    ["#keys", "API keys", s ? (s.llm_ready ? "var(--ok)" : "var(--warn)") : null],
+    ["#models", "AI models", null],
+    ["#output", "Output", null],
+    ["#system", "System check", systemOk == null ? null : systemOk ? "var(--ok)" : "var(--bad)"],
+    ["#about", "About", null],
+  ];
+
+  return (
+    <div style={{ maxWidth: 980, margin: "0 auto" }}>
+      <PageHead />
+      <div className="settings-layout">
+        <nav className="settings-nav">
+          {nav.map(([href, label, dot]) => (
+            <a key={href} href={href}>
+              {label}
+              {dot && <span className="dot" style={{ color: dot }} />}
+            </a>
+          ))}
+        </nav>
+        <div className="settings-body">
+          {settings.error && <div className="notice bad">{settings.error}</div>}
+          {s && (
+            <div className="panel">
+              <div className="panel-head" style={{ marginBottom: 0 }}>
+                <span className={`icon-tile ${s.llm_ready && systemOk !== false ? "ok" : "warn"}`}>
+                  <Icon.Check />
+                </span>
+                <div className="grow">
+                  <h3>{s.llm_ready ? "Ready to clip" : "Almost ready"}</h3>
+                  <p>
+                    {s.llm_ready
+                      ? "buckclips runs on this computer. Your AI provider picks and titles the clips."
+                      : "Add an AI key below for smarter picks and titles. Clipping works without one, from signals alone."}
+                  </p>
+                </div>
+              </div>
+              <div className="ready-grid">
+                <ReadyTile ok={s.llm_ready} title="AI provider" detail={s.llm_ready ? s.models.rank.model.split("/")[0] : "No key yet"} />
+                <ReadyTile ok={doctor.data ? ffmpegOk : null} title="FFmpeg & captions" detail={doctor.data ? (ffmpegOk ? "Ready" : "Needs a look") : "Checking…"} />
+                <ReadyTile ok={true} title="Transcription" detail={`${s.transcribe.backend}, on this computer`} />
+              </div>
+            </div>
+          )}
+          {s && <KeysPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
+          {s && <ModelsPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
+          {s && <OutputPanel s={s} />}
+          <SystemPanel checks={doctor.data?.checks ?? null} error={doctor.error} onRefresh={async () => doctor.setData(await api.doctor(true))} />
+          <div className="panel" id="about">
+            <div className="panel-head" style={{ marginBottom: 0 }}>
+              <span className="icon-tile">
+                <Icon.Info />
+              </span>
+              <div className="grow">
+                <h3>About</h3>
+                <p>
+                  buckclips is open source (MIT). Rendering, transcription and your files stay on this computer; only the text
+                  and frames the AI needs go to the provider you chose, billed to your own key.
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <Toast toast={toast} />
+    </div>
+  );
+}
+
+function ReadyTile({ ok, title, detail }: { ok: boolean | null; title: string; detail: string }) {
+  return (
+    <div className="tile">
+      <b>
+        <span className="dot" style={{ color: ok == null ? "var(--ink-faint)" : ok ? "var(--ok)" : "var(--warn)" }} />
+        {title}
+      </b>
+      <span>{detail}</span>
+    </div>
+  );
+}
+
+function KeysPanel({ settings, onSaved, onToast }: { settings: SettingsView; onSaved: () => void; onToast: (m: string, bad?: boolean) => void }) {
+  const keys = settings.keys ?? [];
+  return (
+    <div className="panel" id="keys">
+      <div className="panel-head">
+        <span className="icon-tile accent">
+          <Icon.Key />
+        </span>
+        <div className="grow">
+          <h3>API keys</h3>
+          <p>
+            {settings.keychain
+              ? "Saved in your system keychain (Keychain on macOS), never in a file. buckclips has no account and no server of its own."
+              : "No system keychain here (Docker or a headless server): set keys as environment variables, e.g. GEMINI_API_KEY."}
+          </p>
+        </div>
+      </div>
+      {keys.map((k) => (
+        <KeyRow key={k.id} k={k} enabled={settings.keychain} onSaved={onSaved} onToast={onToast} />
+      ))}
+    </div>
+  );
+}
+
+function KeyRow({ k, enabled, onSaved, onToast }: { k: ProviderKey; enabled: boolean; onSaved: () => void; onToast: (m: string, bad?: boolean) => void }) {
+  const [value, setValue] = useState("");
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  async function save() {
+    if (!value.trim()) return;
+    setBusy(true);
+    try {
+      await api.saveKey(k.id, value);
+      setValue("");
+      onToast(`${k.name} key saved`);
+      onSaved();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+  async function remove() {
+    if (!window.confirm(`Remove the saved ${k.name} key from this computer's keychain?`)) return;
+    try {
+      await api.deleteKey(k.id);
+      onToast(`${k.name} key removed`);
+      onSaved();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : String(e), true);
+    }
+  }
+
+  return (
+    <div className="key-row">
+      <div className="head">
+        <b>{k.name}</b>
+        {k.set ? (
+          <span className="chip ok">{k.source === "environment" ? "from environment" : "saved"}</span>
+        ) : (
+          <span className="chip">not set</span>
+        )}
+        <span className="grow" />
+        {k.source === "keychain" && (
+          <button className="btn ghost small" onClick={remove}>
+            Remove
+          </button>
+        )}
+        <a href={k.url} target="_blank" rel="noreferrer">
+          Get a key ↗
+        </a>
+      </div>
+      <div className="row nowrap">
+        <div className="drop grow" style={{ padding: 2 }}>
+          <span className="ico">
+            <Icon.Key />
+          </span>
+          <input
+            className="link mono"
+            type={show ? "text" : "password"}
+            autoComplete="off"
+            spellCheck={false}
+            disabled={!enabled || busy}
+            placeholder={k.set ? `•••• ${k.hint ?? ""}   paste a new key to replace it` : `Paste your key (${KEY_HINTS[k.id] ?? "…"})`}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && save()}
+          />
+          <button className="btn ghost icon small" aria-label={show ? "Hide key" : "Show key"} onClick={() => setShow((v) => !v)}>
+            <Icon.Eye />
+          </button>
+        </div>
+        <button className="btn primary" disabled={!enabled || busy || !value.trim()} onClick={save}>
+          {busy ? "Saving…" : "Save"}
+        </button>
+      </div>
+      <div className="hint">
+        Read as <code>{k.env}</code>
+        {k.source === "environment" && " from your environment or .env, which wins over a saved key"}.
+      </div>
+    </div>
+  );
+}
+
+function ModelsPanel({ settings, onSaved, onToast }: { settings: SettingsView; onSaved: () => void; onToast: (m: string, bad?: boolean) => void }) {
+  const [models, setModels] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setModels(Object.fromEntries(Object.entries(settings.models).map(([r, i]) => [r, i.model])));
+  }, [settings.models]);
+  const presets = (settings.keys ?? []).filter((k) => k.preset);
+  const current = presets.find((p) => ROLES.every((r) => p.preset?.[r.id] === settings.models[r.id]?.model));
+  const dirty = ROLES.some((r) => models[r.id] && models[r.id] !== settings.models[r.id]?.model);
+
+  async function save(body: Parameters<typeof api.saveModels>[0], label: string) {
+    setBusy(true);
+    try {
+      await api.saveModels(body);
+      onToast(label);
+      onSaved();
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="panel" id="models">
+      <div className="panel-head">
+        <span className="icon-tile">
+          <Icon.Spark />
+        </span>
+        <div className="grow">
+          <h3>AI models</h3>
+          <p>Pick a provider, or set the model for each job. Saved to your buckclips config file.</p>
+        </div>
+      </div>
+      <span className="pref-label">Provider</span>
+      <div className="options" style={{ marginBottom: 16 }}>
+        {presets.map((p) => (
+          <button
+            key={p.id}
+            className={`tile hover option ${current?.id === p.id ? "on" : ""}`}
+            disabled={busy}
+            onClick={() => save({ preset: p.id }, `Using ${p.name}`)}
+          >
+            <b>{p.name}</b>
+            <span>{p.set ? "Key saved" : "Needs a key"}</span>
+          </button>
+        ))}
+      </div>
+      <span className="pref-label">Per job</span>
+      <datalist id="model-suggestions">
+        {SUGGESTED_MODELS.map((m) => (
+          <option key={m} value={m} />
+        ))}
+      </datalist>
+      <div className="stack" style={{ gap: 10 }}>
+        {ROLES.map((r) => {
+          const info = settings.models[r.id];
+          return (
+            <div key={r.id} className="setting-row tile">
+              <div className="grow">
+                <b style={{ textTransform: "capitalize" }}>
+                  {r.id}{" "}
+                  {info && (
+                    <span className={`chip ${info.ready ? "ok" : "warn"}`} style={{ marginLeft: 6 }}>
+                      {info.ready ? "ready" : `needs ${info.missing.join(", ") || "a key"}`}
+                    </span>
+                  )}
+                </b>
+                <span>{r.help}</span>
+              </div>
+              <input
+                className="input mono"
+                style={{ width: 280 }}
+                list="model-suggestions"
+                value={models[r.id] ?? ""}
+                onChange={(e) => setModels((m) => ({ ...m, [r.id]: e.target.value }))}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="row" style={{ marginTop: 14 }}>
+        <span className="grow small faint">
+          Spend cap ${settings.cost.max_usd_per_run.toFixed(2)} a run{settings.cost.max_usd_per_run === 0 && " (no cap)"}. Model names
+          follow LiteLLM: <code>provider/model</code>.
+        </span>
+        <button
+          className="btn primary small"
+          disabled={!dirty || busy}
+          onClick={() =>
+            save(Object.fromEntries(ROLES.filter((r) => models[r.id] !== settings.models[r.id]?.model).map((r) => [r.id, models[r.id]])), "Models saved")
+          }
+        >
+          Save models
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function OutputPanel({ s }: { s: SettingsView }) {
+  const rows: [string, React.ReactNode][] = [
+    ["Resolution", `up to ${s.render.max_height}p, ${s.render.quality} quality`],
+    ["Shorts layout", s.render.short_layout === "auto" ? "facecam on top when there is one, else follow the action" : s.render.short_layout],
+    ["Captions", s.captions.enabled ? `${s.captions.style} style, ${s.captions.script} script` : "off"],
+    ["Transcription", `${s.transcribe.backend}, language ${s.transcribe.language}`],
+    ["Live", `“Clip that!” saves the last ${s.live.manual_clip_s} s · OBS port ${s.live.rtmp_port}`],
+    ["Projects folder", <code key="p" style={{ wordBreak: "break-all" }}>{s.workspace_root}</code>],
+  ];
+  return (
+    <div className="panel" id="output">
+      <div className="panel-head">
+        <span className="icon-tile">
+          <Icon.Output />
+        </span>
+        <div className="grow">
+          <h3>Output</h3>
+          <p>
+            Set in <code>buckclips.toml</code>; run <code>buckclips config show</code> to see every option.
+          </p>
+        </div>
+      </div>
+      <div className="checks">
+        {rows.map(([k, v]) => (
+          <div className="checkrow" key={k} style={{ gridTemplateColumns: "160px 1fr" }}>
+            <b>{k}</b>
+            <span className="dim">{v}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function SystemPanel({ checks, error, onRefresh }: { checks: Check[] | null; error: string | null; onRefresh: () => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="panel" id="system">
+      <div className="panel-head">
+        <span className="icon-tile">
+          <Icon.Cpu />
+        </span>
+        <div className="grow">
+          <h3>System check</h3>
+          <p>FFmpeg, encoders, transcription and downloads on this computer.</p>
+        </div>
+        <button
+          className="btn small"
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            try {
+              await onRefresh();
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          {busy ? "Checking…" : "Check again"}
+        </button>
+      </div>
+      {!checks && !error && <p className="dim small">Checking…</p>}
+      {error && <div className="notice bad">{error}</div>}
+      {checks && (
+        <div className="checks">
+          {checks.map((c) => (
+            <div className="checkrow" key={c.name}>
+              <b>{c.name}</b>
+              <span className={`chip ${c.status === "ok" ? "ok" : c.status === "warn" ? "warn" : "bad"}`}>{c.status}</span>
+              <div>
+                <div className="dim">{c.detail}</div>
+                {c.fix && (
+                  <div className="small faint">
+                    fix: <code>{c.fix}</code>
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,38 @@
+# Architecture Decision Records
+
+Each significant design decision gets a short record covering its context, the decision, the alternatives considered and the consequences. To add one, copy [`0000-template.md`](0000-template.md), take the next number, and link it here. If a decision changes, write a new ADR and mark the old one *superseded*; never rewrite history.
+
+| # | Decision |
+|---|---|
+| [0001](0001-monorepo-uv-workspace.md) | Use a monorepo with a uv workspace |
+| [0002](0002-litellm-and-model-roles.md) | Call LLMs through LiteLLM, selected by role in config |
+| [0003](0003-artifact-pipeline-and-workspace.md) | Run the pipeline as stages over JSON artifacts in a project workspace |
+| [0004](0004-edit-plan-format.md) | Represent every clip as a declarative edit plan |
+| [0005](0005-ffmpeg-only-rendering.md) | Render with one FFmpeg filtergraph per clip, using auto-detected encoders |
+| [0006](0006-original-code-and-licensing-policy.md) | Write all code originally; keep dependencies permissive |
+| [0007](0007-staged-download-and-quality-defaults.md) | Use staged downloads for long sources and render at up to 1080p60 |
+| [0008](0008-chat-sources.md) | Make chat optional: import by default, experimental fetchers as plugins |
+| [0009](0009-llm-cost-control.md) | Estimate LLM cost up front, enforce a per-run cap and log actual spend |
+| [0010](0010-job-queue-and-plugin-entry-points.md) | Use a SQLite job queue locally, and entry-point plugins for anything the hosted version swaps |
+| [0011](0011-platform-support.md) | Support macOS Apple Silicon first, Linux second and Windows on a best-effort basis |
+| [0012](0012-languages.md) | Transcribe and caption in the source language; make cue lexicons per language |
+| [0013](0013-no-platform-uploading-in-mvp.md) | Leave platform uploading out of v0.1 |
+| [0014](0014-web-ui-delivery-and-versioned-api.md) | Serve the web UI as a static Next.js export behind a versioned HTTP API |
+| [0015](0015-test-media.md) | Generate synthetic test media; never commit third-party footage |
+| [0016](0016-twitch-viewer-clips-signal.md) | Use Twitch viewer clips as an optional signal (official API) |
+| [0017](0017-configuration-system.md) | Configure through one typed Settings model, layered from TOML, environment and flags |
+| [0018](0018-face-detection-licensing.md) | Detect faces with OpenCV YuNet, not YOLO/ultralytics |
+| [0019](0019-ffmpeg-build-requirements.md) | Require FFmpeg with libass, and detect and explain missing features |
+| [0020](0020-secret-redaction-at-sinks.md) | Keep API keys out of every output by redacting at the sinks |
+| [0021](0021-language-detection-and-non-latin-scripts.md) | Detect the language from sampled probabilities, and make repetition checks script-aware |
+| [0022](0022-caption-script-and-transliteration.md) | Caption Hindi streams in romanized Hinglish by default, transliterated by the cheap model |
+| [0023](0023-render-v1.md) | Render v1: plan stage, motion crop with sendcmd ramps, audio-aligned staged ranges, two-pass loudness |
+| [0024](0024-captions.md) | Burn word-by-word ASS captions with bundled Poppins fonts |
+| [0025](0025-facecam-layouts.md) | Facecam detection and stacked/inset 9:16 layouts (amends 0018: model bundled) |
+| [0026](0026-packaging.md) | Package clips with model-written text and layout-matched thumbnails |
+| [0027](0027-live-clipping.md) | Live-stream clipping: recorder, two-speed detection, live chat |
+| [0028](0028-local-server.md) | Local server: jobs in child processes, localhost-only API, UI built on demand |
+| [0029](0029-open-core-boundary.md) | Open core: what is open source and what the hosted product adds |
+| [0030](0030-autopilot.md) | Autopilot: watch a channel, clip every new video |
+| [0031](0031-open-source-desktop-app-and-mcp.md) | The desktop app is part of the open-source edition; the MCP server grows |
+| [0032](0032-caption-style-gallery.md) | Caption style gallery: more looks, a per-word box layer, real previews |

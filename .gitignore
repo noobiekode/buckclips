@@ -1,0 +1,45 @@
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+.coverage
+htmlcov/
+dist/
+build/
+
+# buckclips runtime output
+.buckclips/
+buckclips-projects/
+*.local.toml
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Node / web
+node_modules/
+.next/
+out/
+
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+
+# Built web UI (made from web/ by pnpm build; shipped in release wheels)
+server/buckclips_server/static/
+web/node_modules/
+web/.next/
+web/out/
+
+# Hosted product (proprietary; its own private git repository, ADR 0029)
+cloud/
+
+# Docker data folder (docker compose)
+buckclips-data/

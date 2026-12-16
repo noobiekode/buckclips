@@ -1,0 +1,68 @@
+# Workspace root. Not a distributable package: it only ties the members together
+# and holds shared dev tooling config. See docs/decisions/0001-monorepo-uv-workspace.md.
+[project]
+name = "buckclips-workspace"
+version = "0.0.0"
+requires-python = ">=3.11"
+dependencies = ["buckclips-core", "buckclips", "buckclips-server"]
+
+# Forwarded so `uv sync --extra cuda` works from the repo root.
+[project.optional-dependencies]
+cuda = ["buckclips-core[cuda]"]
+cpu = ["buckclips-core[cpu]"]
+
+[tool.uv]
+package = false
+
+[tool.uv.workspace]
+members = ["core", "cli", "server"]
+
+[tool.uv.sources]
+buckclips-core = { workspace = true }
+buckclips = { workspace = true }
+buckclips-server = { workspace = true }
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=5.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "RUF", "PTH", "N"]
+ignore = ["RUF001", "RUF002", "RUF003"]  # allow unicode in strings/comments (captions, emotes)
+
+[tool.ruff.lint.per-file-ignores]
+# embedded HTML/CSS/JS template; wrapping would hurt readability
+"core/buckclips/detect/timeline_html.py" = ["E501"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["buckclips", "buckclips_cli", "buckclips_server"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+warn_unused_ignores = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = ["yt_dlp.*", "litellm.*", "cv2.*", "mlx_whisper.*", "faster_whisper.*", "silero_vad.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+filterwarnings = [
+    # LiteLLM's TypedDicts trigger an informational pydantic warning on import
+    "ignore:Item .* is using the `ReadOnly` qualifier:UserWarning",
+]
+markers = [
+    "slow: needs real models or network; skipped unless --run-slow",
+    "ffmpeg: needs an ffmpeg binary",
+]
