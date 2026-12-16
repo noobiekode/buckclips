@@ -9,13 +9,17 @@ import pytest
 from fastapi.testclient import TestClient
 
 from buckclips.autopilot import (
+    LIVE_EVERY_MIN,
     MAX_NEW_PER_CHECK,
     Listing,
+    LiveNow,
     Video,
     Watch,
     WatchStore,
     check,
+    check_live,
     feed_urls,
+    live_url,
     new_videos,
 )
 from buckclips.config import Settings, load_settings
@@ -274,3 +278,121 @@ def test_autopilot_can_be_turned_off(tmp_path: Path, monkeypatch: pytest.MonkeyP
     c = TestClient(app, base_url=BASE)
     assert c.get("/api/v1/health").json()["features"]["autopilot"] is False
     assert c.get("/api/v1/autopilot").status_code == 403
+
+
+# --- live streams ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("url", "page"),
+    [
+        ("https://www.youtube.com/@Demo", "https://www.youtube.com/@Demo/live"),
+        ("https://youtube.com/@Demo/streams", "https://www.youtube.com/@Demo/live"),
+        ("https://www.youtube.com/channel/UC123", "https://www.youtube.com/channel/UC123/live"),
+        ("https://www.twitch.tv/somestreamer", "https://www.twitch.tv/somestreamer"),
+        ("https://www.youtube.com/playlist?list=PL1", None),
+        ("https://kick.com/someone/videos", None),
+        ("https://www.youtube.com/watch?v=abc", None),
+    ],
+)
+def test_live_url(url: str, page: str | None) -> None:
+    assert live_url(url) == page
+
+
+def _live_store(tmp_path: Path, **kw: Any) -> WatchStore:
+    store = WatchStore(tmp_path / "autopilot.json")
+    store.add(_watch(primed=True, live=True, **kw))
+    return store
+
+
+def test_going_live_starts_one_session_per_stream(tmp_path: Path, settings: Settings) -> None:
+    store = _live_store(tmp_path)
+    started: list[str] = []
+    streams = iter([None, LiveNow("s1", "https://www.youtube.com/watch?v=s1", "Ranked grind"),
+                    LiveNow("s1", "https://www.youtube.com/watch?v=s1", "Ranked grind"), None,
+                    LiveNow("s2", "https://www.youtube.com/watch?v=s2", "Day two")])  # fmt: skip
+
+    def start(_w: Watch, live: LiveNow) -> tuple[str | None, str | None]:
+        started.append(live.id)
+        return None, f"job-{live.id}"
+
+    def live_fn(_url: str, _s: Settings) -> LiveNow | None:
+        return next(streams)
+
+    for _ in range(5):
+        w = check_live(store, "local", "w1", settings, start, live_fn)
+    assert started == ["s1", "s2"]  # not again while s1 stays live, not when offline
+    assert w is not None and w.live_checked_at is not None and w.live_error is None
+    assert [(h.kind, h.job) for h in w.history] == [("live", "job-s1"), ("live", "job-s2")]
+    # The replay of a stream (same id on YouTube) isn't clipped again as a new video.
+    clip, _ = new_videos(w, Listing("Demo", _videos("s1", "v9")))
+    assert [v.id for v in clip] == ["v9"]
+
+
+def test_a_stream_that_cannot_start_is_tried_again(tmp_path: Path, settings: Settings) -> None:
+    store = _live_store(tmp_path)
+    tries: list[str] = []
+
+    def start(_w: Watch, live: LiveNow) -> tuple[str | None, str | None]:
+        tries.append(live.id)
+        if len(tries) == 1:
+            raise RuntimeError("another live session is already recording")
+        return None, "job"
+
+    def live_fn(_u: str, _s: Settings) -> LiveNow | None:
+        return LiveNow("s1", "https://www.twitch.tv/x", "Stream")
+
+    w = check_live(store, "local", "w1", settings, start, live_fn)
+    assert w is not None and w.live_error and "already recording" in w.live_error
+    w = check_live(store, "local", "w1", settings, start, live_fn)
+    assert w is not None and w.live_error is None and tries == ["s1", "s1"]
+
+
+def test_live_checks_run_more_often_than_video_checks() -> None:
+    from datetime import datetime, timedelta
+
+    t = datetime.fromisoformat("2026-12-17T10:00:00+00:00")
+    w = _watch(live=True, last_checked_at=t.isoformat(), live_checked_at=t.isoformat())
+    later = t + timedelta(minutes=LIVE_EVERY_MIN)
+    assert w.live_due(later) and not w.due(later)
+    assert not _watch(live=False).live_due(later)
+    assert not _watch(live=True, enabled=False).live_due(later)
+
+
+def test_server_starts_a_live_session_when_a_watched_channel_goes_live(
+    client: TestClient,
+) -> None:
+    pilot = client.app.state.buckclips.autopilot  # type: ignore[attr-defined]
+    live: dict[str, LiveNow | None] = {"now": None}
+    pilot._live = lambda _url, _s: live["now"]
+    r = client.post(
+        "/api/v1/autopilot", json={"url": "https://www.youtube.com/@demo", "live": True}
+    )
+    assert r.status_code == 201, r.text
+    watch = r.json()
+    assert watch["live"] is True and watch["live_checked_at"] and watch["history"] == []
+    assert "live_seen" not in watch
+
+    live["now"] = LiveNow("abc", "https://www.youtube.com/watch?v=abc", "Late night ranked")
+    history = client.post(f"/api/v1/autopilot/{watch['id']}/check").json()["history"]
+    assert [(h["kind"], h["title"]) for h in history] == [("live", "Late night ranked")]
+    job = client.get(f"/api/v1/jobs/{history[0]['job']}").json()
+    assert job["kind"] == "live" and job["params"]["url"] == "https://www.youtube.com/watch?v=abc"
+
+    # One live session at a time: a second channel going live waits, with a note.
+    other = client.post("/api/v1/autopilot", json={"url": "https://www.twitch.tv/x", "live": True})
+    assert other.status_code == 201
+    live["now"] = LiveNow("t1", "https://www.twitch.tv/x", "Chill stream")
+    noted = client.post(f"/api/v1/autopilot/{other.json()['id']}/check").json()
+    assert "already recording" in (noted["live_error"] or "") and noted["history"] == []
+
+    off = client.put(f"/api/v1/autopilot/{watch['id']}", json={"live": False}).json()
+    assert off["live"] is False
+
+
+def test_server_refuses_live_for_links_that_cannot_go_live(client: TestClient) -> None:
+    r = client.post(
+        "/api/v1/autopilot",
+        json={"url": "https://www.youtube.com/playlist?list=PL1", "live": True},
+    )
+    assert r.status_code == 422 and "YouTube and Twitch" in r.json()["detail"]
