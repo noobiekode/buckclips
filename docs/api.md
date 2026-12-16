@@ -53,7 +53,7 @@ curl -s $API/projects/<project id>
 | `clip_length` | `auto` \| `short` \| `medium` \| `long` | Target length of the shorts |
 | `long_cuts` | bool | Also make 5–10 minute 16:9 cuts |
 | `preset` | string | Genre weight preset, e.g. `fps`, `moba`, `horror`, `chatting` |
-| `caption_style` | `bold` \| `pop` \| `boxed` \| `clean` \| `none` | Caption look, or no captions |
+| `caption_style` | a style id or `none` | Caption look ([the eleven styles](captions.md#styles), e.g. `bold`, `punch`, `neon`), or no captions |
 | `llm` | bool (default true) | Use the AI model to rank clips when a key is set |
 | `max_cost` | number | AI spend cap in USD for this run (`0` = no cap) |
 | `language` | string | Spoken language code, e.g. `hi`; detected when unset |
@@ -158,10 +158,11 @@ Web apps need an MCP server they can reach on the internet. That is the hosted b
 
 | Tool | What it does |
 |---|---|
-| `make_clips` | Clip a link or a local file and wait for the result, reporting progress |
+| `make_clips` | Clip a link or a local file (optionally with a `caption_style`) and wait for the result, reporting progress |
 | `list_projects` | The projects made so far |
 | `get_clips` | A project's clips: title, score, why, files |
-| `edit_clip` | Trim, retitle or restyle a clip and re-render it |
+| `edit_clip` | Trim, retitle or change the caption style of a clip and re-render it |
+| `list_caption_styles` | The caption looks, with a one-line description each |
 | `job_status` | A job's status and progress |
 | `cancel_job` | Cancel a job |
 

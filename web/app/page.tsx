@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, CAPTION_STYLES, PRESET_LABELS, RunOptions, uploadFile } from "@/lib/api";
+import { CaptionStyles } from "@/components/CaptionStyles";
 import { useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
@@ -307,22 +308,8 @@ export default function Create() {
               </div>
               <button className={`toggle ${captions ? "on" : ""}`} role="switch" aria-checked={captions} onClick={() => setCaptions((v) => !v)} />
             </div>
-            <div className="styles" style={{ opacity: captions ? 1 : 0.4, pointerEvents: captions ? undefined : "none" }}>
-              {CAPTION_STYLES.map((c) => (
-                <button key={c.id} className={`style-card ${style === c.id ? "on" : ""}`} onClick={() => setStyle(c.id)}>
-                  <div className="sample">
-                    <div className={`sample-text ${c.id}`}>
-                      <span>no way </span>
-                      <span className="hl">he</span>
-                      <span> hit that</span>
-                    </div>
-                  </div>
-                  <div className="meta">
-                    <b className="small">{c.name}</b>
-                    <div className="tiny faint">{c.hint}</div>
-                  </div>
-                </button>
-              ))}
+            <div style={{ opacity: captions ? 1 : 0.4, pointerEvents: captions ? undefined : "none" }}>
+              <CaptionStyles value={style} onChange={setStyle} />
             </div>
           </>
         )}

@@ -27,39 +27,95 @@ _SENTENCE_END = (".", "?", "!", "।", "॥")
 _LINGER_S = 0.4
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, kw_only=True)
 class CaptionStyle:
-    """A caption look. Sizes are fractions of the output height."""
+    """A caption look. Sizes are fractions of the output height; colours are RGB hex."""
 
+    name: str  # shown in the app
+    hint: str  # one line under the preview
     font: str  # family name inside the bundled font file
     size: float
-    text: str  # RGB hex, e.g. "FFFFFF"
-    highlight: str | None  # colour of the word being spoken; None = no highlight
-    outline: float  # outline thickness as a fraction of the font size
-    shadow: float
-    box: bool  # opaque rounded-ish box behind the text instead of an outline
-    uppercase: bool
-    pop: bool  # enlarge the word being spoken
+    text: str = "FFFFFF"
+    highlight: str | None = None  # text colour of the word being spoken; None = no highlight
+    outline: float = 0.0  # outline thickness (box padding when boxed), fraction of font size
+    outline_colour: str = "000000"
+    highlight_outline: str | None = None  # outline colour of the active word (neon)
+    shadow: float = 0.0
+    glow: float = 0.0  # blur of the outline, in pixels per 1000 px of height
+    box: bool = False  # a dark box behind the whole page instead of an outline
+    box_alpha: int = 0x60  # 0 = opaque, 255 = invisible
+    word_box: str | None = None  # a box of this colour behind the active word only
+    word_box_pad: float = 0.14  # its padding, fraction of the font size
+    uppercase: bool = False
+    pop: bool = False  # enlarge the word being spoken
+    spacing: float = 0.0  # extra letter spacing, fraction of the font size
 
 
+# Keep in step with CaptionStyleName in buckclips.config and CAPTION_STYLES in web/lib/api.ts.
 STYLES: dict[str, CaptionStyle] = {
     # White, heavy outline, yellow active word: the classic gaming-shorts look.
     "bold": CaptionStyle(
-        "Poppins ExtraBold", 0.058, "FFFFFF", "FFD400", 0.09, 0.03, False, True, False
+        name="Bold", hint="Big white words, yellow active word",
+        font="Poppins ExtraBold", size=0.058, highlight="FFD400", outline=0.09,
+        shadow=0.03, uppercase=True,
     ),
     # Like bold, but the active word is green and grows: more energetic.
     "pop": CaptionStyle(
-        "Poppins ExtraBold", 0.058, "FFFFFF", "39FF14", 0.09, 0.03, False, True, True
+        name="Pop", hint="The active word grows, high energy",
+        font="Poppins ExtraBold", size=0.058, highlight="39FF14", outline=0.09,
+        shadow=0.03, uppercase=True, pop=True,
     ),
     # Text on a dark box: readable over any background, calmer.
     "boxed": CaptionStyle(
-        "Poppins ExtraBold", 0.052, "FFFFFF", "FFD400", 0.18, 0.0, True, False, False
+        name="Boxed", hint="Words on a dark box, easy to read",
+        font="Poppins ExtraBold", size=0.052, highlight="FFD400", outline=0.18, box=True,
     ),
     # Sentence case, soft shadow, no highlight: for talk and long clips.
     "clean": CaptionStyle(
-        "Poppins SemiBold", 0.055, "FFFFFF", None, 0.05, 0.04, False, False, False
+        name="Clean", hint="Subtle, sentence case, no highlight",
+        font="Poppins SemiBold", size=0.055, outline=0.05, shadow=0.04,
     ),
-}
+    # Uppercase white words; the one being said sits on a bright green box.
+    "punch": CaptionStyle(
+        name="Punch", hint="Active word on a green box",
+        font="Poppins ExtraBold", size=0.056, outline=0.07, shadow=0.03,
+        highlight="FFFFFF", word_box="22C55E", uppercase=True,
+    ),
+    # Huge yellow words with a thick outline; the active word turns red.
+    "loud": CaptionStyle(
+        name="Loud", hint="Huge yellow words, red active word",
+        font="Poppins ExtraBold", size=0.068, text="FFE600", highlight="FF2D2D",
+        outline=0.13, shadow=0.04, uppercase=True,
+    ),
+    # Small sentence-case text on a soft dark box, nothing moving.
+    "minimal": CaptionStyle(
+        name="Minimal", hint="Small text on a soft box",
+        font="Poppins SemiBold", size=0.040, outline=0.22, box=True, box_alpha=0x70,
+    ),
+    # Sentence case with a thin outline and a pink-red active word.
+    "social": CaptionStyle(
+        name="Social", hint="Sentence case, red active word",
+        font="Poppins ExtraBold", size=0.050, highlight="FE2C55", outline=0.06, shadow=0.03,
+    ),
+    # Glowing cyan words; the active word glows magenta.
+    "neon": CaptionStyle(
+        name="Neon", hint="Glowing cyan, magenta active word",
+        font="Poppins ExtraBold", size=0.056, text="7DF9FF", highlight="FF4DF5",
+        outline=0.05, outline_colour="00B7FF", highlight_outline="D600FF", glow=5.0,
+        uppercase=True, spacing=0.04,
+    ),
+    # Calm sentence case with a warm active word: interviews and talk.
+    "podcast": CaptionStyle(
+        name="Podcast", hint="Calm sentence case, warm highlight",
+        font="Poppins SemiBold", size=0.048, highlight="FFC24A", outline=0.04, shadow=0.05,
+    ),
+    # Uppercase words on a dark box; the active word gets a green marker.
+    "highlighter": CaptionStyle(
+        name="Highlighter", hint="Dark box, green marker on the active word",
+        font="Poppins ExtraBold", size=0.050, outline=0.16, box=True, box_alpha=0x18,
+        word_box="2BE36B", uppercase=True,
+    ),
+}  # fmt: skip
 
 
 def fonts_dir() -> Path:
@@ -134,15 +190,43 @@ def ass_colour(rgb: str, alpha: int = 0) -> str:
     return f"&H{alpha:02X}{b}{g}{r}".upper()
 
 
+def _gap(style: CaptionStyle) -> str:
+    # A word box needs room: a normal space plus a hard space (\\h) keeps it off the
+    # neighbouring words. Both layers must use the same gap so the box lines up.
+    return " \\h" if style.word_box is not None else " "
+
+
 def _page_text(page: list[TimedWord], active: int | None, style: CaptionStyle) -> str:
     parts = []
     for i, w in enumerate(page):
         text = w.text.upper() if style.uppercase else w.text
         if i == active and style.highlight is not None:
             grow = r"\fscx112\fscy112" if style.pop else ""
-            text = f"{{\\c{ass_colour(style.highlight)}{grow}}}{text}{{\\r}}"
+            edge = f"\\3c{ass_colour(style.highlight_outline)}" if style.highlight_outline else ""
+            text = f"{{\\c{ass_colour(style.highlight)}{edge}{grow}}}{text}{{\\r}}"
         parts.append(text)
-    return " ".join(parts)
+    return _gap(style).join(parts)
+
+
+def _word_box_text(page: list[TimedWord], active: int, style: CaptionStyle) -> str:
+    """The page again, every word invisible except the active one, which sits on a box.
+
+    Drawn on a layer above the page with the same font, size and position, so the
+    box lands exactly behind the active word (libass boxes each run of text, and
+    the hidden words keep the line's layout).
+    """
+    assert style.word_box is not None
+    hidden = r"{\1a&HFF&\3a&HFF&\4a&HFF&}"
+    parts = []
+    for i, w in enumerate(page):
+        text = w.text.upper() if style.uppercase else w.text
+        if i == active:
+            colour = ass_colour(style.highlight or "0B0B0B")
+            text = (
+                f"{{\\1a&H00&\\3a&H00&\\c{colour}\\3c{ass_colour(style.word_box)}}}{text}{hidden}"
+            )
+        parts.append(text)
+    return hidden + _gap(style).join(parts)
 
 
 def build_ass(
@@ -194,7 +278,17 @@ def build_ass(
         position_tag = ""  # bottom-centre via the style's alignment and margin
         margin_v = round(height * 0.07)
     border_style = 3 if style.box else 1  # 3 = opaque box sized by Outline
-    back = ass_colour("000000", 0x60 if style.box else 0x80)
+    back = ass_colour("000000", style.box_alpha if style.box else 0x80)
+    spacing = round(style.spacing * size, 1)
+    word_box_style = ""
+    if style.word_box is not None:
+        pad = round(style.word_box_pad * size, 1)
+        word_box_style = (
+            f"\nStyle: WordBox,{style.font},{size},{ass_colour(style.text)},"
+            f"{ass_colour(style.text)},{ass_colour(style.word_box)},{ass_colour('000000', 0xFF)},"
+            f"0,0,0,0,100,100,{spacing},0,3,{pad},0,2,{margin_lr},{margin_lr},{margin_v},1"
+        )
+    glow = f"{{\\blur{round(style.glow * height / 1000, 1)}}}" if style.glow else ""
     header = "\n".join([
         "[Script Info]",
         "ScriptType: v4.00+",
@@ -210,8 +304,8 @@ def build_ass(
         "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
         # Bold=0: the weight comes from the font file; faux bold would smear it.
         f"Style: Main,{style.font},{size},{ass_colour(style.text)},{ass_colour(style.text)},"
-        f"{ass_colour('000000')},{back},0,0,0,0,100,100,0,0,{border_style},{outline},"
-        f"{shadow},2,{margin_lr},{margin_lr},{margin_v},1",
+        f"{ass_colour(style.outline_colour)},{back},0,0,0,0,100,100,{spacing},0,{border_style},"
+        f"{outline},{shadow},2,{margin_lr},{margin_lr},{margin_v},1{word_box_style}",
         # The hook: black text on a white box (BorderStyle 3 draws the box in the
         # outline colour), the common "title card" look at the top of shorts.
         f"Style: Hook,Poppins ExtraBold,{round(0.042 * height)},{ass_colour('111111')},"
@@ -240,7 +334,7 @@ def build_ass(
         page_end = page[-1].end + _LINGER_S
         if next_start is not None:
             page_end = min(page_end, next_start)
-        if style.highlight is None:
+        if style.highlight is None and style.word_box is None:
             spans: list[tuple[float, float, int | None]] = [(page[0].start, page_end, None)]
         else:
             spans = [
@@ -252,5 +346,12 @@ def build_ass(
             if end - start < 0.01:
                 continue
             text = _page_text(page, active, style)
-            events.append(f"Dialogue: 0,{_ts(start)},{_ts(end)},Main,,0,0,0,,{position_tag}{text}")
+            events.append(
+                f"Dialogue: 0,{_ts(start)},{_ts(end)},Main,,0,0,0,,{position_tag}{glow}{text}"
+            )
+            if style.word_box is not None and active is not None:
+                boxed = _word_box_text(page, active, style)
+                events.append(
+                    f"Dialogue: 2,{_ts(start)},{_ts(end)},WordBox,,0,0,0,,{position_tag}{boxed}"
+                )
     return header + "\n" + "\n".join(events) + "\n"

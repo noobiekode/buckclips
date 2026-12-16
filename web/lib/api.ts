@@ -495,11 +495,20 @@ export function scoreOf(clip: Clip): number | null {
   return clip.score == null ? null : Math.round(Math.max(0, Math.min(1, clip.score)) * 100);
 }
 
+// Keep in step with STYLES in core/buckclips/render/captions.py (a test checks it).
+// Each has a preview in web/public/captions/<id>.webp (scripts/caption_previews.py).
 export const CAPTION_STYLES: { id: string; name: string; hint: string }[] = [
   { id: "bold", name: "Bold", hint: "Big white words, yellow active word" },
-  { id: "pop", name: "Pop", hint: "Each word pops in, high energy" },
+  { id: "pop", name: "Pop", hint: "The active word grows, high energy" },
+  { id: "punch", name: "Punch", hint: "Active word on a green box" },
+  { id: "loud", name: "Loud", hint: "Huge yellow words, red active word" },
+  { id: "neon", name: "Neon", hint: "Glowing cyan, magenta active word" },
+  { id: "highlighter", name: "Highlighter", hint: "Dark box, green marker on the active word" },
   { id: "boxed", name: "Boxed", hint: "Words on a dark box, easy to read" },
-  { id: "clean", name: "Clean", hint: "Subtle, smaller, no highlight" },
+  { id: "social", name: "Social", hint: "Sentence case, red active word" },
+  { id: "podcast", name: "Podcast", hint: "Calm sentence case, warm highlight" },
+  { id: "minimal", name: "Minimal", hint: "Small text on a soft box" },
+  { id: "clean", name: "Clean", hint: "Subtle, sentence case, no highlight" },
 ];
 
 export const PRESET_LABELS: Record<string, string> = {

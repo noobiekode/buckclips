@@ -368,16 +368,11 @@ details.why p { margin: 6px 0 0; }
 .style-card { border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 14px; overflow: hidden; cursor: pointer; background: rgba(255, 255, 255, 0.04); text-align: left; padding: 0; transition: background 0.15s, transform 0.15s; }
 .style-card:hover { background: rgba(255, 255, 255, 0.065); }
 .style-card.on { border-color: rgba(35, 99, 232, 0.75); box-shadow: 0 0 0 3px rgba(35, 99, 232, 0.2); }
-.style-card .sample { height: 82px; display: grid; place-items: center; background: #1d2230; padding: 8px; margin: 5px 5px 0; border-radius: 10px; }
+.style-card .sample { aspect-ratio: 3 / 4; position: relative; background: #0d0b12; margin: 4px 4px 0; border-radius: 10px; overflow: hidden; }
+.style-card .sample img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.style-check { position: absolute; top: 6px; right: 6px; width: 20px; height: 20px; border-radius: 99px; background: rgba(14, 14, 16, 0.8); color: #fff; font-size: 11px; display: grid; place-items: center; border: 1px solid rgba(255, 255, 255, 0.25); }
+.style-hint { margin: 8px 2px 0; }
 .style-card .meta { padding: 7px 10px 9px; }
-.sample-text { font-weight: 900; text-transform: uppercase; font-size: 16px; letter-spacing: 0.01em; color: #fff; text-align: center; line-height: 1.15; }
-.sample-text.bold { text-shadow: 0 2px 0 #000, 0 0 6px #000; -webkit-text-stroke: 1px #000; }
-.sample-text.bold .hl, .sample-text.pop .hl { color: #ffd400; }
-.sample-text.pop { font-size: 18px; text-shadow: 0 3px 0 #000; -webkit-text-stroke: 1px #000; }
-.sample-text.pop .hl { display: inline-block; transform: scale(1.18) rotate(-3deg); }
-.sample-text.boxed span { background: rgba(0, 0, 0, 0.82); padding: 2px 6px; border-radius: 5px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
-.sample-text.boxed .hl { color: #7cf0ff; }
-.sample-text.clean { font-weight: 700; text-transform: none; font-size: 14px; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9); }
 .layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 10px; }
 .layout-card { border: 1px solid rgba(255, 255, 255, 0.07); border-radius: 14px; background: rgba(255, 255, 255, 0.04); padding: 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 550; }
 .layout-card.on { border-color: rgba(35, 99, 232, 0.75); box-shadow: 0 0 0 3px rgba(35, 99, 232, 0.2); }

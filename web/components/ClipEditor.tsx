@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, CAPTION_STYLES, Clip, fileUrl, fmtTime, TranscriptWord } from "@/lib/api";
+import { api, Clip, fileUrl, fmtTime, TranscriptWord } from "@/lib/api";
+import { CaptionStyles } from "./CaptionStyles";
 
 interface Props {
   project: string;
@@ -261,23 +262,7 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                   {plan.caption_style !== null && (
                     <div>
                       <span className="pref-label">Captions</span>
-                      <div className="styles">
-                        {CAPTION_STYLES.map((s) => (
-                          <button key={s.id} className={`style-card ${style === s.id ? "on" : ""}`} onClick={() => setStyle(s.id)}>
-                            <div className="sample">
-                              <div className={`sample-text ${s.id}`}>
-                                <span>no way </span>
-                                <span className="hl">he</span>
-                                <span> hit that</span>
-                              </div>
-                            </div>
-                            <div className="meta">
-                              <b className="small">{s.name}</b>
-                              <div className="tiny faint">{s.hint}</div>
-                            </div>
-                          </button>
-                        ))}
-                      </div>
+                      <CaptionStyles value={style} onChange={setStyle} />
                     </div>
                   )}
                   {isShort && (

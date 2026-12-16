@@ -208,9 +208,17 @@ class RenderSettings(_Section):
     lra: float = Field(gt=0, description="Loudness range target (LU).")
 
 
+# The caption looks buckclips can draw (buckclips.render.captions.STYLES has one entry
+# for each); see docs/captions.md.
+CaptionStyleName = Literal[
+    "bold", "pop", "boxed", "clean",
+    "punch", "loud", "minimal", "social", "neon", "podcast", "highlighter",
+]  # fmt: skip
+
+
 class CaptionSettings(_Section):
     enabled: bool = Field(description="Burn captions into rendered clips.")
-    style: Literal["bold", "pop", "boxed", "clean"] = Field(description="Caption look.")
+    style: CaptionStyleName = Field(description="Caption look.")
     script: Literal["auto", "roman", "native"] = Field(
         description="Romanize Indic-script captions (auto/roman) or keep them (native)."
     )

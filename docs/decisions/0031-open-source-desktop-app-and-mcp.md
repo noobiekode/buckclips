@@ -22,7 +22,7 @@ The original plan (D1) made the desktop app the paid product. ADR 0029 then move
 
 - Keep the local stdio server (`buckclips mcp`), which already makes, lists, edits and cancels clips.
 - Add a Streamable HTTP transport (`/mcp`) for self-hosters, behind the same Host/Origin checks, off by default.
-- Add tools for uploading a local file (as `PUT /uploads` does), health and settings, caption styles and presets, downloading a clip's files to a path the user chooses, and deleting a project.
+- Add tools for uploading a local file (as `PUT /uploads` does), health and settings, presets, downloading a clip's files to a path the user chooses, and deleting a project.
 - A hosted MCP for buckclips Cloud (API keys or OAuth sign-in, custom connectors in Claude, ChatGPT and other clients) belongs to the hosted product (ADR 0029).
 - Its own README with setup for Claude Code, Claude Desktop, Cursor and other clients, and example prompts.
 

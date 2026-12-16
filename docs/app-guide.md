@@ -12,7 +12,7 @@ A step-by-step wizard: **Video → Clips → Captions → Review**. Press ⌘↵
 
 1. **Video.** Paste a YouTube, Twitch or Kick link, or drop a video file.
 2. **Clips.** Clip length (auto, short, medium, long), game type (the weight preset: FPS, MOBA, horror, just chatting), and whether to also make 5–10 minute long cuts.
-3. **Captions.** One of four caption styles, or none.
+3. **Captions.** Pick a look from the gallery of eleven caption styles (previews of the real thing), or none.
 4. **Review.** Check the options and the cost cap, then generate.
 
 Without an AI key, the page says so and still works: clips are found from audio, video and chat, with simpler titles.

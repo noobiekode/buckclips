@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from mcp.server.mcpserver import Context, MCPServer
 
-from buckclips.config import load_settings
+from buckclips.config import CaptionStyleName, load_settings
 from buckclips.pipeline import Workspace
 from buckclips_server import projects
 from buckclips_server.jobs import FINAL, LOCAL_OWNER, Job, JobManager, SQLiteJobStore
@@ -135,6 +135,7 @@ def build_mcp(config_path: Path | None = None) -> MCPServer:
         preset: str | None = None,
         long_cuts: bool = True,
         language: str | None = None,
+        caption_style: CaptionStyleName | Literal["none"] | None = None,
         wait: bool = True,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
@@ -146,6 +147,8 @@ def build_mcp(config_path: Path | None = None) -> MCPServer:
             preset: Game type: default, fps, moba, horror or chatting.
             long_cuts: Also make 5-10 minute 16:9 cuts.
             language: Spoken language code (e.g. en, hi); detected when omitted.
+            caption_style: Caption look (list_caption_styles), "none" for no captions,
+                or omit for the configured style.
             wait: Wait for the clips (minutes). False returns a job id at once.
         """
         from buckclips.actions import detect_presets
@@ -167,7 +170,8 @@ def build_mcp(config_path: Path | None = None) -> MCPServer:
         job = running[0] if running else clipper.jobs.submit(
             "run",
             {"source": source, "clip_length": clip_length, "preset": preset,
-             "long_cuts": None if long_cuts else False, "language": language},
+             "long_cuts": None if long_cuts else False, "language": language,
+             "caption_style": caption_style},
             pid,
             LOCAL_OWNER,
         )  # fmt: skip
@@ -175,6 +179,16 @@ def build_mcp(config_path: Path | None = None) -> MCPServer:
             return {"job": job.id, "status": job.status, "project": pid,
                     "note": "call job_status(job) until it is done"}  # fmt: skip
         return result(await clipper.wait(job, ctx))
+
+    @server.tool()
+    def list_caption_styles() -> list[dict[str, str]]:
+        """The caption looks clips can use, for make_clips and edit_clip's caption_style."""
+        from buckclips.render.captions import STYLES
+
+        default = load_settings(clipper.config_path).captions.style
+        return [{"id": k, "name": s.name, "look": s.hint,
+                 **({"default": "yes"} if k == default else {})}
+                for k, s in STYLES.items()]  # fmt: skip
 
     @server.tool()
     def list_projects() -> list[dict[str, Any]]:
@@ -201,6 +215,7 @@ def build_mcp(config_path: Path | None = None) -> MCPServer:
         title: str | None = None,
         caption: str | None = None,
         hashtags: list[str] | None = None,
+        caption_style: CaptionStyleName | None = None,
         wait: bool = True,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
@@ -214,13 +229,15 @@ def build_mcp(config_path: Path | None = None) -> MCPServer:
             title: New title.
             caption: New description.
             hashtags: New hashtags (without #).
+            caption_style: New caption look (list_caption_styles).
             wait: Wait for the re-render.
         """
         ws = clipper.project(project)
         plan = ws.path(f"plans/{clip_id}.json")
         if not plan.is_file():
             raise ValueError(f"no clip {clip_id!r} in {project}")
-        edit = PlanEdit(start=start, end=end, title=title, caption=caption, hashtags=hashtags)
+        edit = PlanEdit(start=start, end=end, title=title, caption=caption, hashtags=hashtags,
+                        caption_style=caption_style)  # fmt: skip
         apply_edit(plan, edit)
         job = clipper.jobs.submit("render", {}, project, LOCAL_OWNER)
         if not wait:

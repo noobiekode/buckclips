@@ -35,3 +35,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0029](0029-open-core-boundary.md) | Open core: what is open source and what the hosted product adds |
 | [0030](0030-autopilot.md) | Autopilot: watch a channel, clip every new video |
 | [0031](0031-open-source-desktop-app-and-mcp.md) | The desktop app is part of the open-source edition; the MCP server grows |
+| [0032](0032-caption-style-gallery.md) | Caption style gallery: more looks, a per-word box layer, real previews |

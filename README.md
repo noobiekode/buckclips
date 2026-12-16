@@ -129,7 +129,7 @@ For Claude Desktop and Cursor, add this server entry (Claude Desktop: Settings �
 }
 ```
 
-Tools: `make_clips` (a URL or a local file; `clip_length`, `preset` for the game type, `long_cuts`, `language`; waits and reports progress, or `wait: false` to return at once), `list_projects`, `get_clips` (files, titles, post text, scores and why each was picked), `edit_clip` (new start and end, title, caption or hashtags, then re-render), `job_status` and `cancel_job`. A prompt like *"clip the best moments of this stream and make the second clip start 3 seconds earlier"* is a one-liner in your agent.
+Tools: `make_clips` (a URL or a local file; `clip_length`, `preset` for the game type, `long_cuts`, `language`, `caption_style`; waits and reports progress, or `wait: false` to return at once), `list_projects`, `get_clips` (files, titles, post text, scores and why each was picked), `edit_clip` (new start and end, title, caption, hashtags or caption style, then re-render), `list_caption_styles`, `job_status` and `cancel_job`. A prompt like *"clip the best moments of this stream and make the second clip start 3 seconds earlier"* is a one-liner in your agent.
 
 claude.ai and ChatGPT can only reach a server on the internet; a hosted MCP URL with sign-in comes with buckclips Cloud.
 
@@ -194,7 +194,7 @@ uv run buckclips render buckclips-projects/<project>
 - **AI clip ranking.** Any LLM through LiteLLM (Claude, Gemini, GPT, OpenRouter or a local Ollama model) ranks the candidates, and a vision model checks their frames and rejects menus, lobbies and BRB screens. No key? Clips are still found from the signals.
 - **Scores you can read.** Every clip gets a score and a record of **why** it was chosen, so you can see which signals fired.
 - **Smart 9:16 layouts.** Your facecam stacked over the gameplay (detected automatically), gameplay with a facecam inset, or a crop that follows the action.
-- **Word-synced captions.** Local Whisper transcription (mlx-whisper on Apple Silicon, faster-whisper on CUDA or CPU) or a hosted API, with the active word highlighted, four styles, and Latin and Devanagari scripts (Hindi and Hinglish).
+- **Word-synced captions.** Local Whisper transcription (mlx-whisper on Apple Silicon, faster-whisper on CUDA or CPU) or a hosted API, with the active word highlighted, a gallery of eleven styles (boxed word, neon, highlighter and more), and Latin and Devanagari scripts (Hindi and Hinglish).
 - **Hook titles.** An AI-written headline burned into the top of each short for its opening seconds.
 - **Ready to post.** A title, description, hashtags and thumbnail for every clip, in `clips/<id>/metadata.json`, with copy buttons in the app.
 - **Shorts and long cuts.** 15–90 s vertical shorts and 5–10 min 16:9 cuts of a whole match, round or boss fight.

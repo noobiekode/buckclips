@@ -4,16 +4,25 @@ Every rendered clip gets word-by-word captions burned in: the words being said a
 
 ## Styles
 
-Set `captions.style` in `buckclips.toml` (or `BUCKCLIPS_CAPTIONS__STYLE=pop`):
+Pick a style in the web app (Create → Captions, or a clip's Style tab: a gallery of previews), or set `captions.style` in `buckclips.toml` (or `BUCKCLIPS_CAPTIONS__STYLE=punch`):
 
 | Style | Look | Good for |
 |---|---|---|
 | `bold` (default) | White uppercase, heavy black outline, yellow active word | Gaming shorts |
 | `pop` | Like bold; the active word turns green and grows | High-energy moments |
+| `punch` | White uppercase; the active word sits on a green box | Punchy, fast talk |
+| `loud` | Huge yellow uppercase, thick outline, red active word | Hype moments, reactions |
+| `neon` | Glowing cyan uppercase, magenta active word | Night, sci-fi, synthwave games |
+| `highlighter` | Uppercase on a dark box, a green marker on the active word | Busy footage, max readability |
 | `boxed` | White text on a dark box, yellow active word | Busy or bright footage |
+| `social` | Sentence case, thin outline, pink-red active word | A familiar short-video look |
+| `podcast` | Calm sentence case, warm active word | Just chatting, interviews |
+| `minimal` | Small sentence case on a soft box, no highlight | Long clips, subtle captions |
 | `clean` | Sentence case, soft shadow, no highlight | Talking, long 16:9 clips |
 
-One clip can use a different style: edit its plan (`plans/<id>.json`), set `"captions": {"style": "pop", …}`, and run `buckclips render <project>`.
+One clip can use a different style: pick it in the clip's Style tab, or edit its plan (`plans/<id>.json`), set `"captions": {"style": "neon", …}`, and run `buckclips render <project>`. From an AI agent, the MCP tools `make_clips` and `edit_clip` take `caption_style`, and `list_caption_styles` lists them.
+
+The previews in the app are real frames from the caption renderer. After changing a style in `core/buckclips/render/captions.py`, render them again with `uv run python scripts/caption_previews.py` (needs FFmpeg with libass; `--ffmpeg PATH` to pick one).
 
 ## Settings
 

@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **Caption style gallery.** Seven new caption looks: Punch (green box behind the word being said), Loud, Neon, Highlighter, Social, Podcast and Minimal, next to Bold, Pop, Boxed and Clean. The Create wizard and the clip editor show a gallery of real previews rendered by the caption engine (`scripts/caption_previews.py`). The MCP server can set a clip's style and list them (`list_caption_styles`) (ADR 0032).
 - **Docs.** README "Ways to use" table, a fuller Features list and a docs index; ADR 0031 (open-source desktop app, MCP plans); new guides: setup, self-hosting tutorial (Docker Compose), app guide, API reference (REST, events, MCP) and development.
 - **Autopilot.** Add a YouTube channel, Twitch channel or playlist on the new Autopilot page, and buckclips clips every new video it posts with the settings you chose. It checks every 15 minutes to 12 hours, skips live streams until they've finished, never clips a channel's back catalogue (unless you ask for the newest video now), and shows a fix when a check fails. Runs while `buckclips serve` is running; no limits, with your own AI key or none (ADR 0030).
 - Clearer error when macOS blocks reading browser cookies, with how to fix it.

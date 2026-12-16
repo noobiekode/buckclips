@@ -140,7 +140,8 @@ lra = 11.0
 [captions]
 # Burn word-by-word captions into clips (needs FFmpeg with libass; see doctor).
 enabled = true
-# bold | pop | boxed | clean  (see docs/captions.md)
+# bold | pop | boxed | clean | punch | loud | minimal | social | neon | podcast |
+# highlighter  (see docs/captions.md)
 style = "bold"
 # Script for Hindi and other Indic-language captions (ADR 0022):
 # "auto" romanizes Indic-script transcripts into Hinglish-style Latin ("bhai kya

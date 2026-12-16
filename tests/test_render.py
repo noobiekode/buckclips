@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -437,7 +438,54 @@ def test_ass_highlights_each_word_without_gaps() -> None:
                                     plan.segments, style="clean"), 1080, 1920, cs)  # fmt: skip
     assert clean is not None
     assert sum(line.startswith("Dialogue:") for line in clean.splitlines()) == 2
-    assert set(STYLES) == {"bold", "pop", "boxed", "clean"}
+    assert {"bold", "pop", "boxed", "clean"} <= set(STYLES)  # old plans keep working
+
+
+def test_every_caption_style_is_offered_everywhere() -> None:
+    # Config, the web app's gallery and its preview pictures all list the same styles.
+    from typing import get_args
+
+    from buckclips.config import CaptionStyleName
+
+    assert set(get_args(CaptionStyleName)) == set(STYLES)
+    root = Path(__file__).resolve().parent.parent
+    api_ts = (root / "web" / "lib" / "api.ts").read_text(encoding="utf-8")
+    block = api_ts[api_ts.index("export const CAPTION_STYLES") :].split("];", 1)[0]
+    assert set(re.findall(r'id: "([a-z]+)"', block)) == set(STYLES)
+    for name in STYLES:
+        assert (root / "web" / "public" / "captions" / f"{name}.webp").is_file(), name
+
+
+@pytest.mark.parametrize("name", sorted(STYLES))
+def test_every_caption_style_builds(name: str) -> None:
+    cs = _captions(style=name)
+    plan = _caption_plan(_words(["no", "way", "bro"]), [TimeRange(start=9, end=12)])
+    ass = build_ass(plan, 1080, 1920, cs)
+    assert ass is not None and f"Style: Main,{STYLES[name].font}," in ass
+    assert any(line.startswith("Dialogue: 0,") for line in ass.splitlines())
+
+
+def test_word_box_sits_on_a_layer_above_the_page() -> None:
+    cs = _captions(style="punch")
+    plan = _caption_plan(_words(["no", "way", "bro"]), [TimeRange(start=9, end=12)])
+    ass = build_ass(plan, 1080, 1920, cs)
+    assert ass is not None and "Style: WordBox," in ass
+    page = [line for line in ass.splitlines() if line.startswith("Dialogue: 0,")]
+    boxes = [line for line in ass.splitlines() if line.startswith("Dialogue: 2,")]
+    assert len(page) == len(boxes) == 3  # one box per active word, same timing
+    for p, b in zip(page, boxes, strict=True):
+        assert p.split(",")[1:3] == b.split(",")[1:3]
+        assert "\\pos(540,1344)" in b
+    # Only the active word is visible on the box layer; the rest keep the layout.
+    assert "{\\1a&HFF&\\3a&HFF&\\4a&HFF&}NO \\h{\\1a&H00&\\3a&H00&" in boxes[1]
+    assert "NO \\h" in page[1]  # both layers use the same gap
+
+
+def test_neon_glows_and_recolours_the_active_outline() -> None:
+    cs = _captions(style="neon")
+    plan = _caption_plan(_words(["no", "way"]), [TimeRange(start=9, end=12)])
+    ass = build_ass(plan, 1080, 1920, cs)
+    assert ass is not None and "\\blur" in ass and "\\3c&H00FF00D6" in ass
 
 
 def test_no_words_means_no_caption_file() -> None:

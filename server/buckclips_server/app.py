@@ -29,7 +29,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 import buckclips
 from buckclips.autopilot import Video, Watch, WatchStore, feed_urls, new_watch_id
-from buckclips.config import Settings, load_settings
+from buckclips.config import CaptionStyleName, Settings, load_settings
 from buckclips.ingest.errors import IngestError
 from buckclips.pipeline import Workspace
 from buckclips_server import projects
@@ -112,7 +112,7 @@ class RunRequest(BaseModel):
     clip_length: Literal["auto", "short", "medium", "long"] | None = None
     long_cuts: bool | None = Field(None, description="Also make 5-10 min long cuts.")
     #: A caption look, or "none" for no captions.
-    caption_style: Literal["bold", "pop", "boxed", "clean", "none"] | None = None
+    caption_style: CaptionStyleName | Literal["none"] | None = None
 
 
 class LiveRequest(BaseModel):
@@ -145,7 +145,7 @@ class WatchOptions(BaseModel):
 
     preset: str | None = Field(None, max_length=40)
     clip_length: Literal["auto", "short", "medium", "long"] | None = None
-    caption_style: Literal["bold", "pop", "boxed", "clean", "none"] | None = None
+    caption_style: CaptionStyleName | Literal["none"] | None = None
     llm: bool = True
     max_cost: float | None = Field(None, ge=0)
     language: str | None = Field(None, max_length=12)
@@ -176,7 +176,7 @@ class PlanEdit(BaseModel):
     caption: str | None = Field(None, max_length=5000)
     hashtags: list[str] | None = Field(None, max_length=40)
     hook: str | None = Field(None, max_length=120, description="Line shown at the top.")
-    caption_style: Literal["bold", "pop", "boxed", "clean", "default"] | None = None
+    caption_style: CaptionStyleName | Literal["default"] | None = None
     layout: Literal["fit", "crop", "stacked", "inset"] | None = None
 
 
