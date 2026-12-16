@@ -378,7 +378,7 @@ Everything beyond this page lives in [`docs/`](docs/):
 | [Development](docs/development.md) | Running from source, tests, the web UI, contributing workflow |
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for the common ways things go wrong |
 
-Topic guides: [highlight detection](docs/highlight-detection.md), [live streams](docs/live.md), [captions](docs/captions.md), [layouts and the facecam](docs/layouts.md), [AI and transcription providers](docs/providers.md), [extending buckclips](docs/extending.md), [deployment notes](docs/deployment.md), [release checklist](docs/release-checklist.md) and the [architecture decisions](docs/decisions/).
+Topic guides: [highlight detection](docs/highlight-detection.md), [live streams](docs/live.md), [captions](docs/captions.md), [layouts and the facecam](docs/layouts.md), [AI and transcription providers](docs/providers.md), [alerts](docs/alerts.md), [extending buckclips](docs/extending.md), [deployment notes](docs/deployment.md), [release checklist](docs/release-checklist.md) and the [architecture decisions](docs/decisions/).
 
 ## Star history
 

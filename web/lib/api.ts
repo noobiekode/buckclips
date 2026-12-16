@@ -198,6 +198,29 @@ export interface LocalTest {
   error?: string;
 }
 
+export interface AlertField {
+  env: string;
+  required: boolean;
+  set: boolean;
+  source: "keychain" | "environment" | null;
+  /** Shown back only for non-secret fields (the Telegram chat ID). */
+  value: string | null;
+  /** Last 4 characters of a saved secret. */
+  hint: string | null;
+}
+
+export interface AlertChannel {
+  id: "discord" | "telegram" | "webhook";
+  name: string;
+  set: boolean;
+  fields: AlertField[];
+}
+
+export interface AlertsView {
+  channels: AlertChannel[];
+  keychain: boolean;
+}
+
 export interface ProviderKey {
   id: string;
   name: string;
@@ -296,6 +319,11 @@ export const api = {
   plan: (project: string, clipId: string, sub = "") =>
     request<Record<string, unknown>>(`/projects/${encodeURIComponent(project)}/plans/${clipId}${subQuery(sub)}`),
   settings: () => request<SettingsView>("/settings"),
+  alerts: () => request<AlertsView>("/settings/alerts"),
+  saveAlert: (channel: string, values: Record<string, string>) =>
+    request<AlertsView>(`/settings/alerts/${channel}`, { method: "PUT", body: JSON.stringify({ values }) }),
+  deleteAlert: (channel: string) => request<AlertsView>(`/settings/alerts/${channel}`, { method: "DELETE" }),
+  testAlert: (channel: string) => post<{ ok: boolean; error: string | null }>(`/settings/alerts/${channel}/test`),
   saveKey: (provider: string, value: string) =>
     request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "PUT", body: JSON.stringify({ value }) }),
   deleteKey: (provider: string) => request<{ keys: ProviderKey[] }>(`/settings/keys/${provider}`, { method: "DELETE" }),

@@ -23,7 +23,9 @@ from typing import Any
 REDACTED = "[REDACTED]"
 
 # Env var names whose values are treated as secrets.
-_SECRET_NAME = re.compile(r"(API_KEY|_TOKEN|_SECRET|PASSWORD|ACCESS_KEY|PROXY)$|^HF_TOKEN$")
+_SECRET_NAME = re.compile(
+    r"(API_KEY|_TOKEN|_SECRET|PASSWORD|ACCESS_KEY|PROXY|_WEBHOOK_URL)$|^HF_TOKEN$"
+)
 
 # Shapes of well-known keys, for values not (or no longer) in the environment,
 # such as a key pasted into a config file or quoted back by a provider.
@@ -35,6 +37,8 @@ _KEY_SHAPES = re.compile(
     r"|xai-[A-Za-z0-9]{20,}"  # xAI
     r"|hf_[A-Za-z0-9]{20,}"  # Hugging Face
     r"|(?i:bearer)\s+[A-Za-z0-9._\-]{16,}"
+    r"|discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_\-]{20,}"  # Discord webhook
+    r"|(?<![0-9])\d{6,12}:[A-Za-z0-9_\-]{30,}"  # Telegram bot token (also after "bot")
 )
 
 # Shorter values are too likely to collide with ordinary text to replace blindly.

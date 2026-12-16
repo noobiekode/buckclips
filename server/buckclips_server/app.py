@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import re
+import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
@@ -52,6 +54,8 @@ from buckclips_server.jobs import (
     SQLiteJobStore,
 )
 
+log = logging.getLogger(__name__)
+
 API = "/api/v1"
 LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
 UPLOADS = "uploads"  # inside an owner's space; never a project (no manifest)
@@ -72,6 +76,12 @@ OwnerResolver = Callable[[Request], Awaitable[str] | str]
 
 class KeyBody(BaseModel):
     value: str = Field(min_length=8, max_length=400)
+
+
+class AlertBody(BaseModel):
+    """Values for one alert channel, keyed by environment variable name."""
+
+    values: dict[str, str] = Field(max_length=4)
 
 
 _MODEL = r"^[A-Za-z0-9][A-Za-z0-9._:/@~-]{2,120}$"
@@ -276,6 +286,8 @@ class AppOptions:
     #: Offer Autopilot; its schedule runs in this process when ``start_jobs`` is on.
     allow_autopilot: bool = True
     features: dict[str, Any] = field(default_factory=dict)
+    #: Where the app is reached, for links in alerts (``buckclips serve`` sets it).
+    app_url: str | None = None
 
 
 async def current_owner(request: Request) -> str:
@@ -352,6 +364,9 @@ class ServerState:
         store = opts.store or SQLiteJobStore(self.workspace_root / ".buckclips" / "jobs.sqlite")
         self.spaces = opts.spaces or (lambda _owner: self.workspace_root)
         self.jobs = JobManager(store, spaces=self.spaces, config_path=opts.config_path)
+        if opts.allow_local_paths and self.jobs.on_finished is None:
+            # Local server: tell the user when clips are ready (Discord, Telegram, webhook).
+            self.jobs.on_finished = self._alert_finished
         self._doctor: tuple[float, list[dict[str, Any]]] | None = None
         self.autopilot: AutopilotScheduler | None = None
         if opts.allow_autopilot:
@@ -382,6 +397,25 @@ class ServerState:
             raise RuntimeError("another live session is already recording")
         job = self.jobs.submit("live", LiveRequest(url=stream.url).model_dump(), None, watch.owner)
         return None, job.id
+
+    def _alert_finished(self, job: Job) -> None:
+        """Send alerts for a finished run or live session, in the background."""
+        from buckclips import alerts
+
+        if job.kind not in ("run", "live") or job.status not in ("done", "failed"):
+            return
+        if not alerts.enabled_channels():
+            return
+        alert = job_alert(self, job)
+        if alert is None:
+            return
+
+        def deliver() -> None:
+            for d in alerts.send(alert):
+                if not d.ok:
+                    log.warning("alert to %s failed: %s", d.channel, d.error)
+
+        threading.Thread(target=deliver, name=f"alert-{job.id}", daemon=True).start()
 
     @property
     def store(self) -> JobStore:
@@ -648,6 +682,90 @@ def _router(state: ServerState) -> APIRouter:
         except apikeys.KeyStoreUnavailableError as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"keys": apikeys.status()}
+
+    # --- alerts ------------------------------------------------------------------------
+
+    def _alerts_view() -> dict[str, Any]:
+        from buckclips import alerts, apikeys
+
+        out = []
+        for channel, names in alerts.CHANNEL_VARS.items():
+            values = alerts.channel_values(channel)
+            out.append({
+                "id": channel,
+                "name": alerts.CHANNEL_NAMES[channel],
+                "set": alerts.configured(channel),
+                "fields": [
+                    {"env": n, "required": req, "set": bool(values[n]),
+                     "source": apikeys.source_of(n),
+                     # Only the chat ID is shown back; the rest are secrets.
+                     "value": values[n] if n.endswith("_CHAT_ID") else None,
+                     "hint": values[n][-4:] if values[n] and not n.endswith("_CHAT_ID")
+                     and len(values[n]) >= 12 else None}
+                    for n, req in names
+                ],
+            })  # fmt: skip
+        return {"channels": out, "keychain": apikeys.keychain_available()}
+
+    @r.get("/settings/alerts")
+    def alerts_view(_owner: OwnerDep) -> dict[str, Any]:
+        _local_only()
+        return _alerts_view()
+
+    @r.put("/settings/alerts/{channel}")
+    def save_alert(channel: str, body: AlertBody, _owner: OwnerDep) -> dict[str, Any]:
+        """Save one channel's settings to this machine's keychain (local server only)."""
+        from buckclips import alerts, apikeys
+
+        _local_only()
+        if channel not in alerts.CHANNEL_VARS:
+            raise HTTPException(404, "unknown alert channel")
+        ch: alerts.Channel = channel
+        names = {n for n, _ in alerts.CHANNEL_VARS[ch]}
+        if set(body.values) - names:
+            raise HTTPException(422, f"unknown fields for {channel}")
+        merged = {**alerts.channel_values(ch), **{k: v.strip() for k, v in body.values.items()}}
+        problem = alerts.validate(ch, merged)
+        if problem:
+            raise HTTPException(422, problem)
+        try:
+            for name, value in body.values.items():
+                if value.strip():
+                    apikeys.save_secret(name, value)
+                else:
+                    apikeys.remove_secret(name)
+        except apikeys.KeyStoreUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return _alerts_view()
+
+    @r.delete("/settings/alerts/{channel}")
+    def delete_alert(channel: str, _owner: OwnerDep) -> dict[str, Any]:
+        from buckclips import alerts, apikeys
+
+        _local_only()
+        if channel not in alerts.CHANNEL_VARS:
+            raise HTTPException(404, "unknown alert channel")
+        try:
+            for name, _ in alerts.CHANNEL_VARS[channel]:
+                apikeys.remove_secret(name)
+        except apikeys.KeyStoreUnavailableError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return _alerts_view()
+
+    @r.post("/settings/alerts/{channel}/test")
+    async def test_alert(channel: str, _owner: OwnerDep) -> dict[str, Any]:
+        """Send a sample alert to one channel and say whether it arrived."""
+        from buckclips import alerts
+
+        _local_only()
+        if channel not in alerts.CHANNEL_VARS:
+            raise HTTPException(404, "unknown alert channel")
+        ch: alerts.Channel = channel
+        if not alerts.configured(ch):
+            raise HTTPException(422, f"Set up {alerts.CHANNEL_NAMES[ch]} first.")
+        sample = alerts.test_alert(state.opts.app_url)
+        (result,) = await asyncio.to_thread(alerts.send, sample, [ch])
+        return {"ok": result.ok, "error": result.error}
 
     @r.put("/settings/captions")
     def save_captions(body: CaptionsBody, _owner: OwnerDep) -> dict[str, Any]:
@@ -1146,6 +1264,39 @@ def _router(state: ServerState) -> APIRouter:
 
 
 # --- helpers ------------------------------------------------------------------------------
+
+
+def job_alert(state: ServerState, job: Job) -> Any:
+    """The alert for a finished run or live session (``buckclips.alerts.Alert``), or None."""
+    from buckclips.alerts import Alert, ClipLine
+    from buckclips.alerts import Event as AlertEvent
+
+    base = (state.opts.app_url or "").rstrip("/")
+    title, clips, count = "your video", [], 0
+    ws = None
+    if job.project:
+        try:
+            ws = state.project(job.owner, job.project)
+        except HTTPException:
+            ws = None
+    if ws is not None:
+        card = projects.summary(ws) or {}
+        title = str(card.get("title") or title)
+        count = int(card.get("clip_count") or 0)
+        if card.get("kind") != "live":
+            ranked = sorted(projects.vod_clips(ws), key=lambda c: -(c.get("score") or 0))
+            clips = [ClipLine(str(c.get("title") or c.get("id")), c.get("score"))
+                     for c in ranked[:3]]  # fmt: skip
+    elif job.kind == "run":
+        title = str(_public_source(job.params.get("source")) or title)
+    url = f"{base}/project/?id={job.project}" if base and job.project else (base or None)
+    if job.status == "failed":
+        return Alert("run_failed", title, job.project, url=url,
+                     error=job.error, hint=job.hint)  # fmt: skip
+    if count == 0 and job.kind == "run":
+        return None  # nothing to post about (e.g. a run stopped at an early stage)
+    event: AlertEvent = "live_ended" if job.kind == "live" else "clips_ready"
+    return Alert(event, title, job.project, count, clips, url)
 
 
 def queue_run(state: ServerState, owner: str, body: RunRequest) -> dict[str, Any]:

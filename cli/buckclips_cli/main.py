@@ -828,7 +828,12 @@ def serve(
     from buckclips_server.app import LOCAL_HOSTS
 
     hosts = LOCAL_HOSTS | {h.strip().lower() for h in allow_host or () if h.strip()}
-    app_ = create_app(_State.config_path, extra_origins=tuple(dev_origin or ()), hosts=hosts)
+    app_ = create_app(
+        _State.config_path,
+        extra_origins=tuple(dev_origin or ()),
+        hosts=hosts,
+        app_url=f"http://127.0.0.1:{port}",
+    )
     url = f"http://127.0.0.1:{port}/"
     console.print(
         f"buckclips is running at [bold][link={url}]{url}[/][/]  [dim](Ctrl+C to stop)[/]"

@@ -106,19 +106,58 @@ def _read(env: str) -> str | None:
         return None
 
 
+def _extra_names() -> tuple[str, ...]:
+    """Other secrets kept the same way: alert channels (``buckclips.alerts``)."""
+    from buckclips.alerts import ALL_VARS
+
+    return ALL_VARS
+
+
 def load_into_environ(*, force: bool = False) -> None:
     """Copy saved keys into ``os.environ`` (once per process unless ``force``)."""
     global _loaded
     if _loaded and not force:
         return
     _loaded = True
-    for p in PROVIDERS:
-        if os.environ.get(p.env, "").strip() and p.env not in _from_keychain:
+    for env in [p.env for p in PROVIDERS] + list(_extra_names()):
+        if os.environ.get(env, "").strip() and env not in _from_keychain:
             continue  # the user's own environment wins
-        value = _read(p.env)
+        value = _read(env)
         if value:
-            os.environ[p.env] = value
-            _from_keychain.add(p.env)
+            os.environ[env] = value
+            _from_keychain.add(env)
+
+
+def save_secret(env: str, value: str) -> None:
+    """Save one of the extra secrets (:func:`_extra_names`) and use it from now on."""
+    if env not in _extra_names():
+        raise KeyError(env)
+    value = value.strip()
+    if not value:
+        raise ValueError("empty value")
+    _keyring().set_password(SERVICE, env, value)
+    if not os.environ.get(env, "").strip() or env in _from_keychain:
+        os.environ[env] = value
+        _from_keychain.add(env)
+
+
+def remove_secret(env: str) -> None:
+    """Delete a saved extra secret (one from the environment is left alone)."""
+    if env not in _extra_names():
+        raise KeyError(env)
+    kr = _keyring()
+    with contextlib.suppress(kr.errors.PasswordDeleteError):
+        kr.delete_password(SERVICE, env)
+    if env in _from_keychain:
+        os.environ.pop(env, None)
+        _from_keychain.discard(env)
+
+
+def source_of(env: str) -> Source | None:
+    """Where a set variable came from, or None when it isn't set."""
+    if not os.environ.get(env, "").strip():
+        return None
+    return "keychain" if env in _from_keychain else "environment"
 
 
 def save(provider_id: str, value: str) -> None:

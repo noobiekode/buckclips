@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { api, Check, LocalModels, LocalTest, ProviderKey, SettingsView } from "@/lib/api";
+import { AlertChannel, AlertsView, api, Check, LocalModels, LocalTest, ProviderKey, SettingsView } from "@/lib/api";
 import { useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
@@ -109,6 +109,7 @@ function LocalSettings() {
     ["#local-ai", "Free local AI", s ? (Object.values(s.models).every((m) => m.local) ? "var(--ok)" : null) : null],
     ["#models", "AI models", null],
     ["#captions", "Captions on shorts", null],
+    ["#alerts", "Alerts", null],
     ["#output", "Output", null],
     ["#system", "System check", systemOk == null ? null : systemOk ? "var(--ok)" : "var(--bad)"],
     ["#about", "About", null],
@@ -158,6 +159,7 @@ function LocalSettings() {
           {s && s.local_ai && <LocalAIPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <ModelsPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <SafeZonePanel settings={s} onSaved={settings.reload} onToast={showToast} />}
+          {s && <AlertsPanel onToast={showToast} />}
           {s && <OutputPanel s={s} />}
           <SystemPanel checks={doctor.data?.checks ?? null} error={doctor.error} onRefresh={async () => doctor.setData(await api.doctor(true))} />
           <div className="panel" id="about">
@@ -637,6 +639,133 @@ function SafeZonePanel({ settings, onSaved, onToast }: { settings: SettingsView;
       </div>
       <span className="pref-label">Keep clear of</span>
       <SafeZonePicker value={value} onChange={pick} zones={settings.safe_zones} disabled={busy} />
+    </div>
+  );
+}
+
+const ALERT_HELP: Record<AlertChannel["id"], { blurb: string; labels: Record<string, string>; placeholders: Record<string, string>; how: string }> = {
+  discord: {
+    blurb: "A message in your Discord server when clips are ready.",
+    labels: { BUCKCLIPS_DISCORD_WEBHOOK_URL: "Webhook URL" },
+    placeholders: { BUCKCLIPS_DISCORD_WEBHOOK_URL: "https://discord.com/api/webhooks/…" },
+    how: "In Discord: Server Settings → Integrations → Webhooks → New Webhook → Copy Webhook URL.",
+  },
+  telegram: {
+    blurb: "A message from your own Telegram bot.",
+    labels: { BUCKCLIPS_TELEGRAM_BOT_TOKEN: "Bot token", BUCKCLIPS_TELEGRAM_CHAT_ID: "Chat ID" },
+    placeholders: { BUCKCLIPS_TELEGRAM_BOT_TOKEN: "123456789:AA…", BUCKCLIPS_TELEGRAM_CHAT_ID: "123456789" },
+    how: "Make a bot with @BotFather, send it any message, then open api.telegram.org/bot<token>/getUpdates to see your chat ID.",
+  },
+  webhook: {
+    blurb: "A JSON POST to any URL: n8n, Zapier, Make or your own script.",
+    labels: { BUCKCLIPS_WEBHOOK_URL: "URL", BUCKCLIPS_WEBHOOK_SECRET: "Signing secret (optional)" },
+    placeholders: { BUCKCLIPS_WEBHOOK_URL: "https://…", BUCKCLIPS_WEBHOOK_SECRET: "Any long random text" },
+    how: "Each POST has X-Buckclips-Event, and X-Buckclips-Signature (HMAC-SHA256 of the body) when a secret is set. Payload: docs/alerts.md.",
+  },
+};
+
+function AlertsPanel({ onToast }: { onToast: (m: string, bad?: boolean) => void }) {
+  const view = useLoad(() => api.alerts(), []);
+  const data = view.data;
+  return (
+    <div className="panel" id="alerts">
+      <div className="panel-head">
+        <span className="icon-tile">
+          <Icon.Bell />
+        </span>
+        <div className="grow">
+          <h3>Alerts</h3>
+          <p>
+            Get told when a video&apos;s clips are ready, a run fails or a live session ends: great with Autopilot. Saved in
+            your system keychain, like API keys.
+          </p>
+        </div>
+      </div>
+      {view.error && <div className="notice bad">{view.error}</div>}
+      {data && !data.keychain && (
+        <div className="notice warn" style={{ marginBottom: 12 }}>
+          No system keychain here: set the variables in <code>.env</code> instead (see docs/alerts.md).
+        </div>
+      )}
+      {data?.channels.map((c) => (
+        <AlertRow key={c.id} c={c} enabled={data.keychain} onSaved={(v) => view.setData(v)} onToast={onToast} />
+      ))}
+    </div>
+  );
+}
+
+function AlertRow({ c, enabled, onSaved, onToast }: { c: AlertChannel; enabled: boolean; onSaved: (v: AlertsView) => void; onToast: (m: string, bad?: boolean) => void }) {
+  const help = ALERT_HELP[c.id];
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState<"save" | "test" | "remove" | null>(null);
+  const fromEnv = c.fields.some((f) => f.source === "environment");
+  const dirty = Object.values(values).some((v) => v.trim());
+
+  async function run(kind: "save" | "test" | "remove") {
+    setBusy(kind);
+    try {
+      if (kind === "save") {
+        const sent = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
+        onSaved(await api.saveAlert(c.id, sent));
+        setValues({});
+        onToast(`${c.name} alerts saved`);
+      } else if (kind === "remove") {
+        onSaved(await api.deleteAlert(c.id));
+        onToast(`${c.name} alerts removed`);
+      } else {
+        const r = await api.testAlert(c.id);
+        onToast(r.ok ? `Test sent to ${c.name}: check it arrived` : `${c.name}: ${r.error}`, !r.ok);
+      }
+    } catch (e) {
+      onToast(e instanceof Error ? e.message : String(e), true);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="key-row">
+      <div className="head">
+        <b>{c.name}</b>
+        {c.set ? <span className="chip ok">{fromEnv ? "from environment" : "on"}</span> : <span className="chip">off</span>}
+        <span className="grow" />
+      </div>
+      <div className="small faint" style={{ marginBottom: 8 }}>
+        {help.blurb}
+      </div>
+      <div className="stack" style={{ gap: 8 }}>
+        {c.fields.map((f) => (
+          <div key={f.env} className="row nowrap" style={{ gap: 8 }}>
+            <span className="small" style={{ width: 170, flex: "none" }}>
+              {help.labels[f.env] ?? f.env}
+            </span>
+            <input
+              className="input mono grow"
+              type={f.env.endsWith("_CHAT_ID") ? "text" : "password"}
+              autoComplete="off"
+              disabled={!enabled}
+              placeholder={f.set ? (f.value ?? (f.hint ? `•••• ${f.hint}  (paste to replace)` : "saved (paste to replace)")) : help.placeholders[f.env]}
+              value={values[f.env] ?? ""}
+              onChange={(e) => setValues((v) => ({ ...v, [f.env]: e.target.value }))}
+              aria-label={`${c.name} ${help.labels[f.env] ?? f.env}`}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="row" style={{ marginTop: 8, gap: 8 }}>
+        <span className="grow hint">{help.how}</span>
+        {c.set && (
+          <button className="btn small ghost" disabled={!!busy || fromEnv} onClick={() => run("remove")}>
+            Remove
+          </button>
+        )}
+        <button className="btn small" disabled={!c.set || !!busy} onClick={() => run("test")}>
+          {busy === "test" ? "Sending…" : "Send test"}
+        </button>
+        <button className="btn primary small" disabled={!enabled || !dirty || !!busy} onClick={() => run("save")}>
+          {busy === "save" ? "Saving…" : "Save"}
+        </button>
+      </div>
     </div>
   );
 }
