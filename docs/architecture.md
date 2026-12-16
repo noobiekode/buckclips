@@ -2,9 +2,11 @@
 
 buckclips turns a long stream or VOD into short and long clips. It is a **Python library** (`buckclips`, in `core/`), with thin front-ends on top:
 
-- the **CLI** (`cli/`), which is the v0.1 deliverable;
-- an HTTP **server** with a job worker (`server/`, Phase B);
-- a **web dashboard** (`web/`, Phase B).
+- the **CLI** (`cli/`);
+- an HTTP **server** with a job queue (`server/`): `buckclips serve` for the web app, and `buckclips mcp` for AI agents;
+- a **web app** (`web/`), a static Next.js export served by the server.
+
+The hosted, multi-user edition lives in a separate private repository. It reuses the server through its seams: owner, job store, project folders and extra routers. See [ADR 0029](decisions/0029-open-core-boundary.md).
 
 ## The big picture
 

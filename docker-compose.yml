@@ -1,0 +1,15 @@
+# The open-source buckclips app on your own machine: `docker compose up`, then
+# open http://localhost:8765. Projects, models and caches live in ./buckclips-data.
+services:
+  buckclips:
+    build: .
+    image: buckclips:latest
+    # Published on this computer only: the app has no login.
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - ./buckclips-data:/data
+    env_file:
+      - path: .env
+        required: false
+    restart: unless-stopped

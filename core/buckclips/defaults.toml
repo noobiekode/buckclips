@@ -18,10 +18,15 @@ staged_threshold_min = 45
 max_height = 1080
 # Analysis proxy height: enough for facecam detection and vision stills.
 proxy_height = 480
+# Refuse sources longer than this many minutes before downloading (0 = no limit).
+max_duration_min = 0
 # Extra seconds fetched around each selected range so boundaries can move.
 range_padding_s = 10.0
 # cookies_from_browser = "chrome"
 # cookies_file = "cookies.txt"
+# Proxy for downloads only (hosted servers whose IPs YouTube blocks). Prefer the
+# BUCKCLIPS_INGEST__PROXY environment variable: proxy URLs often carry a password.
+# proxy = "http://user:pass@host:port"
 
 [transcribe]
 backend = "auto"
@@ -153,6 +158,9 @@ pause_break_s = 0.6
 # Vertical centre of the caption block on shorts, as a fraction of the height.
 # 0.70 keeps clear of the faces above and of TikTok/Reels/Shorts buttons below.
 short_position = 0.70
+# The hook (a short line the AI writes to make viewers stay, e.g. "He did NOT see
+# that coming") is shown at the top of shorts for this many seconds. 0 = off.
+hook_s = 3.0
 
 [package]
 # Write a title, description and hashtags for every clip (package model, ADR 0026).

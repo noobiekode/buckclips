@@ -65,3 +65,36 @@ class StageProgress:
             self._progress.update(task, completed=1.0, description="[green]done")
         elif event.kind is ProgressKind.FAILED:
             self._progress.update(task, description=f"[red]failed[/] {event.message}")
+
+
+class PhasedProgress:
+    """A progress callback that can pause its display (e.g. to ask a question).
+
+    The display starts on the first event and again on the first event after
+    :meth:`pause`, so a prompt between two groups of stages isn't drawn over.
+    """
+
+    def __init__(self, console: Console) -> None:
+        self._console = console
+        self._current: StageProgress | None = None
+
+    def __call__(self, event: ProgressEvent) -> None:
+        if self._current is None:
+            self._current = StageProgress(self._console).__enter__()
+        self._current(event)
+
+    def pause(self) -> None:
+        if self._current is not None:
+            self._current.__exit__(None, None, None)
+            self._current = None
+
+    def __enter__(self) -> PhasedProgress:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.pause()

@@ -10,6 +10,7 @@ dependencies = [
     "buckclips-core",
     "fastapi>=0.115",
     "uvicorn>=0.30",
+    "mcp>=2.3",
 ]
 
 [project.urls]

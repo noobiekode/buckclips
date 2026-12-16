@@ -4,7 +4,7 @@ This file is for AI coding agents (Claude Code, Codex, Cursor, …) working on b
 
 ## What this project is
 
-buckclips is an open-source, local-first AI clipper for gaming streams and VODs. Its core is a Python library (`core/buckclips`), with a Typer CLI on top (`cli/buckclips_cli`). A FastAPI server and a Next.js UI come later. The design rationale is in [`docs/ANALYSIS.md`](docs/ANALYSIS.md) and the ADRs in [`docs/decisions/`](docs/decisions/).
+buckclips is an open-source, local-first AI clipper for gaming streams and VODs. Its core is a Python library (`core/buckclips`), with a Typer CLI (`cli/buckclips_cli`), a FastAPI server with a job queue (`server/buckclips_server`) and a Next.js static UI (`web/`) on top. A private hosted edition lives in `cloud/`, its own git repository, ignored here (ADR 0029): never add it to this repository or reference its code from open packages. The design rationale is in [`docs/ANALYSIS.md`](docs/ANALYSIS.md) and the ADRs in [`docs/decisions/`](docs/decisions/).
 
 ## Architecture in five rules
 
@@ -30,7 +30,9 @@ uv sync                                  # install workspace + dev tools
 uv run pytest                            # fast tests
 uv run pytest --run-slow                 # + model/network tests
 uv run ruff check . && uv run ruff format --check .
-uv run mypy core cli
+uv run mypy core cli server
+cd web && pnpm build                    # web UI (static export to web/out)
+uv run buckclips serve                   # local web app on 127.0.0.1:8765
 uv run buckclips doctor                  # environment check
 ```
 
@@ -68,4 +70,6 @@ uv run buckclips doctor                  # environment check
 | Add a pipeline stage | `docs/extending.md`, `core/buckclips/pipeline/` |
 | Add a highlight signal | `docs/extending.md`, `core/buckclips/signals/` |
 | Change scoring | `docs/highlight-detection.md`, `core/buckclips/detect/` |
+| Add an API endpoint | `server/buckclips_server/app.py` (views in `projects.py`, jobs in `jobs.py`/`worker.py`); keep pipeline logic in `buckclips.actions` |
+| Change the web UI | `web/app/`, `web/components/`, `web/lib/api.ts` (types mirror the API) |
 | Change settings | `core/buckclips/config.py`, `core/buckclips/defaults.toml`, then regenerate `docs/configuration.md` |

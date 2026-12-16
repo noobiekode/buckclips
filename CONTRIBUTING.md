@@ -22,6 +22,8 @@ Optional extras:
 ```
 core/buckclips/   library (every module has a README.md)
 cli/buckclips_cli Typer CLI, a thin layer over core
+server/           FastAPI app, job queue and MCP server (`buckclips serve`, `buckclips mcp`)
+web/              Next.js static UI (pnpm)
 tests/            pytest suite
 docs/             user + developer docs; docs/decisions/ holds ADRs
 examples/         library usage examples
@@ -35,10 +37,18 @@ Read [docs/architecture.md](docs/architecture.md) before larger changes.
 uv run pytest                 # fast tests (no network, no models)
 uv run pytest --run-slow      # + tests that need models/network
 uv run ruff check . && uv run ruff format --check .
-uv run mypy core cli
+uv run mypy core cli server tests
+cd web && pnpm install && pnpm build   # the web UI
 ```
 
 CI runs all of the above (except slow tests) on Linux and macOS.
+
+For UI work, run the API and the Next.js dev server side by side:
+
+```bash
+uv run buckclips serve --no-open --dev-origin http://localhost:3000
+cd web && NEXT_PUBLIC_API_BASE=http://127.0.0.1:8765 pnpm dev
+```
 
 ## Branches and commits
 

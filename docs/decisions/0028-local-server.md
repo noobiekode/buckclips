@@ -27,3 +27,11 @@ Step 3 of the plan is a local web UI: paste a link or start a live session, watc
 
 - The CLI keeps working on its own; the server is a front-end over the same core functions.
 - One job runs at a time locally (a laptop can't do more usefully); the queue makes that visible instead of overloading the machine.
+
+## Amendment (2026-12-16, implementation)
+
+- **Two lanes instead of one worker:** `live` (one live session) and `work` (everything else, in order). A live session lasts hours; with one lane it would block every run.
+- **Events and commands live in the job store** (`job_events`, `job_commands`), not in server memory. SSE readers poll the store; cancel, "stop" and "clip that!" are commands the worker picks up within half a second. This is what lets the hosted edition (ADR 0029) run workers in other processes with a Postgres store, and it survives a server restart.
+- **Progress events are thinned** to about 2.5 per second per job; stage starts and ends are always kept.
+- **A cancelled or crashed job** marks its project's running stages as failed (`buckclips.pipeline.mark_interrupted`), so the project can be resumed and doesn't look busy forever.
+- **Uploads** (`PUT /api/v1/uploads/{name}`, streamed to disk) were added alongside local paths, because the hosted edition can't read paths and a browser can't give one.

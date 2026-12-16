@@ -137,6 +137,7 @@ def test_disk_cap_deletes_the_oldest_segments(tmp_path: Path, settings: Settings
         item = script.pop(0)
         if isinstance(item, Exception):
             raise item
+        assert isinstance(item, LiveStream)
         return item
 
     warnings: list[str] = []
@@ -212,7 +213,7 @@ def test_offline_warnings_are_not_repeated(tmp_path: Path, settings: Settings) -
     warnings: list[str] = []
     ws = Workspace.open_or_create(tmp_path / "p", source="u")
     original = rec_mod._BACKOFF_S
-    rec_mod._BACKOFF_S = (0.05,)
+    rec_mod._BACKOFF_S = (0.05,)  # type: ignore[assignment]  # fast retries in the test
     try:
         Recorder(ws, settings, "u", "url", find_tools(), resolve=resolve,
                  on_event=lambda k, s: warnings.append(k) if k.startswith("warning") else None,

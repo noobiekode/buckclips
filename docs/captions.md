@@ -50,3 +50,13 @@ Caption words live in each plan under `captions.words`, with times in **source**
 ## Fonts
 
 Captions use Poppins (ExtraBold, SemiBold), bundled with buckclips under the SIL Open Font License. It covers Latin and Devanagari, so Hindi/Hinglish streams caption correctly. Characters outside it fall back to your system fonts.
+
+## Hook titles (shorts)
+
+When the AI ranks clips, it writes a **hook** for each one: a line of at most 8 words, in the stream's language, meant to make viewers stay ("He did NOT see that coming"). Shorts show it at the top as a white title card for their first 3 seconds, fading out.
+
+- Change the length with `captions.hook_s` (seconds), or turn it off with `hook_s = 0`.
+- Each clip's hook is the `hook` field of `plans/<id>.json`. Edit it in the web app's clip editor (Text tab) or in the file, then re-render.
+- With a stacked layout, the hook sits just below the seam captions, so it covers neither the face nor the captions. Otherwise it's near the top of the picture.
+- Without an AI key there's no hook unless you write one yourself.
+- Like captions, the hook needs FFmpeg with libass.

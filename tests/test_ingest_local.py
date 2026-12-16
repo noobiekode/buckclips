@@ -73,3 +73,29 @@ def test_no_chat_is_not_an_error(synth_video: Path, settings: Settings) -> None:
     chat = read_model(ws.path("chat.json"), ChatLog)
     assert not chat.available
     assert chat.note and "--chat" in chat.note
+
+
+def test_sources_over_the_length_limit_are_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from buckclips.config import load_settings
+    from buckclips.ingest import INGEST_STAGES, IngestError
+    from buckclips.pipeline import PipelineError, run_pipeline
+    from buckclips.project import open_project
+
+    video = make_stream(find_tools(), tmp_path / "v.mp4", SynthSpec(duration=8, bursts=()))
+    monkeypatch.chdir(tmp_path)
+    settings = load_settings(
+        overrides={
+            "paths": {"workspace_root": str(tmp_path / "p"), "cache_dir": str(tmp_path)},
+            "ingest": {"max_duration_min": 0.05},
+        },
+        user_config=tmp_path / "none",
+        environ={},
+        load_dotenv_file=False,
+    )
+    ws = open_project(str(video), settings)
+    with pytest.raises(PipelineError) as err:
+        run_pipeline(ws, settings, INGEST_STAGES[:1])
+    assert isinstance(err.value.__cause__, IngestError)
+    assert "limit" in err.value.__cause__.message

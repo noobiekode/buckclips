@@ -53,11 +53,19 @@ class IngestSettings(_Section):
     )
     max_height: int = Field(gt=0, description="Highest video height fetched for rendering.")
     proxy_height: int = Field(gt=0, description="Height of the low-res analysis proxy.")
+    max_duration_min: float = Field(
+        ge=0, description="Refuse sources longer than this many minutes (0 = no limit)."
+    )
     range_padding_s: float = Field(ge=0, description="Padding around downloaded clip ranges.")
     cookies_from_browser: str | None = Field(
         None, description="Browser to read cookies from (chrome, firefox, safari, …)."
     )
     cookies_file: Path | None = Field(None, description="Netscape-format cookies.txt file.")
+    proxy: str | None = Field(
+        None,
+        description="Proxy for downloads only (yt-dlp), e.g. http://user:pass@host:port. "
+        "Set it as BUCKCLIPS_INGEST__PROXY so the credentials stay out of files.",
+    )
 
 
 class TranscribeSettings(_Section):
@@ -213,6 +221,12 @@ class CaptionSettings(_Section):
     pause_break_s: float = Field(ge=0, description="A pause this long starts a new page.")
     short_position: float = Field(
         ge=0.1, le=0.95, description="Vertical centre of captions on shorts (fraction)."
+    )
+    hook_s: float = Field(
+        ge=0,
+        le=10,
+        description="Show the clip's hook line at the top of shorts for this many seconds "
+        "(0 = off).",
     )
 
 

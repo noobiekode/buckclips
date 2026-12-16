@@ -1,0 +1,447 @@
+// Client for the local buckclips API (/api/v1). Types mirror the server's JSON.
+
+export const API = (process.env.NEXT_PUBLIC_API_BASE ?? "") + "/api/v1";
+
+export type JobStatus = "queued" | "running" | "done" | "failed" | "cancelled";
+export type JobKind = "run" | "render" | "best_of" | "live" | "clip";
+
+export interface Job {
+  id: string;
+  kind: JobKind;
+  params: Record<string, unknown>;
+  status: JobStatus;
+  project: string | null;
+  created_at: string;
+  started_at: string | null;
+  finished_at: string | null;
+  error: string | null;
+  hint: string | null;
+  progress: {
+    stage?: string;
+    kind?: string;
+    fraction?: number | null;
+    message?: string;
+    live?: LiveSession;
+  };
+  result: Record<string, unknown>;
+  existing?: boolean;
+}
+
+export interface ProjectSummary {
+  id: string;
+  kind: "vod" | "live";
+  title: string;
+  source: string | null;
+  platform: string | null;
+  uploader: string | null;
+  duration: number | null;
+  created_at: string;
+  updated_at: number;
+  status: string;
+  clip_count: number;
+  thumbnail: string | null;
+}
+
+export interface Why {
+  reason: string | null;
+  hook: string | null;
+  signals: string[];
+  peak: number;
+  signal_score: number;
+  notes: string[];
+}
+
+export interface Clip {
+  id: string;
+  format: "short_9x16" | "long_16x9";
+  width: number;
+  height: number;
+  duration: number;
+  fps: number;
+  video: string;
+  thumbnail: string | null;
+  title: string;
+  caption: string;
+  hashtags: string[];
+  post_text: string;
+  text_source: "llm" | "fallback" | null;
+  captions_burned: boolean;
+  encoder: string;
+  score: number | null;
+  categories: string[];
+  why: Why | null;
+  missing: boolean;
+  plan: {
+    path: string;
+    start: number;
+    end: number;
+    segments: { start: number; end: number }[];
+    layout: string;
+    caption_style: string | null;
+    hook: string | null;
+  } | null;
+}
+
+export interface Stage {
+  name: string;
+  status: string;
+  duration_s: number | null;
+  error: string | null;
+  warnings: string[];
+}
+
+export interface LiveSession {
+  source: string;
+  mode: "url" | "rtmp";
+  title: string;
+  channel: string | null;
+  platform: string;
+  status: string;
+  started_at: string;
+  ended_at: string | null;
+  recorded_s: number;
+  chat_messages: number;
+  segments: number;
+  gaps: { start: number; end: number; reason: string }[];
+  disk_bytes: number;
+  end_reason: string | null;
+}
+
+export interface LiveClipItem {
+  live: {
+    id: string;
+    kind: "draft" | "final" | "manual";
+    start: number;
+    end: number;
+    trigger: string;
+    project: string;
+    video: string | null;
+    title: string | null;
+    status: string;
+    note: string | null;
+  };
+  clip: Clip | null;
+}
+
+export interface ProjectDetail extends ProjectSummary {
+  stages: Stage[];
+  source_info: {
+    title: string;
+    input: string;
+    platform: string;
+    uploader: string | null;
+    duration: number;
+    chapters: number;
+    has_chat: boolean;
+    download_mode: string;
+  } | null;
+  facecam: {
+    found: boolean;
+    source: string;
+    box: { x: number; y: number; w: number; h: number } | null;
+    confidence: number;
+    reason: string;
+    debug_image: string | null;
+  } | null;
+  clips: Clip[];
+  notes: string[];
+  partial_reason: string | null;
+  llm_ranked: boolean | null;
+  run_summary: {
+    finished_at: string;
+    llm: { spent_usd?: number; calls?: number } | null;
+  } | null;
+  timeline: string | null;
+  gallery: string | null;
+  live: {
+    session: LiveSession;
+    clips: LiveClipItem[];
+    spent_usd: number;
+    windows_done: number;
+    best_of: Clip[];
+    best_of_status: string | null;
+  } | null;
+  jobs: Job[];
+}
+
+export interface RoleInfo {
+  model: string;
+  ready: boolean;
+  missing: string[];
+}
+
+export interface SettingsView {
+  workspace_root: string | null;
+  presets: string[];
+  detect: { preset: string; short_min_s: number; short_max_s: number };
+  models: Record<string, RoleInfo>;
+  llm_ready: boolean;
+  cost: { max_usd_per_run: number; confirm_above_usd: number };
+  rank_enabled: boolean;
+  render: { max_height: number; quality: string; short_layout: string };
+  captions: { style: string; script: string; enabled: boolean };
+  transcribe: { backend: string; language: string };
+  live: { manual_clip_s: number; rtmp_port: number; clip_while_live: boolean };
+  keys_help: string;
+}
+
+export interface Check {
+  name: string;
+  status: "ok" | "warn" | "fail";
+  detail: string;
+  fix: string | null;
+}
+
+export class ApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(API + path, {
+    ...init,
+    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    cache: "no-store",
+  });
+  if (res.status === 401 && typeof window !== "undefined" && !path.startsWith("/auth/")) {
+    window.dispatchEvent(new CustomEvent("buckclips:signed-out"));
+  }
+  if (!res.ok) {
+    let message = `${res.status} ${res.statusText}`;
+    try {
+      const body = await res.json();
+      if (typeof body.detail === "string") message = body.detail;
+      else if (Array.isArray(body.detail))
+        message = body.detail.map((d: { msg?: string }) => d.msg ?? "").join("; ");
+    } catch {
+      /* not JSON */
+    }
+    throw new ApiError(res.status, message);
+  }
+  return (await res.json()) as T;
+}
+
+const post = <T>(path: string, body: unknown = {}) =>
+  request<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+export const api = {
+  health: () => request<Health>("/health"),
+  me: () => request<Me>("/auth/me"),
+  authConfig: () => request<{ signup_open: boolean; invite_required: boolean }>("/auth/config"),
+  login: (email: string, password: string) => post<Me>("/auth/login", { email, password }),
+  signup: (email: string, password: string, name?: string, invite?: string) =>
+    post<Me>("/auth/signup", { email, password, name, invite }),
+  logout: () => post<{ ok: boolean }>("/auth/logout"),
+  adminOverview: () => request<AdminOverview>("/admin/overview"),
+  adminUsers: () => request<{ users: AdminUser[] }>("/admin/users"),
+  adminSetPlan: (userId: string, plan: string) =>
+    request<{ id: string; plan: string }>(`/admin/users/${userId}/plan`, { method: "PUT", body: JSON.stringify({ plan }) }),
+  deleteProject: (id: string) =>
+    request<{ deleted: string }>(`/projects/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  transcript: (project: string, start: number, end: number, sub = "") =>
+    request<{ words: TranscriptWord[]; language: string | null }>(
+      `/projects/${encodeURIComponent(project)}/transcript?start=${Math.max(0, start)}&end=${end}${sub ? `&sub=${encodeURIComponent(sub.replace(/\/$/, ""))}` : ""}`,
+    ),
+  plan: (project: string, clipId: string, sub = "") =>
+    request<Record<string, unknown>>(`/projects/${encodeURIComponent(project)}/plans/${clipId}${subQuery(sub)}`),
+  settings: () => request<SettingsView>("/settings"),
+  doctor: (refresh = false) =>
+    request<{ checks: Check[]; ok: boolean }>(`/doctor${refresh ? "?refresh=true" : ""}`),
+  projects: () => request<{ projects: ProjectSummary[] }>("/projects"),
+  project: (id: string) => request<ProjectDetail>(`/projects/${encodeURIComponent(id)}`),
+  jobs: (project?: string) =>
+    request<{ jobs: Job[] }>(`/jobs${project ? `?project=${encodeURIComponent(project)}` : ""}`),
+  job: (id: string) => request<Job>(`/jobs/${id}`),
+  run: (body: RunOptions) => post<Job>("/runs", body),
+  live: (body: LiveOptions) => post<Job>("/live", body),
+  cancel: (jobId: string) => post<Job>(`/jobs/${jobId}/cancel`),
+  render: (project: string, body: { force?: boolean; facecam?: string | null } = {}, sub = "") =>
+    post<Job>(`/projects/${encodeURIComponent(project)}/render${subQuery(sub)}`, body),
+  bestOf: (project: string) => post<Job>(`/projects/${encodeURIComponent(project)}/best-of`),
+  clipThat: (project: string, seconds?: number) =>
+    post<{ requested: boolean; seconds: number; job: Job | null }>(
+      `/projects/${encodeURIComponent(project)}/clip`,
+      { seconds },
+    ),
+  stopLive: (project: string, skipReview = false) =>
+    post<Job>(`/projects/${encodeURIComponent(project)}/stop`, { skip_review: skipReview }),
+  editPlan: (project: string, clipId: string, edit: PlanEdit, sub = "") =>
+    request<Record<string, unknown>>(
+      `/projects/${encodeURIComponent(project)}/plans/${clipId}${subQuery(sub)}`,
+      { method: "PUT", body: JSON.stringify(edit) },
+    ),
+};
+
+function subQuery(sub: string): string {
+  return sub ? `?sub=${encodeURIComponent(sub.replace(/\/$/, ""))}` : "";
+}
+
+export interface Health {
+  ok: boolean;
+  version: string;
+  edition: "local" | "hosted";
+  features: { live: boolean; local_paths: boolean; upload: boolean; accounts: boolean; edition?: string };
+}
+
+export interface Me {
+  id: string;
+  email: string;
+  name: string | null;
+  plan: string;
+  is_admin: boolean;
+  usage: { minutes_used: number; minutes_included: number; max_source_minutes: number; max_height: number };
+}
+
+export interface AdminOverview {
+  users: number;
+  new_users_7d: number;
+  jobs: Record<string, number>;
+  month: { minutes: number; llm_usd: number };
+  recent_failures: { id: string; kind: string; error: string | null; finished_at: string | null; email: string | null }[];
+  plans: string[];
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  name: string | null;
+  plan: string;
+  is_admin: boolean;
+  created_at: string;
+  last_login_at: string | null;
+  minutes_month: number;
+  llm_usd_month: number;
+  jobs: number;
+}
+
+export interface TranscriptWord {
+  start: number;
+  end: number;
+  text: string;
+}
+
+export interface RunOptions {
+  source: string;
+  preset?: string | null;
+  clip_length?: "auto" | "short" | "medium" | "long" | null;
+  long_cuts?: boolean | null;
+  caption_style?: string | null;
+  llm?: boolean;
+  max_cost?: number | null;
+  language?: string | null;
+  max_height?: number | null;
+  facecam?: string | null;
+  force?: boolean;
+}
+
+export interface LiveOptions {
+  url?: string | null;
+  obs?: boolean;
+  minutes?: number | null;
+  chat?: string | null;
+  no_chat?: boolean;
+  no_clips?: boolean;
+}
+
+export interface PlanEdit {
+  hook?: string;
+  start?: number;
+  end?: number;
+  title?: string;
+  caption?: string;
+  hashtags?: string[];
+  caption_style?: string;
+  layout?: string;
+}
+
+export function fileUrl(project: string, path: string): string {
+  const parts = path.split("/").map(encodeURIComponent).join("/");
+  return `${API}/projects/${encodeURIComponent(project)}/files/${parts}`;
+}
+
+export function fmtTime(seconds: number | null | undefined): string {
+  if (seconds == null || !isFinite(seconds)) return "–";
+  const s = Math.max(0, Math.floor(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = s % 60;
+  const mm = h ? String(m).padStart(2, "0") : String(m);
+  return `${h ? h + ":" : ""}${mm}:${String(sec).padStart(2, "0")}`;
+}
+
+export function fmtAgo(iso: string | number | null): string {
+  if (iso == null) return "";
+  const t = typeof iso === "number" ? iso * 1000 : Date.parse(iso);
+  const d = (Date.now() - t) / 1000;
+  if (d < 60) return "just now";
+  if (d < 3600) return `${Math.floor(d / 60)} min ago`;
+  if (d < 86400) return `${Math.floor(d / 3600)} h ago`;
+  return `${Math.floor(d / 86400)} d ago`;
+}
+
+export const STAGE_LABELS: Record<string, string> = {
+  "ingest.probe": "Read source",
+  "ingest.analysis": "Download & prepare",
+  "ingest.chat": "Chat",
+  transcribe: "Transcribe",
+  signals: "Signals",
+  "detect.candidates": "Find moments",
+  "detect.rank": "AI ranking",
+  layout: "Facecam",
+  plan: "Edit plans",
+  "ingest.ranges": "Fetch clip media",
+  render: "Render",
+  package: "Titles & thumbnails",
+};
+
+export const STAGE_ORDER = Object.keys(STAGE_LABELS);
+
+/** Upload a file with progress (fetch can't report upload progress; XHR can). */
+export function uploadFile(
+  file: File,
+  onProgress: (fraction: number) => void,
+): { promise: Promise<{ id: string; name: string; bytes: number }>; abort: () => void } {
+  const xhr = new XMLHttpRequest();
+  const promise = new Promise<{ id: string; name: string; bytes: number }>((resolve, reject) => {
+    xhr.open("PUT", `${API}/uploads/${encodeURIComponent(file.name)}`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) resolve(JSON.parse(xhr.responseText));
+      else {
+        let msg = `Upload failed (${xhr.status})`;
+        try {
+          msg = JSON.parse(xhr.responseText).detail ?? msg;
+        } catch {
+          /* not JSON */
+        }
+        reject(new ApiError(xhr.status, msg));
+      }
+    };
+    xhr.onerror = () => reject(new ApiError(0, "Upload failed: the connection dropped."));
+    xhr.onabort = () => reject(new ApiError(0, "Upload cancelled."));
+    xhr.send(file);
+  });
+  return { promise, abort: () => xhr.abort() };
+}
+
+export function scoreOf(clip: Clip): number | null {
+  return clip.score == null ? null : Math.round(Math.max(0, Math.min(1, clip.score)) * 100);
+}
+
+export const CAPTION_STYLES: { id: string; name: string; hint: string }[] = [
+  { id: "bold", name: "Bold", hint: "Big white words, yellow active word" },
+  { id: "pop", name: "Pop", hint: "Each word pops in, high energy" },
+  { id: "boxed", name: "Boxed", hint: "Words on a dark box, easy to read" },
+  { id: "clean", name: "Clean", hint: "Subtle, smaller, no highlight" },
+];
+
+export const PRESET_LABELS: Record<string, string> = {
+  default: "Any game",
+  fps: "Shooter (FPS)",
+  moba: "MOBA / strategy",
+  horror: "Horror",
+  chatting: "Just chatting / IRL",
+};

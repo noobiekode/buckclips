@@ -7,7 +7,7 @@
 
 Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine using your own API keys. It runs well on Apple Silicon Macs, and no NVIDIA GPU is needed.
 
-> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs and local files works end to end. Live-stream clipping and a desktop app are next; see the [plan](docs/PLAN.md).
+> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app. A desktop app is next; see the [plan](docs/PLAN.md).
 
 <!-- TODO(v0.1): demo GIF -->
 
@@ -23,7 +23,36 @@ Most AI clippers pick moments by reading the transcript. In gaming, the best mom
 
 An LLM then ranks the best candidates and reviews their frames. Every clip records **why** it was chosen. See [docs/highlight-detection.md](docs/highlight-detection.md).
 
-## Quickstart
+## Quickstart: the web app
+
+```bash
+# macOS (ffmpeg-full, not ffmpeg: Homebrew's plain ffmpeg can't burn in captions)
+brew install uv ffmpeg-full deno node pnpm
+git clone https://github.com/noobiekode/buckclips && cd buckclips
+cp .env.example .env              # optional: add one AI key, e.g. ANTHROPIC_API_KEY
+uv sync
+uv run buckclips serve            # builds the web UI the first time, then opens it
+```
+
+Or with Docker, on any OS:
+
+```bash
+docker compose up                 # then open http://localhost:8765
+```
+
+In the app you paste a link (or drop a video), pick clip length, game type and caption style, and watch every step run. Clips come sorted by score. Each one plays on hover and has copy buttons for the title and post text, plus downloads. The editor trims a clip by clicking words in its transcript, changes its text, caption style and layout, and re-renders just that clip. The **Live** page records a stream while you play, with a "Clip that!" button.
+
+### Use it from an AI agent (MCP)
+
+`buckclips mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server. Agents like Claude Code or Cursor can make clips ("clip the best moments of this stream"), read the results, and trim or retitle clips:
+
+```bash
+claude mcp add buckclips -- uv run --directory "$PWD" buckclips mcp
+```
+
+Jobs an agent starts show up in the web app too.
+
+## Quickstart: the command line
 
 ```bash
 # macOS (ffmpeg-full, not ffmpeg: Homebrew's plain ffmpeg can't burn in captions)
@@ -94,7 +123,8 @@ uv run buckclips render buckclips-projects/<project>
 - [AI and transcription providers](docs/providers.md)
 - [Highlight detection](docs/highlight-detection.md)
 - [Extending buckclips](docs/extending.md)
-- [Deployment](docs/deployment.md)
+- [The web app and its API](server/README.md)
+- [Deployment and Docker](docs/deployment.md)
 - [Troubleshooting](docs/troubleshooting.md)
 - [Release checklist](docs/release-checklist.md)
 - [Architecture decisions](docs/decisions/)

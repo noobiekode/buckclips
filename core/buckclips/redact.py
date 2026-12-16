@@ -18,11 +18,12 @@ import logging
 import os
 import re
 from collections.abc import Iterable, Mapping
+from typing import Any
 
 REDACTED = "[REDACTED]"
 
 # Env var names whose values are treated as secrets.
-_SECRET_NAME = re.compile(r"(API_KEY|_TOKEN|_SECRET|PASSWORD|ACCESS_KEY)$|^HF_TOKEN$")
+_SECRET_NAME = re.compile(r"(API_KEY|_TOKEN|_SECRET|PASSWORD|ACCESS_KEY|PROXY)$|^HF_TOKEN$")
 
 # Shapes of well-known keys, for values not (or no longer) in the environment,
 # such as a key pasted into a config file or quoted back by a provider.
@@ -62,6 +63,20 @@ def redact(text: str, extra: Iterable[str] = ()) -> str:
         if len(value) >= _MIN_SECRET_LEN and value in text:
             text = text.replace(value, REDACTED)
     return _KEY_SHAPES.sub(REDACTED, text)
+
+
+def redact_obj(value: Any) -> Any:
+    """:func:`redact` every string inside nested dicts, lists and tuples.
+
+    For structured messages leaving the process, such as the local server's job events.
+    """
+    if isinstance(value, str):
+        return redact(value)
+    if isinstance(value, dict):
+        return {k: redact_obj(v) for k, v in value.items()}
+    if isinstance(value, list | tuple):
+        return [redact_obj(v) for v in value]
+    return value
 
 
 def _redact_record(record: logging.LogRecord) -> None:

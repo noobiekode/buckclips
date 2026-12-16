@@ -211,6 +211,12 @@ def build_layout(
                   cam_share=settings.cam_share)  # fmt: skip
 
 
+def _hook(c: Candidate) -> str | None:
+    """The ranking model's hook line for a candidate, if it wrote one."""
+    hook = (c.why.llm or {}).get("hook")
+    return str(hook).strip() or None if hook else None
+
+
 def make_plan(
     ctx: StageContext,
     c: Candidate,
@@ -234,6 +240,7 @@ def make_plan(
         layout=build_layout(ctx, media, video, fmt, r, cam, check),
         captions=CaptionPlan(words=words) if words else None,
         audio=AudioPlan(target_lufs=rs.target_lufs, true_peak_db=rs.true_peak_db, lra=rs.lra),
+        hook=_hook(c) if fmt is ClipFormat.SHORT_9X16 else None,
         provenance=Provenance(
             candidate_id=c.id,
             score=c.score,

@@ -59,6 +59,14 @@ def _run_probe(ctx: StageContext) -> None:
             long = float(meta["duration"]) > settings.ingest.staged_threshold_min * 60
             mode = "staged" if long else "full"
         result = ytdlp.source_info_from_metadata(source, meta, mode)
+    limit = settings.ingest.max_duration_min
+    if limit and result.duration > limit * 60:
+        # Checked before any download, so a too-long source costs nothing.
+        raise IngestError(
+            f"This video is {result.duration / 60:.0f} minutes long; the limit here is "
+            f"{limit:g} minutes.",
+            hint="Trim it first, or raise ingest.max_duration_min.",
+        )
     write_model(ctx.workspace.path(SOURCE_JSON), result)
 
 

@@ -37,3 +37,9 @@ server/buckclips_server/static/
 web/node_modules/
 web/.next/
 web/out/
+
+# Hosted product (proprietary; its own private git repository, ADR 0029)
+cloud/
+
+# Docker data folder (docker compose)
+buckclips-data/

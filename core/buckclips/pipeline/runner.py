@@ -168,3 +168,27 @@ def run_pipeline(
         results[stage.name] = record
 
     return results
+
+
+def mark_interrupted(workspace: Workspace, reason: str) -> list[str]:
+    """Mark stages left ``running`` (their process was killed) as failed.
+
+    A cancelled job or a crash can't update the manifest itself; whoever notices calls
+    this so the project doesn't look busy forever. The next run re-runs those stages.
+
+    Returns:
+        The names of the stages that were changed.
+    """
+    if not workspace.manifest_path.exists():
+        return []
+    manifest = workspace.load_manifest()
+    changed = []
+    for name, record in manifest.stages.items():
+        if record.status is StageStatus.RUNNING:
+            record.status = StageStatus.FAILED
+            record.error = reason
+            record.finished_at = datetime.now(UTC)
+            changed.append(name)
+    if changed:
+        workspace.save_manifest(manifest)
+    return changed

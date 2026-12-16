@@ -53,7 +53,8 @@ def test_parse_facecam_arg() -> None:
     assert parse_facecam_arg("none") == {"disabled": True}
     assert parse_facecam_arg("0.75,0,0.25,0.25")["box"] == {"x": 0.75, "y": 0.0, "w": 0.25,
                                                            "h": 0.25}  # fmt: skip
-    assert parse_facecam_arg("1440,0,480,270", 1920, 1080)["box"]["x"] == 0.75
+    box = parse_facecam_arg("1440,0,480,270", 1920, 1080)["box"]
+    assert isinstance(box, dict) and box["x"] == 0.75
     with pytest.raises(ValueError):
         parse_facecam_arg("1440,0,480,270")  # pixels without a source size
     with pytest.raises(ValueError):

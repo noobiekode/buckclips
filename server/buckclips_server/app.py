@@ -1,0 +1,904 @@
+"""The FastAPI application: ``/api/v1`` plus the built web UI (ADR 0014, 0028, 0029).
+
+Locally it is bound to 127.0.0.1. Requests whose ``Host`` isn't this machine are
+refused (DNS rebinding), and so are state-changing requests from another origin (a
+web page the user happens to have open must not start jobs or read files here).
+
+The hosted product builds the same app with :class:`AppOptions`: its own job store,
+an owner resolver (who is signed in), per-owner project folders, its public hosts
+and extra routers. Every route below works per owner; locally the owner is ``local``.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+import time
+import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Annotated, Any, Literal
+
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field, ValidationError
+
+import buckclips
+from buckclips.config import Settings, load_settings
+from buckclips.pipeline import Workspace
+from buckclips_server import projects
+from buckclips_server.jobs import (
+    FINAL,
+    LOCAL_OWNER,
+    Job,
+    JobManager,
+    JobStore,
+    SQLiteJobStore,
+)
+
+API = "/api/v1"
+LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "[::1]", "::1"})
+UPLOADS = "uploads"  # inside an owner's space; never a project (no manifest)
+VIDEO_SUFFIXES = frozenset(
+    {".mp4", ".mkv", ".mov", ".webm", ".flv", ".ts", ".m4v", ".avi", ".mpg", ".mpeg"}
+)
+_SSE_POLL_S = 0.3
+_DOCTOR_TTL_S = 120.0
+_UPLOAD_CHUNK = 1024 * 1024
+
+Scope = MutableMapping[str, Any]
+ASGIApp = Callable[[Scope, Any, Any], Awaitable[None]]
+OwnerResolver = Callable[[Request], Awaitable[str] | str]
+
+
+# --- request bodies --------------------------------------------------------------
+
+
+class RunRequest(BaseModel):
+    """Start (or continue) a run on a URL, an uploaded file or a local file."""
+
+    source: str = Field(min_length=1, description="Video URL, upload id or local path.")
+    until: str | None = Field(None, description="Stop after this stage.")
+    force: bool = Field(False, description="Re-run every stage even when cached.")
+    llm: bool = Field(True, description="Use the LLM to rank clips (when a key is set).")
+    max_cost: float | None = Field(None, ge=0, description="LLM spend cap in USD (0 = no cap).")
+    language: str | None = Field(None, max_length=12, description="Spoken language code.")
+    max_height: int | None = Field(None, ge=144, le=4320)
+    facecam: str | None = Field(None, description="x,y,w,h | none | auto")
+    chat_file: str | None = Field(None, description="Chat replay file on this computer.")
+    preset: str | None = Field(None, max_length=40, description="Game/genre weight preset.")
+    clip_length: Literal["auto", "short", "medium", "long"] | None = None
+    long_cuts: bool | None = Field(None, description="Also make 5-10 min long cuts.")
+    caption_style: Literal["bold", "pop", "boxed", "clean"] | None = None
+
+
+class LiveRequest(BaseModel):
+    """Start a live session."""
+
+    url: str | None = Field(None, description="Live URL (YouTube Live, Twitch).")
+    obs: bool = Field(False, description="Record what OBS streams to this computer.")
+    minutes: float | None = Field(None, gt=0, description="Stop after this much stream.")
+    chat: str | None = None
+    no_chat: bool = False
+    no_clips: bool = False
+    max_height: int | None = Field(None, ge=144, le=4320)
+
+
+class RenderRequest(BaseModel):
+    force: bool = False
+    facecam: str | None = None
+
+
+class ClipRequest(BaseModel):
+    seconds: float | None = Field(None, ge=5, le=600)
+
+
+class StopRequest(BaseModel):
+    skip_review: bool = False
+
+
+class PlanEdit(BaseModel):
+    """The editable parts of an edit plan (the rest is kept as is)."""
+
+    start: float | None = Field(None, ge=0)
+    end: float | None = Field(None, gt=0)
+    title: str | None = Field(None, max_length=300)
+    caption: str | None = Field(None, max_length=5000)
+    hashtags: list[str] | None = Field(None, max_length=40)
+    hook: str | None = Field(None, max_length=120, description="Line shown at the top.")
+    caption_style: Literal["bold", "pop", "boxed", "clean", "default"] | None = None
+    layout: Literal["fit", "crop", "stacked", "inset"] | None = None
+
+
+# --- options ------------------------------------------------------------------------
+
+
+async def local_owner(_request: Request) -> str:
+    return LOCAL_OWNER
+
+
+@dataclass
+class AppOptions:
+    """How to build the app. The defaults are the local, single-user server.
+
+    Attributes:
+        config_path: Project config file (as ``buckclips --config``).
+        workspace_root: Where projects live; defaults to ``paths.workspace_root``.
+        ui_dir: Built UI to serve; found automatically when None.
+        extra_origins: Origins allowed to change things besides the server's own
+            (e.g. ``http://localhost:3000`` for the UI's dev server).
+        start_jobs: Run the job workers in this process (the hosted API doesn't).
+        store: Job store; SQLite in the workspace root when None.
+        spaces: OwnerDep → their projects folder; the workspace root itself when None.
+        owner: Resolves the current owner from a request (raise 401 when signed out).
+        hosts: Host names this server answers to; None = this machine only.
+        allow_local_paths: Accept local file paths as sources (local server only).
+        allow_live: Offer live sessions (recording needs a long-running worker).
+        max_upload_bytes: Largest accepted upload.
+        routers: Extra routers to include (accounts, billing, …).
+        mutate_run: Called with (owner, run params) before a run is queued; may raise
+            HTTPException (quotas) or adjust the params (spend caps).
+        check_url: Called with every source URL before a run is queued; raise
+            HTTPException to refuse it (the hosted edition blocks internal addresses).
+        features: Extra flags for ``/health`` (e.g. ``{"accounts": True}``) so the UI
+            shows sign-in and plan screens.
+    """
+
+    config_path: Path | None = None
+    workspace_root: Path | None = None
+    ui_dir: Path | None = None
+    extra_origins: tuple[str, ...] = ()
+    start_jobs: bool = True
+    store: JobStore | None = None
+    spaces: Callable[[str], Path] | None = None
+    owner: OwnerResolver = local_owner
+    hosts: frozenset[str] | None = None
+    allow_local_paths: bool = True
+    allow_live: bool = True
+    max_upload_bytes: int = 50 * 1024**3
+    routers: Sequence[APIRouter] = field(default_factory=tuple)
+    mutate_run: Callable[[str, dict[str, Any]], None] | None = None
+    check_url: Callable[[str], None] | None = None
+    features: dict[str, Any] = field(default_factory=dict)
+
+
+async def current_owner(request: Request) -> str:
+    """Who is asking: the app's owner resolver (``local`` on the local server)."""
+    state: ServerState = request.app.state.buckclips
+    got = state.opts.owner(request)
+    if asyncio.iscoroutine(got):
+        return str(await got)
+    return str(got)
+
+
+OwnerDep = Annotated[str, Depends(current_owner)]
+
+
+# --- security ----------------------------------------------------------------------
+
+
+class HostAndOrigin:
+    """Refuse unknown Host headers and cross-origin state changes (ASGI middleware)."""
+
+    def __init__(
+        self, app: ASGIApp, hosts: frozenset[str] = LOCAL_HOSTS, extra_origins: tuple[str, ...] = ()
+    ) -> None:
+        self.app = app
+        self.hosts = hosts
+        self.extra_origins = {o.rstrip("/") for o in extra_origins}
+
+    async def __call__(self, scope: Scope, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope["headers"]}
+        host = headers.get("host", "")
+        bracketed = host.startswith("[")
+        hostname = host.split("]")[0] + "]" if bracketed else host.rsplit(":", 1)[0]
+        if hostname.lower() not in self.hosts:
+            await _deny(send, "This server doesn't answer to that host name.")
+            return
+        origin = headers.get("origin")
+        method = scope.get("method", "GET")
+        if origin and method not in ("GET", "HEAD", "OPTIONS"):
+            own = {f"http://{host}", f"https://{host}"}
+            if origin.rstrip("/") not in own | self.extra_origins:
+                await _deny(send, "Cross-origin requests can't change anything here.")
+                return
+        await self.app(scope, receive, send)
+
+
+async def _deny(send: Any, message: str) -> None:
+    body = json.dumps({"detail": message}).encode()
+    await send(
+        {
+            "type": "http.response.start",
+            "status": 403,
+            "headers": [(b"content-type", b"application/json")],
+        }
+    )
+    await send({"type": "http.response.body", "body": body})
+
+
+# --- state ----------------------------------------------------------------------------
+
+
+class ServerState:
+    """What the routes share: settings, the project folders and the jobs."""
+
+    def __init__(self, opts: AppOptions) -> None:
+        self.opts = opts
+        self.config_path = opts.config_path
+        settings = self.settings()
+        root = opts.workspace_root or settings.paths.workspace_root.expanduser()
+        self.workspace_root = root.resolve()
+        self.workspace_root.mkdir(parents=True, exist_ok=True)
+        store = opts.store or SQLiteJobStore(self.workspace_root / ".buckclips" / "jobs.sqlite")
+        self.spaces = opts.spaces or (lambda _owner: self.workspace_root)
+        self.jobs = JobManager(store, spaces=self.spaces, config_path=opts.config_path)
+        self._doctor: tuple[float, list[dict[str, Any]]] | None = None
+
+    @property
+    def store(self) -> JobStore:
+        return self.jobs.store
+
+    def settings(self) -> Settings:
+        return load_settings(self.config_path)
+
+    def space(self, owner: str) -> Path:
+        path = self.spaces(owner)
+        path.mkdir(parents=True, exist_ok=True)
+        return path
+
+    def project(self, owner: str, project_id: str) -> Workspace:
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", project_id):
+            raise HTTPException(404, "no such project")
+        root = self.space(owner) / project_id
+        if not projects.is_project(root):
+            raise HTTPException(404, "no such project")
+        return Workspace(root)
+
+    def job(self, owner: str, job_id: str) -> Job:
+        job = self.store.get(job_id)
+        if job is None or job.owner != owner:
+            raise HTTPException(404, "no such job")
+        return job
+
+    def doctor(self, refresh: bool = False) -> list[dict[str, Any]]:
+        if self._doctor and not refresh and time.monotonic() - self._doctor[0] < _DOCTOR_TTL_S:
+            return self._doctor[1]
+        from buckclips.doctor import run_checks
+
+        checks = [
+            {"name": c.name, "status": c.status.value, "detail": c.detail, "fix": c.fix}
+            for c in run_checks(self.settings())
+        ]
+        self._doctor = (time.monotonic(), checks)
+        return checks
+
+
+class UIFiles(StaticFiles):
+    """The built UI. Pages are revalidated on every load, so an upgrade shows at once;
+    hashed build assets (``/_next/static``) never change and are cached for a year."""
+
+    async def get_response(self, path: str, scope: Scope) -> Any:
+        response = await super().get_response(path, scope)
+        if path.startswith("_next/static/"):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+def find_ui_dir() -> Path | None:
+    """The built web UI: the packaged copy, or ``web/out`` in a git checkout."""
+    import os
+
+    env = os.environ.get("BUCKCLIPS_UI_DIR")
+    candidates = [Path(env)] if env else []
+    here = Path(__file__).resolve().parent
+    candidates += [here / "static", here.parent.parent / "web" / "out"]
+    for path in candidates:
+        if (path / "index.html").is_file():
+            return path
+    return None
+
+
+_NO_UI = """<!doctype html><html><head><meta charset="utf-8"><title>buckclips</title>
+<style>body{font:16px/1.5 -apple-system,system-ui,sans-serif;max-width:640px;margin:60px auto;
+padding:0 20px;color:#222}code{background:#eee;padding:2px 6px;border-radius:4px}</style></head>
+<body><h1>buckclips server is running</h1>
+<p>The web UI isn't built yet. From the repository:
+<code>cd web && pnpm install && pnpm build</code>
+(or run <code>buckclips serve --build-ui</code>), then reload.</p>
+<p>The API is at <a href="/api/v1/health">/api/v1/health</a>; docs at <a href="/docs">/docs</a>.</p>
+</body></html>"""
+
+
+def create_app(config_path: Path | None = None, **kwargs: Any) -> Any:
+    """Build the app (keyword arguments are :class:`AppOptions` fields)."""
+    return build_app(AppOptions(config_path=config_path, **kwargs))
+
+
+def build_app(opts: AppOptions) -> FastAPI:
+    """Build the app from options (the hosted product's entry point)."""
+    state = ServerState(opts)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        if opts.start_jobs:
+            state.jobs.start()
+        yield
+        if opts.start_jobs:
+            await asyncio.to_thread(state.jobs.shutdown)
+
+    app = FastAPI(
+        title="buckclips",
+        version=buckclips.__version__,
+        summary="API of the buckclips AI clipper.",
+        lifespan=lifespan,
+    )
+    app.state.buckclips = state
+    for extra in opts.routers:
+        app.include_router(extra)
+    app.include_router(_router(state))
+    if opts.extra_origins:
+        # Only origins the operator listed (the UI's dev server, the hosted site);
+        # never a wildcard.
+        from fastapi.middleware.cors import CORSMiddleware
+
+        app.add_middleware(
+            CORSMiddleware,
+            allow_origins=list(opts.extra_origins),
+            allow_credentials=True,
+            allow_methods=["GET", "POST", "PUT", "DELETE"],
+            allow_headers=["content-type", "last-event-id"],
+        )
+    app.add_middleware(
+        HostAndOrigin, hosts=opts.hosts or LOCAL_HOSTS, extra_origins=opts.extra_origins
+    )
+
+    ui = opts.ui_dir or find_ui_dir()
+    if ui is not None:
+        app.mount("/", UIFiles(directory=ui, html=True), name="ui")
+    else:
+
+        @app.get("/", include_in_schema=False)
+        def no_ui() -> HTMLResponse:
+            return HTMLResponse(_NO_UI)
+
+    return app
+
+
+# --- routes -----------------------------------------------------------------------------
+
+
+def _router(state: ServerState) -> APIRouter:
+    r = APIRouter(prefix=API)
+
+    # --- health, settings, doctor -------------------------------------------------
+
+    @r.get("/health")
+    def health() -> dict[str, Any]:
+        return {
+            "ok": True,
+            "version": buckclips.__version__,
+            "edition": "local" if state.opts.allow_local_paths else "hosted",
+            "features": {
+                "live": state.opts.allow_live,
+                "local_paths": state.opts.allow_local_paths,
+                "upload": True,
+                "accounts": False,
+                **state.opts.features,
+            },
+        }
+
+    @r.get("/settings")
+    def settings_view(owner: OwnerDep) -> dict[str, Any]:
+        """The settings the UI shows, and whether each model role has a key."""
+        from buckclips.actions import detect_presets
+        from buckclips.providers.llm import provider_ready
+
+        s = state.settings()
+        roles = {}
+        for role in ("bulk", "rank", "vision", "package"):
+            model = getattr(s.models, role)
+            ok, missing = provider_ready(model)
+            roles[role] = {"model": model, "ready": ok, "missing": missing}
+        local = state.opts.allow_local_paths
+        return {
+            "workspace_root": str(state.space(owner)) if local else None,
+            "models": roles,
+            "llm_ready": all(v["ready"] for v in roles.values()),
+            "cost": s.cost.model_dump(mode="json"),
+            "rank_enabled": s.detect.rank.enabled,
+            "render": {
+                "max_height": s.render.max_height,
+                "quality": s.render.quality,
+                "short_layout": s.render.short_layout,
+            },
+            "captions": {
+                "style": s.captions.style,
+                "script": s.captions.script,
+                "enabled": s.captions.enabled,
+            },
+            "transcribe": {"backend": s.transcribe.backend, "language": s.transcribe.language},
+            "presets": detect_presets(),
+            "detect": {
+                "preset": s.detect.preset,
+                "short_min_s": s.detect.short.min_s,
+                "short_max_s": s.detect.short.max_s,
+            },
+            "live": {
+                "manual_clip_s": s.live.manual_clip_s,
+                "rtmp_port": s.live.rtmp_port,
+                "clip_while_live": s.live.clip_while_live,
+            },
+            "keys_help": "Add a key to .env in the folder you run buckclips from "
+            "(see .env.example), then restart the server.",
+        }
+
+    @r.get("/doctor")
+    def doctor(_owner: OwnerDep, refresh: bool = False) -> dict[str, Any]:
+        if not state.opts.allow_local_paths:
+            raise HTTPException(404, "not available")
+        checks = state.doctor(refresh)
+        return {"checks": checks, "ok": not any(c["status"] == "fail" for c in checks)}
+
+    # --- projects -------------------------------------------------------------------
+
+    @r.get("/projects")
+    def list_projects(owner: OwnerDep) -> dict[str, Any]:
+        return {"projects": projects.list_projects(state.space(owner))}
+
+    @r.get("/projects/{project_id}")
+    def get_project(project_id: str, owner: OwnerDep) -> dict[str, Any]:
+        ws = state.project(owner, project_id)
+        data = projects.detail(ws)
+        if data is None:
+            raise HTTPException(404, "no such project")
+        if not state.opts.allow_local_paths:
+            data["source"] = _public_source(data.get("source"))
+        data["jobs"] = [j.public() for j in state.store.list_jobs(10, project_id, owner)]
+        return data
+
+    @r.delete("/projects/{project_id}")
+    def delete_project(project_id: str, owner: OwnerDep) -> dict[str, Any]:
+        """Delete a project folder and everything in it (videos, plans, media)."""
+        import shutil
+
+        ws = state.project(owner, project_id)
+        if state.store.list_jobs(5, project_id, owner, active_only=True):
+            raise HTTPException(409, "a job is working on this project; cancel it first")
+        shutil.rmtree(ws.root)
+        return {"deleted": project_id}
+
+    @r.get("/projects/{project_id}/files/{path:path}")
+    def get_file(project_id: str, path: str, owner: OwnerDep) -> FileResponse:
+        ws = state.project(owner, project_id)
+        try:
+            target = ws.path(path).resolve()
+        except ValueError as exc:
+            raise HTTPException(404, "not found") from exc
+        if not target.is_file() or not target.is_relative_to(ws.root):
+            raise HTTPException(404, "not found")
+        if target.name.startswith(".") or target.suffix in (".sqlite", ".env"):
+            raise HTTPException(404, "not found")
+        return FileResponse(target, headers={"Cache-Control": "no-cache"})
+
+    @r.get("/projects/{project_id}/plans/{clip_id}")
+    def get_plan(project_id: str, clip_id: str, owner: OwnerDep, sub: str = "") -> dict[str, Any]:
+        ws = _sub(state.project(owner, project_id), sub)
+        path = _plan_path(ws, clip_id)
+        return dict(json.loads(path.read_text()))
+
+    @r.get("/projects/{project_id}/transcript")
+    def transcript_window(
+        project_id: str,
+        owner: OwnerDep,
+        start: float = Query(0, ge=0),
+        end: float = Query(..., gt=0),
+        sub: str = "",
+    ) -> dict[str, Any]:
+        """Words spoken between ``start`` and ``end`` (source seconds), for trimming."""
+        from buckclips.models import Transcript
+        from buckclips.pipeline import read_model
+
+        if end - start > 1800:
+            raise HTTPException(422, "ask for at most 30 minutes at a time")
+        ws = _sub(state.project(owner, project_id), sub)
+        path = ws.path("transcript.json")
+        if not path.exists():
+            return {"words": [], "language": None}
+        t = read_model(path, Transcript)
+        words = [
+            {"start": w.start, "end": w.end, "text": w.text}
+            for seg in t.segments
+            if seg.end > start and seg.start < end
+            for w in seg.words
+            if w.end > start and w.start < end
+        ]
+        return {"words": words, "language": t.language}
+
+    @r.put("/projects/{project_id}/plans/{clip_id}")
+    def edit_plan(
+        project_id: str, clip_id: str, edit: PlanEdit, owner: OwnerDep, sub: str = ""
+    ) -> dict[str, Any]:
+        """Change a clip's times, text or layout. Re-render to see it (POST .../render)."""
+        ws = _sub(state.project(owner, project_id), sub)
+        return apply_edit(_plan_path(ws, clip_id), edit)
+
+    @r.post("/projects/{project_id}/render", status_code=202)
+    def render(
+        project_id: str, body: RenderRequest, owner: OwnerDep, sub: str = ""
+    ) -> dict[str, Any]:
+        ws = _sub(state.project(owner, project_id), sub)
+        busy = _busy(state, owner, project_id)
+        if busy is not None:
+            return busy
+        if not ws.path("plans/index.json").exists():
+            raise HTTPException(409, "this project has no edit plans yet; run it first")
+        target = str(ws.root.relative_to(state.space(owner)))
+        return state.jobs.submit("render", body.model_dump(), target, owner).public()
+
+    @r.post("/projects/{project_id}/best-of", status_code=202)
+    def best_of(project_id: str, owner: OwnerDep) -> dict[str, Any]:
+        ws = state.project(owner, project_id)
+        if not projects.is_live(ws):
+            raise HTTPException(409, "best-of is for live sessions")
+        busy = _busy(state, owner, project_id, ("best_of",))
+        if busy is not None:
+            return busy
+        return state.jobs.submit("best_of", {}, project_id, owner).public()
+
+    @r.post("/projects/{project_id}/clip", status_code=202)
+    def clip(project_id: str, body: ClipRequest, owner: OwnerDep) -> dict[str, Any]:
+        """'Clip that!' on a live session, running here, elsewhere or finished."""
+        from buckclips.actions import live_session_running, request_live_clip
+
+        ws = state.project(owner, project_id)
+        if not projects.is_live(ws):
+            raise HTTPException(409, "clipping the last seconds is for live sessions")
+        seconds = body.seconds or state.settings().live.manual_clip_s
+        job = state.jobs.running_for(project_id, "live", owner)
+        if job is not None:
+            state.jobs.send(job.id, {"cmd": "clip", "seconds": seconds})
+            return {"requested": True, "seconds": seconds, "job": job.public()}
+        if live_session_running(ws):  # a `buckclips live` in a terminal
+            request_live_clip(ws, seconds)
+            return {"requested": True, "seconds": seconds, "job": None}
+        made = state.jobs.submit("clip", {"seconds": seconds}, project_id, owner)
+        return {"requested": False, "seconds": seconds, "job": made.public()}
+
+    @r.post("/projects/{project_id}/stop", status_code=202)
+    def stop(project_id: str, body: StopRequest, owner: OwnerDep) -> dict[str, Any]:
+        """End a live session started from this server (it reviews the last stretch)."""
+        job = state.jobs.running_for(project_id, "live", owner)
+        if job is None:
+            raise HTTPException(409, "no live session from this server is running here")
+        state.jobs.send(job.id, {"cmd": "stop", "skip_review": body.skip_review})
+        return job.public()
+
+    # --- uploads ----------------------------------------------------------------------
+
+    @r.put("/uploads/{filename}", status_code=201)
+    async def upload(filename: str, request: Request, owner: OwnerDep) -> dict[str, Any]:
+        """Upload a video (the request body is the file). Returns an id to run."""
+        name = re.sub(r"[^A-Za-z0-9._ -]+", "", Path(filename).name).strip() or "video.mp4"
+        if Path(name).suffix.lower() not in VIDEO_SUFFIXES:
+            raise HTTPException(415, "upload a video file (mp4, mkv, mov, webm, …)")
+        length = request.headers.get("content-length")
+        limit = state.opts.max_upload_bytes
+        if length and length.isdigit() and int(length) > limit:
+            raise HTTPException(413, f"the file is larger than {limit / 1024**3:.0f} GB")
+        # One folder per upload keeps the file's own name, which becomes the title.
+        upload_id = uuid.uuid4().hex[:12]
+        folder = state.space(owner) / UPLOADS / upload_id
+        folder.mkdir(parents=True, exist_ok=True)
+        target = folder / name
+        partial = folder / f".{name}.part"
+        size = 0
+        try:
+            with partial.open("wb") as f:
+                async for chunk in request.stream():
+                    size += len(chunk)
+                    if size > limit:
+                        raise HTTPException(413, "the file is too large")
+                    await asyncio.to_thread(f.write, chunk)
+        except BaseException:
+            partial.unlink(missing_ok=True)
+            raise
+        if size == 0:
+            partial.unlink(missing_ok=True)
+            raise HTTPException(400, "the upload was empty")
+        partial.rename(target)
+        return {"id": f"upload:{upload_id}", "name": name, "bytes": size}
+
+    # --- jobs -------------------------------------------------------------------------
+
+    @r.post("/runs", status_code=202)
+    def start_run(body: RunRequest, owner: OwnerDep) -> dict[str, Any]:
+        from buckclips.project import project_id_for
+
+        params = body.model_dump()  # only the declared fields: no settings_overrides
+        source = _resolve_source(state, owner, body.source.strip())
+        params["source"] = source
+        if body.chat_file:
+            if not state.opts.allow_local_paths:
+                raise HTTPException(422, "chat files can't be read from paths here")
+            if not Path(body.chat_file).expanduser().is_file():
+                raise HTTPException(422, f"chat file not found: {body.chat_file}")
+        if body.facecam and body.facecam.strip().lower() not in ("none", "auto"):
+            from buckclips.layout.stage import parse_facecam_arg
+
+            try:
+                parse_facecam_arg(body.facecam)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        if body.preset is not None:
+            from buckclips.actions import detect_presets
+
+            if body.preset not in detect_presets():
+                raise HTTPException(422, f"unknown preset; choose from {detect_presets()}")
+        if body.until is not None:
+            from buckclips.pipeline.stages import stages_until
+
+            try:
+                stages_until(body.until)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+        pid = project_id_for(source)
+        busy = _busy(state, owner, pid)
+        if busy is not None:
+            return busy
+        if state.opts.mutate_run is not None:
+            state.opts.mutate_run(owner, params)
+        return state.jobs.submit("run", params, pid, owner).public()
+
+    @r.post("/live", status_code=202)
+    def start_live(body: LiveRequest, owner: OwnerDep) -> dict[str, Any]:
+        if not state.opts.allow_live:
+            raise HTTPException(403, "live sessions aren't available here yet")
+        if (body.url is None or not body.url.strip()) == (not body.obs):
+            raise HTTPException(422, "Give a live URL, or choose OBS (not both).")
+        if any(j.kind == "live" for j in state.store.list_jobs(20, None, owner, active_only=True)):
+            raise HTTPException(409, "A live session is already running; stop it first.")
+        return state.jobs.submit("live", body.model_dump(), None, owner).public()
+
+    @r.get("/jobs")
+    def list_jobs(
+        owner: OwnerDep, limit: int = Query(30, ge=1, le=200), project: str | None = None
+    ) -> dict[str, Any]:
+        return {"jobs": [j.public() for j in state.store.list_jobs(limit, project, owner)]}
+
+    @r.get("/jobs/{job_id}")
+    def get_job(job_id: str, owner: OwnerDep) -> dict[str, Any]:
+        return state.job(owner, job_id).public()
+
+    @r.post("/jobs/{job_id}/cancel")
+    def cancel_job(job_id: str, owner: OwnerDep) -> dict[str, Any]:
+        job = state.job(owner, job_id)
+        if job.kind == "live" and job.status == "running":
+            # Cancelling a live session = stop now and skip the final review.
+            state.jobs.send(job_id, {"cmd": "stop", "skip_review": True})
+        else:
+            state.jobs.cancel(job_id)
+        return state.job(owner, job_id).public()
+
+    @r.get("/jobs/{job_id}/events")
+    async def job_events(
+        job_id: str, request: Request, owner: OwnerDep, after: int = 0
+    ) -> StreamingResponse:
+        """Server-sent events for one job until it ends (``Last-Event-ID`` resumes)."""
+        state.job(owner, job_id)
+        last = request.headers.get("last-event-id")
+        seq = int(last) if last and last.isdigit() else after
+
+        async def stream() -> AsyncIterator[str]:
+            nonlocal seq
+            yield "retry: 2000\n\n"
+            idle = 0.0
+            while True:
+                if await request.is_disconnected():
+                    return
+                events = await asyncio.to_thread(state.store.events_since, job_id, seq)
+                for s, ev in events:
+                    seq = s
+                    kind = ev.get("type", "message")
+                    yield f"id: {s}\nevent: {kind}\ndata: {json.dumps(ev)}\n\n"
+                job = await asyncio.to_thread(state.store.get, job_id)
+                if job is not None and job.status in FINAL and not events:
+                    yield f"event: end\ndata: {json.dumps(job.public())}\n\n"
+                    return
+                idle = 0.0 if events else idle + _SSE_POLL_S
+                if idle >= 15:
+                    idle = 0.0
+                    yield ": keep-alive\n\n"
+                await asyncio.sleep(_SSE_POLL_S)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    @r.get("/events")
+    async def all_events(request: Request, owner: OwnerDep) -> StreamingResponse:
+        """Server-sent ``jobs`` snapshots whenever any of your jobs changes."""
+
+        async def stream() -> AsyncIterator[str]:
+            seen = -1
+            yield "retry: 2000\n\n"
+            quiet = 0.0
+            while True:
+                if await request.is_disconnected():
+                    return
+                changed = await asyncio.to_thread(state.store.last_event, owner)
+                if changed != seen:
+                    seen = changed
+                    jobs = await asyncio.to_thread(state.store.list_jobs, 30, None, owner)
+                    data = json.dumps({"jobs": [j.public() for j in jobs]})
+                    yield f"event: jobs\ndata: {data}\n\n"
+                    quiet = 0.0
+                else:
+                    quiet += _SSE_POLL_S * 2
+                    if quiet >= 15:
+                        quiet = 0.0
+                        yield ": keep-alive\n\n"
+                await asyncio.sleep(_SSE_POLL_S * 2)
+
+        return StreamingResponse(
+            stream(),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        )
+
+    return r
+
+
+# --- helpers ------------------------------------------------------------------------------
+
+
+def _resolve_source(state: ServerState, owner: str, source: str) -> str:
+    """A URL, an upload of this owner (``upload:<id>``), or a local path when allowed."""
+    from buckclips.ingest import is_local_source
+
+    if source.startswith("upload:"):
+        upload_id = source.removeprefix("upload:")
+        if not re.fullmatch(r"[0-9a-f]{12}", upload_id):
+            raise HTTPException(422, "unknown upload")
+        folder = state.space(owner) / UPLOADS / upload_id
+        files = (
+            [f for f in folder.iterdir() if not f.name.startswith(".")] if folder.is_dir() else []
+        )
+        if len(files) != 1 or not files[0].is_file():
+            raise HTTPException(422, "that upload is gone; upload the file again")
+        return str(files[0])
+    if "://" in source:
+        if not source.lower().startswith(("http://", "https://")):
+            raise HTTPException(422, "Paste an http(s) link.")
+        if state.opts.check_url is not None:
+            state.opts.check_url(source)
+        return source
+    if state.opts.allow_local_paths and is_local_source(source):
+        return source
+    if state.opts.allow_local_paths:
+        raise HTTPException(
+            422, "Paste a video link (https://…) or the path of a video file on this computer."
+        )
+    raise HTTPException(422, "Paste a video link (https://…) or upload a file.")
+
+
+def _public_source(source: str | None) -> str | None:
+    """Hide server paths of uploads from hosted users (``upload:<id>`` instead)."""
+    if source and "://" not in source:
+        return "upload:" + Path(source).parent.name
+    return source
+
+
+def apply_edit(path: Path, edit: PlanEdit) -> dict[str, Any]:
+    """Apply an edit to the plan file at ``path`` and save it (raises HTTPException 422)."""
+    from buckclips.models import EditPlan, TimeRange
+    from buckclips.pipeline import read_model, write_model
+
+    plan = read_model(path, EditPlan)
+    data = plan.model_dump(mode="json")
+    if edit.start is not None or edit.end is not None:
+        span = plan.span
+        start = span.start if edit.start is None else edit.start
+        end = span.end if edit.end is None else edit.end
+        if end - start < 1:
+            raise HTTPException(422, "a clip must be at least 1 second long")
+        # One continuous range: trimming replaces any jump cuts.
+        data["segments"] = [TimeRange(start=start, end=end).model_dump()]
+        if plan.captions is not None:
+            kept = [i for i, w in enumerate(plan.captions.words) if w.end > start and w.start < end]
+            data["captions"]["words"] = [data["captions"]["words"][i] for i in kept]
+            display = data["captions"].get("display")
+            if display is not None:
+                # Display words line up one-to-one with words; keep them aligned.
+                data["captions"]["display"] = [display[i] for i in kept if i < len(display)]
+    meta = data.setdefault("metadata", {})
+    if edit.title is not None:
+        meta["title"] = edit.title.strip() or None
+    if edit.caption is not None:
+        meta["caption"] = edit.caption.strip() or None
+    if edit.hashtags is not None:
+        tags = [t.strip().lstrip("#") for t in edit.hashtags]
+        meta["hashtags"] = [t for t in tags if t]
+    if edit.hook is not None:
+        data["hook"] = edit.hook.strip() or None
+    if edit.caption_style is not None and data.get("captions"):
+        data["captions"]["style"] = edit.caption_style
+    if edit.layout is not None and edit.layout != plan.layout.kind:
+        data["layout"] = _switch_layout(path, data, edit.layout)
+    try:
+        new = EditPlan.model_validate(data)
+    except ValidationError as exc:
+        raise HTTPException(422, f"invalid plan: {exc.errors()[:3]}") from exc
+    write_model(path, new)
+    return dict(new.model_dump(mode="json"))
+
+
+def _switch_layout(plan_path: Path, data: dict[str, Any], kind: str) -> dict[str, Any]:
+    """Change a plan's layout, filling in what the new one needs.
+
+    A crop needs a track (a centred one when the plan had none); stacked and inset
+    need the facecam the project found.
+    """
+    from buckclips.models import FacecamInfo
+    from buckclips.pipeline import read_model
+
+    layout = dict(data["layout"])
+    layout["kind"] = kind
+    if kind != "fit" and not layout.get("crop_track"):
+        start = min(seg["start"] for seg in data["segments"])
+        layout["crop_track"] = [{"t": start, "x": 0.5}]
+        layout["tracking"] = "center"
+    if kind in ("stacked", "inset") and not layout.get("facecam"):
+        cam_path = plan_path.parent.parent / "facecam.json"
+        cam = read_model(cam_path, FacecamInfo) if cam_path.exists() else None
+        if cam is None or not cam.found or cam.box is None:
+            raise HTTPException(
+                422, "No facecam was found in this video, so this layout isn't available."
+            )
+        layout["facecam"] = cam.box.model_dump()
+    return layout
+
+
+def _sub(ws: Workspace, sub: str) -> Workspace:
+    """A project inside a project (live clips, the best-of), by relative folder."""
+    if not sub:
+        return ws
+    try:
+        root = ws.path(sub)
+    except ValueError as exc:
+        raise HTTPException(404, "no such project") from exc
+    if not projects.is_project(root):
+        raise HTTPException(404, "no such project")
+    return Workspace(root)
+
+
+def _plan_path(ws: Workspace, clip_id: str) -> Path:
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", clip_id):
+        raise HTTPException(404, "no such clip")
+    path = ws.path(f"plans/{clip_id}.json")
+    if not path.is_file():
+        raise HTTPException(404, "no such clip")
+    return path
+
+
+def _busy(
+    state: ServerState, owner: str, project_id: str, kinds: tuple[str, ...] | None = None
+) -> dict[str, Any] | None:
+    """An unfinished job for this project, returned instead of queueing a second one."""
+    for job in state.store.list_jobs(20, project_id, owner, active_only=True):
+        if kinds is None or job.kind in kinds:
+            out = job.public()
+            out["existing"] = True
+            return out
+    return None

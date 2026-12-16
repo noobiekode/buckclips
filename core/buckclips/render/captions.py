@@ -164,16 +164,15 @@ def build_ass(
         position: Vertical centre for shorts (fraction of height), overriding
             ``settings.short_position``; the stacked layout puts captions on the seam.
     """
+    short = plan.format is ClipFormat.SHORT_9X16
+    hook = plan.hook.strip() if plan.hook and short and settings.hook_s > 0 else None
     if words is None:
-        if plan.captions is None:
-            return None
-        words = plan.captions.shown_words()
+        words = plan.captions.shown_words() if plan.captions is not None else []
     timed = output_words(words, plan.segments)
-    if not timed:
+    if not timed and not hook:
         return None
     name = plan.captions.style if plan.captions and plan.captions.style in STYLES else None
     style = STYLES[name or settings.style]
-    short = plan.format is ClipFormat.SHORT_9X16
     pages = paginate(
         timed,
         settings.short_max_words if short else settings.long_max_words,
@@ -213,12 +212,29 @@ def build_ass(
         f"Style: Main,{style.font},{size},{ass_colour(style.text)},{ass_colour(style.text)},"
         f"{ass_colour('000000')},{back},0,0,0,0,100,100,0,0,{border_style},{outline},"
         f"{shadow},2,{margin_lr},{margin_lr},{margin_v},1",
+        # The hook: black text on a white box (BorderStyle 3 draws the box in the
+        # outline colour), the common "title card" look at the top of shorts.
+        f"Style: Hook,Poppins ExtraBold,{round(0.042 * height)},{ass_colour('111111')},"
+        f"{ass_colour('111111')},{ass_colour('FFFFFF')},{ass_colour('000000', 0x80)},"
+        f"0,0,0,0,100,100,0,0,3,{round(0.012 * height)},0,8,{round(width * 0.09)},"
+        f"{round(width * 0.09)},0,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ])  # fmt: skip
 
     events: list[str] = []
+    if hook:
+        # Clear of the captions and the faces: near the top of the picture, or for a
+        # stacked layout just below the seam captions, on the gameplay.
+        cam = plan.layout.cam_share if plan.layout.kind == "stacked" else None
+        hook_y = round(height * ((cam + 0.08) if cam is not None else 0.10))
+        end = min(settings.hook_s, plan.duration)
+        text = hook.replace("{", "(").replace("}", ")").replace("\\", "/")
+        events.append(
+            f"Dialogue: 1,{_ts(0)},{_ts(end)},Hook,,0,0,0,,"
+            f"{{\\an8\\pos({width // 2},{hook_y})\\fad(120,300)}}{text}"
+        )
     for p, page in enumerate(pages):
         next_start = pages[p + 1][0].start if p + 1 < len(pages) else None
         page_end = page[-1].end + _LINGER_S

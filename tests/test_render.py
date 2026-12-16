@@ -12,7 +12,6 @@ from pydantic import ValidationError
 from buckclips.config import CaptionSettings, Settings, load_settings
 from buckclips.detect import DETECT_CANDIDATES, DETECT_RANK
 from buckclips.ingest import INGEST_STAGES
-from buckclips.ingest import ranges as ranges_mod
 from buckclips.ingest.ranges import RANGES, find_offset
 from buckclips.media import find_tools, probe_media, run_ffmpeg
 from buckclips.models import (
@@ -340,28 +339,43 @@ def test_staged_ranges_are_aligned_by_audio(
     ws.path("media.json").write_text(json.dumps(media))
     snap = 1.37  # a keyframe this far before the requested start
 
+    calls: list[list[tuple[float, float]]] = []
+
     def fake_download(url: str, s: Settings, *, out_template: Path, ranges: list[tuple[float,
                       float]], **kw: object) -> list[Path]:  # fmt: skip
-        a, b = ranges[0]
-        out = Path(str(out_template).replace("%(ext)s", "mp4"))
-        run_ffmpeg(find_tools(), ["-ss", str(a - snap), "-t", str(b - a + snap), "-i", str(video),
-                                  "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac",
-                                  str(out)])  # fmt: skip
-        return [out]
+        # Like yt-dlp with several sections: one call, one file per section, named by
+        # the section's start (%(section_start)s), each cut on an earlier keyframe.
+        calls.append(list(ranges))
+        out = []
+        for a, b in ranges:
+            path = Path(str(out_template).replace("%(section_start)s", str(a))
+                        .replace("%(ext)s", "mp4"))  # fmt: skip
+            run_ffmpeg(find_tools(), ["-ss", str(a - snap), "-t", str(b - a + snap), "-i",
+                                      str(video), "-c:v", "libx264", "-preset", "ultrafast",
+                                      "-c:a", "aac", str(path)])  # fmt: skip
+            out.append(path)
+        return out
 
-    monkeypatch.setattr(ranges_mod.ytdlp, "download", fake_download)
-    plan = EditPlan.new(id="s01", format=ClipFormat.LONG_16X9,
-                        segments=[TimeRange(start=35, end=50)], layout=Layout(kind="fit"),
-                        audio=AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11))  # fmt: skip
-    write_model(ws.path("plans/s01.json"), plan)
+    monkeypatch.setattr("buckclips.ingest.ranges.ytdlp.download", fake_download)
+    plans = {"s01": (35.0, 50.0), "s02": (15.0, 25.0)}
+    for clip_id, (start, end) in plans.items():
+        audio = AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11)
+        write_model(ws.path(f"plans/{clip_id}.json"), EditPlan.new(
+            id=clip_id, format=ClipFormat.LONG_16X9, segments=[TimeRange(start=start, end=end)],
+            layout=Layout(kind="fit"), audio=audio))  # fmt: skip
     write_model(ws.path("plans/index.json"), PlanIndex.new(plans=[
-        {"id": "s01", "path": "plans/s01.json", "format": "long_16x9", "score": 1.0}]))  # fmt: skip
+        {"id": c, "path": f"plans/{c}.json", "format": "long_16x9", "score": 1.0}
+        for c in plans]))  # fmt: skip
     run_pipeline(ws, settings, [RANGES])
-    rng = read_model(ws.path("ranges.json"), RenderSources).clips["s01"]
+    assert len(calls) == 1 and len(calls[0]) == 2  # every range in one yt-dlp call
     pad = settings.ingest.range_padding_s
-    assert rng.aligned
-    assert rng.offset == pytest.approx(35 - pad - snap, abs=0.03)
-    assert rng.covers(plan.segments[0])
+    clips = read_model(ws.path("ranges.json"), RenderSources).clips
+    for clip_id, (start, end) in plans.items():
+        rng = clips[clip_id]
+        assert rng.path == f"media/ranges/{clip_id}.mp4" and ws.path(rng.path).exists()
+        assert rng.aligned
+        assert rng.offset == pytest.approx(start - pad - snap, abs=0.03)
+        assert rng.covers(TimeRange(start=start, end=end))
 
 
 # --- captions ------------------------------------------------------------------------
@@ -458,3 +472,27 @@ def test_captions_are_burned_in(tmp_path: Path, settings: Settings) -> None:
 
     assert caption_band(1.6) > 5  # white text with a black outline on the grey frame
     assert caption_band(3.9) == 0  # after the last word lingers out: nothing there
+
+
+def test_hook_is_drawn_at_the_top_of_shorts_even_without_words() -> None:
+    from buckclips.config import load_settings
+
+    caps = load_settings(environ={}, load_dotenv_file=False).captions
+    plan = EditPlan.new(
+        id="s01",
+        format=ClipFormat.SHORT_9X16,
+        segments=[TimeRange(start=10, end=20)],
+        layout=Layout(kind="crop", crop_track=[CropKey(t=10, x=0.5)]),
+        audio=AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11),
+        hook="He did NOT {see} that coming",
+    )
+    text = build_ass(plan, 1080, 1920, caps)
+    assert text is not None and "Style: Hook," in text
+    hook_line = next(line for line in text.splitlines() if ",Hook," in line)
+    assert hook_line.startswith("Dialogue: 1,0:00:00.00,0:00:03.00,Hook")
+    assert "He did NOT (see) that coming" in hook_line  # braces can't break the ASS
+    caps.hook_s = 0
+    assert build_ass(plan, 1080, 1920, caps) is None  # off, and no words: no file
+    long_plan = plan.model_copy(update={"format": ClipFormat.LONG_16X9})
+    caps.hook_s = 3
+    assert build_ass(long_plan, 1920, 1080, caps) is None  # hooks are for shorts

@@ -86,6 +86,9 @@ def base_options(settings: Settings) -> dict[str, Any]:
         opts["cookiefile"] = str(settings.ingest.cookies_file)
     elif settings.ingest.cookies_from_browser:
         opts["cookiesfrombrowser"] = (settings.ingest.cookies_from_browser,)
+    if settings.ingest.proxy:
+        # Downloads only: LLM and transcription calls don't go through the proxy.
+        opts["proxy"] = settings.ingest.proxy
     return opts
 
 

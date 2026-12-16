@@ -14,3 +14,28 @@ brew install uv ffmpeg-full deno
 ## Local Linux
 
 Install `ffmpeg` (with libass; most distro builds include it) and `uv`. For NVIDIA GPUs, use `--extra cuda`.
+
+## The web app (`buckclips serve`)
+
+```bash
+uv run buckclips serve        # http://127.0.0.1:8765
+```
+
+From a git clone it builds `web/` the first time (needs Node.js and pnpm). Release wheels include the built UI. The server listens on 127.0.0.1 only and has no login; see [server/README.md](../server/README.md#security).
+
+## Docker
+
+```bash
+docker compose up             # builds the image the first time; then open http://localhost:8765
+```
+
+- The image has FFmpeg with libass, Node (yt-dlp's JavaScript runtime) and CPU transcription (faster-whisper). It's about 3 GB.
+- Projects, Whisper models and caches live in `./buckclips-data`.
+- AI keys come from `.env` next to `docker-compose.yml`.
+- CPU transcription is slow (roughly real time on 8 cores). With `GROQ_API_KEY` and `BUCKCLIPS_TRANSCRIBE__BACKEND=api` in `.env`, an hour of video costs about $0.04 and takes a minute or two.
+- The port is published on 127.0.0.1 only, because the app has no login. Don't change that to `0.0.0.0` on a shared network.
+- Live clipping from OBS needs the RTMP port too: add `- "127.0.0.1:1935:1935"` under `ports` and point OBS at `rtmp://127.0.0.1:1935/live`.
+
+## Hosting it for other people
+
+The open-source app is single-user by design (ADR 0029). Hosting for many users (accounts, quotas, a database, workers) is the separate buckclips Cloud edition.

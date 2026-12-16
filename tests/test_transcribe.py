@@ -208,3 +208,42 @@ def test_first_run_model_download_is_announced(
     run_pipeline(ws, settings, [TRANSCRIBE], progress=events.append)
     assert prepared == [True]
     assert any("downloading the speech model" in e.message for e in events)
+
+
+def test_only_speech_regions_reach_whisper(
+    tmp_path: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from buckclips.transcribe import stage as stage_mod
+    from buckclips.transcribe.vad import SpeechSpan
+
+    class _MlxLike(_FakeBackend):
+        name = "mlx"
+
+    monkeypatch.setitem(backends_mod.BUILTIN, "fake", _MlxLike)
+    monkeypatch.setattr(stage_mod, "vad_available", lambda: True)
+    seen: list[int] = []
+
+    def fake_vad(audio: np.ndarray) -> list[SpeechSpan]:
+        seen.append(len(audio))
+        # speech 2-4 s into the first chunk; game audio only in the others
+        return [SpeechSpan(2.0, 4.0)] if len(seen) == 1 else [SpeechSpan(1.0, 1.5)]
+
+    monkeypatch.setattr(stage_mod, "detect_speech", fake_vad)
+    ws = _workspace_with_audio(tmp_path, 40)
+    run_pipeline(ws, settings, [TRANSCRIBE])
+    # One Whisper call, on 1-5 s of the first chunk (speech padded by 1 s); the
+    # chunks with only 0.5 s of "speech" are skipped.
+    assert len(_FakeBackend.calls) == 1 and _FakeBackend.calls[0] == 4 * RATE
+    t = read_model(ws.path("transcript.json"), Transcript)
+    hello = next(s for s in t.segments if s.text.strip() == "hello there")
+    assert hello.start == pytest.approx(1.5)  # 0.5 s into a region that starts at 1 s
+
+
+def test_speech_regions_are_packed_into_whisper_windows() -> None:
+    from buckclips.transcribe.vad import SpeechSpan, speech_regions
+
+    spans = [SpeechSpan(10, 12), SpeechSpan(25, 27), SpeechSpan(100, 104), SpeechSpan(200, 201)]
+    regions = speech_regions(spans, total_s=600)
+    # 10-12 and 25-27 are 13 s apart (not merged as speech) but fit one 30 s window.
+    assert [(r.start, r.end) for r in regions] == [(9, 28), (99, 105), (199, 202)]
+    assert speech_regions([SpeechSpan(5, 6)], total_s=600) == []  # 1 s: skipped

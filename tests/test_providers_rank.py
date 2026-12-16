@@ -346,7 +346,7 @@ def test_rank_stage_never_writes_api_key(
     monkeypatch.setenv("ANTHROPIC_API_KEY", key)
 
     def leaky(**_: Any) -> Any:
-        raise litellm.AuthenticationError(
+        raise litellm.AuthenticationError(  # type: ignore[attr-defined]
             message=f"invalid x-api-key {key}", llm_provider="anthropic", model="m"
         )
 

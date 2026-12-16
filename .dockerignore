@@ -1,0 +1,15 @@
+.git
+.venv
+**/__pycache__
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+web/node_modules
+web/.next
+web/out
+server/buckclips_server/static
+buckclips-projects
+buckclips-data
+cloud
+.env
+.env.*

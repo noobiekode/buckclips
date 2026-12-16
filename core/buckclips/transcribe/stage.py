@@ -19,7 +19,12 @@ from buckclips.pipeline.io import write_json_atomic
 from buckclips.transcribe.audio import FloatArray, load_wav, plan_chunks, to_float
 from buckclips.transcribe.backends import LanguageProbs, TranscriptionBackend, create_backend
 from buckclips.transcribe.postprocess import clean_segments, offset_segment
-from buckclips.transcribe.vad import detect_speech, mute_outside, vad_available
+from buckclips.transcribe.vad import (
+    detect_speech,
+    mute_outside,
+    speech_regions,
+    vad_available,
+)
 
 TRANSCRIPT_JSON = "transcript.json"
 CHUNK_DIR = "transcribe/chunks"
@@ -206,15 +211,27 @@ def _run(ctx: StageContext) -> None:
         if ckpt is None:
             audio = _audio(samples, rate, chunk.start, chunk.end)
             spans = detect_speech(audio) if use_vad else None
+            # (offset in the chunk, audio): the whole chunk, or only its speech regions.
+            pieces: list[tuple[float, FloatArray]] = [(0.0, audio)]
             if spans is not None:
                 audio = mute_outside(audio, spans)
-            with MODEL_LOCK:
-                result = backend.transcribe(audio, detected)
-            cleaned, n_dropped = clean_segments(result.segments, chunk.end - chunk.start)
+                regions = speech_regions(spans, total_s=len(audio) / rate)
+                pieces = [(r.start, audio[int(r.start * rate) : int(r.end * rate)])
+                          for r in regions]  # fmt: skip
+            chunk_segments: list[Segment] = []
+            chunk_language: str | None = None
+            n_dropped = 0
+            for offset, piece in pieces:
+                with MODEL_LOCK:
+                    result = backend.transcribe(piece, detected)
+                cleaned, dropped_here = clean_segments(result.segments, len(piece) / rate)
+                chunk_segments += [offset_segment(s, chunk.start + offset) for s in cleaned]
+                chunk_language = chunk_language or result.language
+                n_dropped += dropped_here
             ckpt = _Checkpoint(
                 key=key,
-                language=result.language or detected,
-                segments=[offset_segment(s, chunk.start) for s in cleaned],
+                language=chunk_language or detected,
+                segments=chunk_segments,
                 dropped=n_dropped,
             )
             write_model(ckpt_path, ckpt)

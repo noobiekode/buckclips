@@ -45,3 +45,14 @@ def test_caption_font_check(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     assert check_face_model().status is CheckStatus.OK
     monkeypatch.setattr(captions, "fonts_dir", lambda: tmp_path)  # fonts missing
     assert check_caption_font(settings).status is CheckStatus.FAIL
+
+
+def test_old_ytdlp_is_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
+    from datetime import date
+
+    from buckclips import doctor
+
+    monkeypatch.setattr("importlib.metadata.version", lambda dist: "2026.10.26")
+    assert doctor.check_ytdlp(date(2026, 11, 20)).status is doctor.CheckStatus.OK
+    old = doctor.check_ytdlp(date(2026, 12, 16))
+    assert old.status is doctor.CheckStatus.WARN and "51 days old" in old.detail

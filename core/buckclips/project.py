@@ -39,6 +39,13 @@ def _url_label(url: str) -> str:
     return "-".join([site, *tail]) if tail else site
 
 
+def project_id_for(source: str) -> str:
+    """The project id :func:`open_project` uses for ``source`` (nothing is created)."""
+    normalised = normalise_source(source)
+    title = Path(normalised).stem if is_local_source(normalised) else _url_label(normalised)
+    return make_project_id(normalised, title)
+
+
 def open_project(
     source: str,
     settings: Settings,
@@ -57,11 +64,9 @@ def open_project(
     Returns:
         The workspace.
     """
-    normalised = normalise_source(source)
-    title = Path(normalised).stem if is_local_source(normalised) else _url_label(normalised)
-    pid = project_id or make_project_id(normalised, title)
+    pid = project_id or project_id_for(source)
     root = settings.paths.workspace_root.expanduser() / pid
-    ws = Workspace.open_or_create(root, source=normalised)
+    ws = Workspace.open_or_create(root, source=normalise_source(source))
     if chat_file is not None:
         import_chat_file(ws.root, chat_file)
     return ws

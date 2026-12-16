@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from datetime import date, datetime
 from enum import StrEnum
 
 from buckclips.config import Settings
@@ -186,6 +187,31 @@ def check_package(dist: str, label: str, fix: str, *, required: bool = False) ->
     return Check(label, CheckStatus.OK, version)
 
 
+#: yt-dlp releases are dated; YouTube breaks old ones within weeks.
+YTDLP_MAX_AGE_DAYS = 45
+YTDLP_UPDATE = "uv lock --upgrade-package yt-dlp && uv sync (Docker: rebuild the image)"
+
+
+def check_ytdlp(today: date | None = None) -> Check:
+    """yt-dlp is installed and recent (its version is its release date)."""
+    check = check_package("yt-dlp", "yt-dlp", "uv sync", required=True)
+    if check.status is not CheckStatus.OK:
+        return check
+    try:
+        released = datetime.strptime(".".join(check.detail.split(".")[:3]), "%Y.%m.%d").date()
+    except ValueError:
+        return check
+    age = ((today or date.today()) - released).days
+    if age > YTDLP_MAX_AGE_DAYS:
+        return Check(
+            "yt-dlp",
+            CheckStatus.WARN,
+            f"{check.detail} is {age} days old; YouTube downloads may fail (HTTP 403)",
+            YTDLP_UPDATE,
+        )
+    return check
+
+
 def check_transcription() -> Check:
     """At least one local transcription backend, or note that the API backend is used."""
     if _is_apple_silicon():
@@ -303,7 +329,7 @@ def run_checks(settings: Settings) -> list[Check]:
         *check_ffmpeg(settings),
         check_caption_font(settings),
         check_face_model(),
-        check_package("yt-dlp", "yt-dlp", "uv sync"),
+        check_ytdlp(),
         check_js_runtime(),
         check_transcription(),
         *check_api_keys(settings),

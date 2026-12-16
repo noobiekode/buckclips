@@ -185,7 +185,12 @@ class EditPlan(Artifact):
     layout: Layout
     captions: CaptionPlan | None = None
     audio: AudioPlan
-    hook: str | None = Field(None, description="Optional on-screen text overlay (later).")
+    hook: str | None = Field(
+        None,
+        max_length=120,
+        description="Line shown at the top of a short for its first seconds "
+        "(captions.hook_s); written by the ranking model, editable.",
+    )
     metadata: ClipMetadata = Field(default_factory=ClipMetadata)
     provenance: Provenance | None = None
 

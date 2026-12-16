@@ -162,14 +162,14 @@ def test_installed_js_runtimes_are_passed_to_ytdlp(monkeypatch: pytest.MonkeyPat
     """yt-dlp enables only deno by default; with just node installed YouTube hid formats."""
     import buckclips.ingest.ytdlp as ytdlp_mod
 
-    monkeypatch.setattr(ytdlp_mod.shutil, "which",
+    monkeypatch.setattr("buckclips.ingest.ytdlp.shutil.which",
                         lambda exe: "/usr/bin/node" if exe == "node" else None)  # fmt: skip
     assert ytdlp_mod.js_runtimes() == {"node": {"path": "/usr/bin/node"}}
     from buckclips.config import load_settings
 
     opts = ytdlp_mod.base_options(load_settings(environ={}, load_dotenv_file=False))
     assert opts["js_runtimes"] == {"node": {"path": "/usr/bin/node"}}
-    monkeypatch.setattr(ytdlp_mod.shutil, "which", lambda exe: None)
+    monkeypatch.setattr("buckclips.ingest.ytdlp.shutil.which", lambda exe: None)
     assert "js_runtimes" not in ytdlp_mod.base_options(
         load_settings(environ={}, load_dotenv_file=False))  # fmt: skip
 
@@ -183,3 +183,18 @@ def test_network_failures_get_a_plain_message() -> None:
            "nodename nor servname provided, or not known)")  # fmt: skip
     err = _friendly_error(RuntimeError(raw))
     assert "network problem" in err.message and "internet" in (err.hint or "")
+
+
+def test_proxy_is_used_for_downloads_only_and_kept_secret(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from buckclips.config import load_settings
+    from buckclips.ingest.ytdlp import base_options
+    from buckclips.redact import redact
+
+    url = "http://user:hunter2-secret@proxy.example:8080"
+    env = {"BUCKCLIPS_INGEST__PROXY": url}
+    settings = load_settings(environ=env, load_dotenv_file=False)
+    assert base_options(settings)["proxy"] == url
+    monkeypatch.setenv("BUCKCLIPS_INGEST__PROXY", url)
+    assert "hunter2" not in redact(f"failed via {url}")

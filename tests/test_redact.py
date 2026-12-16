@@ -81,7 +81,7 @@ def test_provider_error_with_key_never_persists(
     monkeypatch.setattr(llm_mod, "provider_ready", lambda model: (True, []))
 
     def completion(**_: Any) -> Any:
-        raise litellm.AuthenticationError(
+        raise litellm.AuthenticationError(  # type: ignore[attr-defined]
             message=f"invalid x-api-key: {FAKE_KEY}", llm_provider="anthropic", model="m"
         )
 
@@ -115,11 +115,12 @@ def test_run_flags_override_cost_cap_and_height(
     monkeypatch.chdir(tmp_path)
     seen: list[Settings] = []
 
-    def fake_open_project(source: str, settings: Settings, **_: Any) -> Any:
+    def fake_open_source(source: str, settings: Settings, **_: Any) -> Any:
         seen.append(settings)
         raise typer.Exit(0)
 
-    monkeypatch.setattr(cli, "open_project", fake_open_project)
+    # The CLI opens projects through buckclips.actions (shared with the server).
+    monkeypatch.setattr("buckclips.actions.open_source", fake_open_source)
     result = CliRunner().invoke(
         cli.app,
         ["run", "x.mp4", "--yes", "--max-cost", "0.25", "--max-height", "720", "--language", "HI"],

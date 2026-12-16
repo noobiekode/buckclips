@@ -47,9 +47,11 @@ max_usd_per_run = 0.50
 | `staged_threshold_min` | `45` | `BUCKCLIPS_INGEST__STAGED_THRESHOLD_MIN` | In auto mode, sources longer than this use staged download. |
 | `max_height` | `1080` | `BUCKCLIPS_INGEST__MAX_HEIGHT` | Highest video height fetched for rendering. |
 | `proxy_height` | `480` | `BUCKCLIPS_INGEST__PROXY_HEIGHT` | Height of the low-res analysis proxy. |
+| `max_duration_min` | `0` | `BUCKCLIPS_INGEST__MAX_DURATION_MIN` | Refuse sources longer than this many minutes (0 = no limit). |
 | `range_padding_s` | `10.0` | `BUCKCLIPS_INGEST__RANGE_PADDING_S` | Padding around downloaded clip ranges. |
 | `cookies_from_browser` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER` | Browser to read cookies from (chrome, firefox, safari, …). |
 | `cookies_file` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FILE` | Netscape-format cookies.txt file. |
+| `proxy` | *(unset)* | `BUCKCLIPS_INGEST__PROXY` | Proxy for downloads only (yt-dlp), e.g. http://user:pass@host:port. Set it as BUCKCLIPS_INGEST__PROXY so the credentials stay out of files. |
 
 ## `[transcribe]`
 
@@ -166,6 +168,7 @@ max_usd_per_run = 0.50
 | `long_max_chars` | `36` | `BUCKCLIPS_CAPTIONS__LONG_MAX_CHARS` | Most characters at once (long clips). |
 | `pause_break_s` | `0.6` | `BUCKCLIPS_CAPTIONS__PAUSE_BREAK_S` | A pause this long starts a new page. |
 | `short_position` | `0.7` | `BUCKCLIPS_CAPTIONS__SHORT_POSITION` | Vertical centre of captions on shorts (fraction). |
+| `hook_s` | `3.0` | `BUCKCLIPS_CAPTIONS__HOOK_S` | Show the clip's hook line at the top of shorts for this many seconds (0 = off). |
 
 ## `[package]`
 

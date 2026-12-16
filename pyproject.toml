@@ -43,7 +43,7 @@ ignore = ["RUF001", "RUF002", "RUF003"]  # allow unicode in strings/comments (ca
 "core/buckclips/detect/timeline_html.py" = ["E501"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["buckclips", "buckclips_cli"]
+known-first-party = ["buckclips", "buckclips_cli", "buckclips_server"]
 
 [tool.mypy]
 python_version = "3.11"

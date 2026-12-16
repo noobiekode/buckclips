@@ -13,12 +13,12 @@ alignment is exact to a sample and works whatever the container or keyframe layo
 from __future__ import annotations
 
 import subprocess
-from collections.abc import Callable
 from pathlib import Path
 
 import numpy as np
 
 from buckclips.ingest import ytdlp
+from buckclips.ingest.errors import IngestError
 from buckclips.media import FFmpegTools, find_tools, probe_media
 from buckclips.models import (
     EditPlan,
@@ -106,13 +106,39 @@ def align_range_file(
     return round(position - _SNIPPET_AT_S, 4), True
 
 
-def _scaled_progress(
-    ctx: StageContext, i: int, total: int, clip_id: str
-) -> Callable[[float | None, str], None]:
-    def report(fraction: float | None, message: str) -> None:
-        ctx.progress(None if fraction is None else (i + fraction) / total, f"{message} ({clip_id})")
+def match_sections(files: list[Path], wanted: list[tuple[str, float, float]]) -> dict[str, Path]:
+    """Give each clip its downloaded section and rename it ``<clip id>.<ext>``.
 
-    return report
+    yt-dlp names sections by their start (``section-<start>.<ext>``), so each file is
+    matched to the clip whose range starts there.
+
+    Raises:
+        IngestError: A clip's range is missing from the download.
+    """
+    starts: list[tuple[float, Path]] = []
+    for f in files:
+        try:
+            starts.append((float(f.stem.removeprefix("section-")), f))
+        except ValueError:
+            continue
+    out: dict[str, Path] = {}
+    for clip_id, a, _b in wanted:
+        near = [(abs(start - a), f) for start, f in starts if abs(start - a) < 0.5]
+        if not near:
+            raise IngestError(f"the download of clip {clip_id}'s range is missing")
+        f = min(near, key=lambda t: t[0])[1]
+        target = f.with_name(f"{clip_id}{f.suffix}")
+        if f != target:
+            # Two clips can start at the same second (overlapping picks): copy, don't move.
+            if any(other is f for other in out.values()):
+                import shutil
+
+                shutil.copyfile(f, target)
+            else:
+                f.replace(target)
+                starts = [(st, target if p == f else p) for st, p in starts]
+        out[clip_id] = target
+    return out
 
 
 def _run(ctx: StageContext) -> None:
@@ -137,36 +163,46 @@ def _run(ctx: StageContext) -> None:
     ranges_dir = ws.path(RANGES_DIR)
     ranges_dir.mkdir(parents=True, exist_ok=True)
     pad = settings.ingest.range_padding_s
-    total = max(1, len(index.plans))
-    for i, entry in enumerate(index.plans):
+    # Which clips need a new range: an edit inside the padding needs no new fetch.
+    wanted: list[tuple[str, float, float]] = []
+    for entry in index.plans:
         plan = read_model(ws.path(entry.path), EditPlan)
         span = plan.span
         old = previous.clips.get(entry.id) if previous else None
         if old is not None and old.covers(span) and ws.path(old.path).exists():
-            result.clips[entry.id] = old  # an edit inside the padding needs no new fetch
+            result.clips[entry.id] = old
             continue
-        a = max(0.0, span.start - pad)
-        b = min(source.duration, span.end + pad)
-        for stale in ranges_dir.glob(f"{entry.id}.*"):
+        wanted.append((entry.id, max(0.0, span.start - pad), min(source.duration, span.end + pad)))
+    for clip_id, _a, _b in wanted:
+        for stale in ranges_dir.glob(f"{clip_id}.*"):
             stale.unlink()  # yt-dlp would otherwise skip the "already downloaded" file
+    if wanted:
+        # One yt-dlp call for every range: YouTube is asked once for the page and the
+        # player, not once per clip. Per-clip calls (18 in a row) tripped YouTube's
+        # "confirm you're not a bot" check in testing.
+        ctx.progress(0.0, f"downloading {len(wanted)} clip ranges")
         files = ytdlp.download(
             source.input,
             settings,
             format_spec=ytdlp.video_format(settings.ingest.max_height),
-            out_template=ranges_dir / f"{entry.id}.%(ext)s",
-            ranges=[(a, b)],
-            progress=_scaled_progress(ctx, i, total, entry.id),
-            label="downloading clip range",
+            out_template=ranges_dir / "section-%(section_start)s.%(ext)s",
+            ranges=[(a, b) for _id, a, b in wanted],
+            progress=lambda f, m: ctx.progress(f, m),
+            label=f"downloading {len(wanted)} clip ranges",
         )
-        file = files[0]
+        by_clip = match_sections(files, wanted)
+    total = max(1, len(wanted))
+    for i, (clip_id, a, _b) in enumerate(wanted):
+        ctx.progress(i / total, f"aligning {clip_id}")
+        file = by_clip[clip_id]
         info = probe_media(tools, file)
         offset, aligned = align_range_file(tools, ws.path(media.audio), file, a)
         if not aligned:
             ctx.warn(
-                f"{entry.id}: could not align the downloaded range by audio; cuts may be "
+                f"{clip_id}: could not align the downloaded range by audio; cuts may be "
                 "off by a few seconds"
             )
-        result.clips[entry.id] = RangeFile(
+        result.clips[clip_id] = RangeFile(
             path=str(file.relative_to(ws.root)),
             offset=offset,
             start=offset,

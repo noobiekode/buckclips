@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, TypeVar
 
 import typer
 from pydantic import ValidationError
@@ -14,16 +15,16 @@ from rich.table import Table
 
 import buckclips
 from buckclips.config import Settings, load_settings
-from buckclips.detect import estimate_cost
 from buckclips.doctor import CheckStatus, run_checks
 from buckclips.ingest import INGEST_STAGES, IngestError
 from buckclips.models import StageRecord
 from buckclips.pipeline import PipelineError, Stage, Workspace, run_pipeline
 from buckclips.pipeline.stages import stages_until
-from buckclips.project import open_project, write_run_summary
-from buckclips.providers import CostMeter
+from buckclips.project import open_project
 from buckclips.redact import install_log_redaction, redact
-from buckclips_cli.progress import StageProgress
+from buckclips_cli.progress import PhasedProgress, StageProgress
+
+T = TypeVar("T")
 
 app = typer.Typer(
     name="buckclips",
@@ -99,8 +100,12 @@ def doctor() -> None:
 @config_app.command("show")
 def config_show() -> None:
     """Print the effective settings (all layers merged) as JSON."""
-    # Settings never contain secrets (keys come from env only), so a full dump is safe.
-    console.print_json(json.dumps(_settings().model_dump(mode="json")))
+    # Keys come from the environment only; the one setting that can hold a password
+    # (a download proxy) is masked.
+    data = _settings().model_dump(mode="json")
+    if data["ingest"].get("proxy"):
+        data["ingest"]["proxy"] = "[set]"
+    console.print_json(json.dumps(data))
 
 
 RIGHTS_NOTICE = "[dim]Reminder: only clip content you own or have permission to use.[/]"
@@ -135,31 +140,38 @@ def _run_stages(
         raise typer.Exit(1) from exc
 
 
-def _confirm_llm_cost(ws: Workspace, settings: Settings, assume_yes: bool) -> None:
-    """Show the LLM cost estimate and ask when it's above ``cost.confirm_above_usd``.
+def _approve_cost(est: dict[str, Any], settings: Settings, assume_yes: bool) -> bool:
+    """Show the LLM cost estimate; ask when it's above ``cost.confirm_above_usd``.
 
-    Declining disables LLM ranking for this run (signal-only ranking is still produced).
+    Returning False ranks clips by signals only for this run.
     """
-    est = estimate_cost(ws.root, settings)
-    if not est["enabled"]:
-        return
-    if not est["ready"]:
-        console.print(
-            "[yellow]No API key for the LLM models[/]: clips will be ranked by "
-            "signals only. Add a key to .env for better picks (see .env.example)."
-        )
-        return
     cap = settings.cost.max_usd_per_run
     cap_text = f", cap ${cap:.2f}" if cap > 0 else ", no cap"
     console.print(f"Estimated LLM cost: up to [bold]${est['total_usd']:.2f}[/]{cap_text}")
     if est["total_usd"] <= settings.cost.confirm_above_usd or assume_yes:
-        return
+        return True
     if not sys.stdin.isatty():
         console.print("[dim]non-interactive: continuing (the cost cap still applies)[/]")
-        return
+        return True
     if not typer.confirm("Continue with LLM ranking?", default=True):
-        settings.detect.rank.enabled = False
         console.print("[dim]LLM ranking disabled for this run.[/]")
+        return False
+    return True
+
+
+def _guard(fn: Callable[[], T]) -> T:
+    """Run ``fn``; turn a pipeline failure into a friendly message and exit code 1."""
+    try:
+        return fn()
+    except PipelineError as exc:
+        cause = exc.__cause__
+        if isinstance(cause, IngestError):
+            err_console.print(f"[red]Error:[/] {redact(cause.message)}")
+            if cause.hint:
+                err_console.print(f"[dim]hint: {cause.hint}[/]")
+        else:
+            err_console.print(f"[red]Error:[/] {redact(str(exc))}")
+        raise typer.Exit(1) from exc
 
 
 def _ts(t: float) -> str:
@@ -335,16 +347,33 @@ def run(
             "(default from config: 1080).",
         ),
     ] = None,
+    preset: Annotated[
+        str | None,
+        typer.Option("--preset", help="Game/genre preset: default, fps, moba, horror, chatting."),
+    ] = None,
+    clip_length: Annotated[
+        str | None,
+        typer.Option("--clip-length", help="Shorts length: short (12-35 s), medium, long, auto."),
+    ] = None,
+    no_long: Annotated[
+        bool, typer.Option("--no-long", help="Only make shorts (no 5-10 min long cuts).")
+    ] = False,
 ) -> None:
     """Run the pipeline on a source (re-uses cached stages)."""
-    overrides: dict[str, Any] = {}
-    if max_cost is not None:
-        overrides["cost"] = {"max_usd_per_run": max_cost}
-    if language is not None:
-        overrides["transcribe"] = {"language": language.strip().lower()}
-    if max_height is not None:
-        overrides["ingest"] = {"max_height": max_height}
-        overrides["render"] = {"max_height": max_height}
+    from buckclips.actions import open_source, run_overrides, run_source
+
+    try:
+        overrides = run_overrides(
+            max_cost=max_cost,
+            language=language,
+            max_height=max_height,
+            preset=preset,
+            clip_length=clip_length,
+            long_cuts=False if no_long else None,
+        )
+    except ValueError as exc:
+        err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(2) from exc
     settings = _settings(overrides)
     try:
         stages = stages_until(until)
@@ -352,21 +381,27 @@ def run(
         err_console.print(f"[red]Error:[/] {exc}")
         raise typer.Exit(2) from exc
     console.print(RIGHTS_NOTICE)
-    ws = open_project(source, settings, chat_file=chat)
+    try:
+        ws = open_source(source, settings, chat_file=chat, facecam=facecam)
+    except ValueError as exc:
+        err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(2) from exc
     console.print(f"Project: [bold]{ws.root}[/]")
-    _apply_facecam(ws, facecam)
-    meter = CostMeter(settings, ws.path("llm_calls.jsonl"))
-    resources: dict[str, Any] = {"cost_meter": meter}
-
-    names = [s.name for s in stages]
-    split = names.index("detect.rank") if "detect.rank" in names else len(stages)
-    records = _run_stages(ws, settings, stages[:split], force, resources)
-    if split < len(stages):
-        _confirm_llm_cost(ws, settings, yes)
-        records |= _run_stages(ws, settings, stages[split:], force, resources)
-    write_run_summary(ws, records, meter)
+    with PhasedProgress(console) as progress:
+        result = _guard(
+            lambda: run_source(
+                ws,
+                settings,
+                stages,
+                force=force,
+                progress=progress,
+                before_rank=progress.pause,
+                approve_cost=lambda est: _approve_cost(est, settings, yes),
+            )
+        )
+    meter = result.meter
     _print_summary(ws)
-    if meter.records:
+    if meter is not None and meter.records:
         console.print(
             f"LLM cost this run: [bold]${meter.spent_usd:.4f}[/] "
             f"({len(meter.records)} calls, log: llm_calls.jsonl)"
@@ -405,9 +440,7 @@ def render(
     Only clips whose plan changed are rendered again. If an edit reaches outside the
     media downloaded for a staged project, the missing range is fetched first.
     """
-    from buckclips.ingest.ranges import RANGES
-    from buckclips.layout import LAYOUT
-    from buckclips.render import PLAN, RENDER
+    from buckclips.actions import rerender
 
     root = target.resolve()
     if root.is_file():
@@ -420,16 +453,13 @@ def render(
         )
         raise typer.Exit(2)
     settings = _settings()
-    if force:
-        index = ws.path("clips/index.json")
-        index.unlink(missing_ok=True)  # forget render keys so every clip re-renders
-    stages: tuple[Stage, ...] = (RANGES, RENDER)
-    if facecam is not None:
-        # A new facecam changes layouts, so plans are made again (hand edits to the
-        # affected plans are replaced).
-        _apply_facecam(ws, facecam)
-        stages = (LAYOUT, PLAN, RANGES, RENDER)
-    _run_stages(ws, settings, stages, force=False)
+    try:
+        with StageProgress(console) as progress:
+            _guard(lambda: rerender(ws, settings, force=force, facecam=facecam,
+                                    progress=progress))  # fmt: skip
+    except ValueError as exc:
+        err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(2) from exc
     _print_clips(ws)
 
 
@@ -665,34 +695,21 @@ def clip(
     ] = None,
 ) -> None:
     """'Clip that!': save the last seconds of a live session as a clip."""
-    import time
-
-    from buckclips.live.clipper import REQUESTS_DIR, LiveClipper
-    from buckclips.media import find_tools
-    from buckclips.models import LiveSession
-    from buckclips.pipeline import read_model
+    from buckclips.actions import clip_finished_session, live_session_running, request_live_clip
 
     ws = Workspace(session)
-    path = ws.path("live/session.json")
-    if not path.exists():
+    if not ws.path("live/session.json").exists():
         err_console.print(f"[red]Error:[/] {session} is not a live session.")
         raise typer.Exit(2)
     settings = _settings()
     seconds = last or settings.live.manual_clip_s
-    state = read_model(path, LiveSession)
-    running = state.status in ("starting", "recording", "reconnecting") and (
-        time.time() - path.stat().st_mtime < 60
-    )
-    if running:
+    if live_session_running(ws):
         # The running `buckclips live` makes it, so it stays the only writer.
-        req = ws.path(REQUESTS_DIR)
-        req.mkdir(parents=True, exist_ok=True)
-        (req / f"{time.time_ns()}.json").write_text(json.dumps({"seconds": seconds}))
+        request_live_clip(ws, seconds)
         console.print(f"✂ Asked the live session to clip the last {seconds:g} s; it appears "
                       "in its terminal and in live/clips.json.")  # fmt: skip
         return
-    tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
-    made = LiveClipper(ws, settings, tools).clip_now(seconds)
+    made = clip_finished_session(ws, settings, seconds)
     if made is None or made.video is None:
         err_console.print("[red]Error:[/] nothing was recorded to clip.")
         raise typer.Exit(1)
@@ -709,8 +726,7 @@ def best_of(
     ] = False,
 ) -> None:
     """Rank a whole finished live stream together and render its best clips in full quality."""
-    from buckclips.live.bestof import build_best_of
-    from buckclips.media import find_tools
+    from buckclips import actions
     from buckclips.models import LiveSession
     from buckclips.pipeline import read_model
 
@@ -724,14 +740,12 @@ def best_of(
         err_console.print("[yellow]This session still looks live; the best-of covers what's "
                           "recorded so far.[/]")  # fmt: skip
     settings = _settings()
-    tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
-    try:
-        with StageProgress(console) as progress:
-            project = build_best_of(ws, settings, tools, progress=progress,
-                                    note=lambda m: console.print(f"[dim]{m}[/]"))  # fmt: skip
-    except PipelineError as exc:
-        err_console.print(f"[red]Error:[/] {redact(str(exc))}")
-        raise typer.Exit(1) from exc
+    with StageProgress(console) as progress:
+        project = _guard(
+            lambda: actions.best_of(
+                ws, settings, progress=progress, note=lambda m: console.print(f"[dim]{m}[/]")
+            )
+        )
     if project is None:
         err_console.print("[red]Error:[/] nothing was recorded in this session.")
         raise typer.Exit(1)
@@ -742,3 +756,93 @@ def best_of(
         gallery_path = project.path("gallery.html")
         if gallery_path.exists():
             webbrowser.open(gallery_path.as_uri())
+
+
+@app.command()
+def serve(
+    port: Annotated[int, typer.Option("--port", "-p", help="Port on 127.0.0.1.")] = 8765,
+    open_page: Annotated[
+        bool, typer.Option("--open/--no-open", help="Open the UI in your web browser.")
+    ] = True,
+    build_ui: Annotated[
+        bool, typer.Option("--build-ui", help="(Re)build the web UI from web/ first.")
+    ] = False,
+    host: Annotated[
+        str,
+        typer.Option(
+            "--host",
+            help="Address to listen on. Keep 127.0.0.1 unless inside a container "
+            "(Docker: 0.0.0.0 and publish the port to 127.0.0.1 only).",
+        ),
+    ] = "127.0.0.1",
+    allow_host: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--allow-host",
+            help="Extra host name the server answers to (e.g. a LAN name). There is no "
+            "login: anyone who can reach it can use it.",
+        ),
+    ] = None,
+    dev_origin: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--dev-origin",
+            help="Another origin allowed to use the API, e.g. http://localhost:3000 for "
+            "the UI's dev server.",
+        ),
+    ] = None,
+) -> None:
+    """Start the local web app: paste links, watch progress, browse and edit clips.
+
+    It listens on 127.0.0.1 only; nothing on your network can reach it.
+    """
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from buckclips_server import create_app
+    from buckclips_server.app import find_ui_dir
+    from buckclips_server.ui import UIBuildError, web_dir
+    from buckclips_server.ui import build_ui as do_build
+
+    settings = _settings()  # fail early on a bad config
+    if build_ui or (find_ui_dir() is None and web_dir() is not None):
+        try:
+            do_build(lambda m: console.print(f"[dim]{m}[/]"))
+        except UIBuildError as exc:
+            err_console.print(f"[yellow]Web UI not built:[/] {exc}")
+    console.print(RIGHTS_NOTICE)
+    from buckclips_server.app import LOCAL_HOSTS
+
+    hosts = LOCAL_HOSTS | {h.strip().lower() for h in allow_host or () if h.strip()}
+    app_ = create_app(_State.config_path, extra_origins=tuple(dev_origin or ()), hosts=hosts)
+    url = f"http://127.0.0.1:{port}/"
+    console.print(
+        f"buckclips is running at [bold][link={url}]{url}[/][/]  [dim](Ctrl+C to stop)[/]"
+    )
+    console.print(f"[dim]Projects: {settings.paths.workspace_root.expanduser().resolve()}[/]")
+    if open_page:
+        threading.Timer(1.0, lambda: webbrowser.open(url)).start()
+    try:
+        # Open pages keep event streams (SSE) open forever: don't wait for them on exit.
+        uvicorn.run(app_, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
+    except OSError as exc:
+        err_console.print(f"[red]Error:[/] can't listen on port {port}: {exc}. Try --port.")
+        raise typer.Exit(1) from exc
+
+
+@app.command()
+def mcp() -> None:
+    """Run an MCP server (stdio) so AI agents like Claude can make and edit clips.
+
+    Add it to Claude Code with:
+    claude mcp add buckclips -- uv run --directory <this folder> buckclips mcp
+    """
+    import logging
+
+    from buckclips_server.mcp_server import run_mcp
+
+    # stdout carries the protocol: everything else goes to stderr.
+    logging.basicConfig(level=logging.WARNING, stream=sys.stderr)
+    run_mcp(_State.config_path)

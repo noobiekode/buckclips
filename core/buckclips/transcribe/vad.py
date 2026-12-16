@@ -121,6 +121,44 @@ def detect_speech(
     return merge_spans(raw, pad_s=pad_s, merge_gap_s=merge_gap_s, total_s=total_s)
 
 
+#: Less speech than this in a chunk: Whisper isn't run on it at all.
+MIN_SPEECH_S = 2.0
+#: Whisper's input window (seconds); shorter audio is padded to it.
+WHISPER_WINDOW_S = 30.0
+
+
+def speech_regions(
+    spans: list[SpeechSpan],
+    *,
+    total_s: float,
+    merge_gap_s: float = 8.0,
+    pad_s: float = 1.0,
+    min_speech_s: float = MIN_SPEECH_S,
+) -> list[SpeechSpan]:
+    """The parts of a chunk worth sending to Whisper: speech, with a little context.
+
+    Spans closer than ``merge_gap_s`` become one region (Whisper reads a sentence
+    better with its neighbours), each padded by ``pad_s``. Whisper decodes every
+    30-second window it's given, silent or not, and on long muted stretches it can
+    loop for minutes (a 10-minute music-only chunk took 13 minutes in testing), so
+    long silences are skipped instead. Returns no regions when there is less than
+    ``min_speech_s`` of speech in total.
+    """
+    if sum(s.end - s.start for s in spans) < min_speech_s:
+        return []
+    regions = merge_spans(spans, pad_s=pad_s, merge_gap_s=merge_gap_s, total_s=total_s)
+    # Whisper pads every input to a 30 s window, so a 5 s region costs as much as 30 s.
+    # Neighbours that fit in one window together are sent together (the gap between
+    # them is muted), so this never decodes more windows than the whole chunk would.
+    packed: list[SpeechSpan] = []
+    for r in regions:
+        if packed and r.end - packed[-1].start <= WHISPER_WINDOW_S:
+            packed[-1] = SpeechSpan(packed[-1].start, r.end)
+        else:
+            packed.append(r)
+    return packed
+
+
 def mute_outside(audio: FloatArray, spans: list[SpeechSpan]) -> FloatArray:
     """A copy of ``audio`` with everything outside ``spans`` set to silence.
 
