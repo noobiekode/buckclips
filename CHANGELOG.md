@@ -110,6 +110,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- Autopilot showed a Twitch channel as "name - Past Broadcasts sorted by date"; it now shows the channel's name.
 - After editing and re-rendering a clip, its card and editor kept showing the old video and thumbnail until the page was reloaded; clip files now carry a version that changes with every render.
 - Jobs started from a file on this computer showed the whole file path as their name in the sidebar and on Jobs; they now show the file name.
 - `buckclips doctor`: with no AI key, the hint now says where to add one (Settings → API keys or `.env`) and offers the free local AI option instead.

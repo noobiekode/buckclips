@@ -396,3 +396,19 @@ def test_server_refuses_live_for_links_that_cannot_go_live(client: TestClient) -
         json={"url": "https://www.youtube.com/playlist?list=PL1", "live": True},
     )
     assert r.status_code == 422 and "YouTube and Twitch" in r.json()["detail"]
+
+
+@pytest.mark.parametrize(
+    ("raw", "name"),
+    [
+        ("Some Streamer - Videos", "Some Streamer"),
+        ("Some Streamer - Live", "Some Streamer"),
+        ("twitchdev - Past Broadcasts sorted by date", "twitchdev"),
+        ("twitchdev - Videos sorted by date", "twitchdev"),
+        ("Plain Playlist", "Plain Playlist"),
+    ],
+)
+def test_channel_names_lose_the_tab_suffix(raw: str, name: str) -> None:
+    from buckclips.autopilot import _clean_title
+
+    assert _clean_title({"title": raw}) == name

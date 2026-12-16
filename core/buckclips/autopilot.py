@@ -312,8 +312,10 @@ def _clean_title(info: dict[str, Any]) -> str | None:
     title = info.get("title")
     if not isinstance(title, str):
         return None
-    # "Name - Videos" / "Name - Live" → "Name"
-    return re.sub(r"\s+-\s+(Videos|Live|Streams|Shorts)$", "", title).strip() or None
+    # "Name - Videos" / "Name - Live" (YouTube), "Name - Past Broadcasts sorted by
+    # date" (Twitch) → "Name"
+    tab = r"Videos|Live|Streams|Shorts|Past Broadcasts|Highlights|Clips|Uploads"
+    return re.sub(rf"\s+-\s+({tab})(\s+sorted by .*)?$", "", title).strip() or None
 
 
 # --- watches ------------------------------------------------------------------------------
