@@ -24,7 +24,7 @@
 
 Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine, with your own AI key, a free model on your computer, or no AI at all. It runs on macOS, Windows and Linux (all three tested in CI), and well on Apple Silicon; no NVIDIA GPU is needed.
 
-> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app, on macOS, Windows and Linux. A free desktop app for macOS and Windows is in progress; see [ADR 0031](docs/decisions/0031-open-source-desktop-app-and-mcp.md).
+> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app, on macOS, Windows and Linux. A free desktop app for macOS and Windows is built in CI and in testing; see the [desktop guide](docs/desktop.md).
 
 <!-- TODO(v0.1): demo GIF -->
 
@@ -33,7 +33,7 @@ Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs
 | Option | Details |
 |---|---|
 | **Hosted web app** | buckclips Cloud, coming soon: no setup, no GPU, no keys to manage <!-- TODO(launch): add the buckclips Cloud link --> |
-| **Desktop app** | macOS (Apple Silicon, `.dmg`) and Windows 10/11 64-bit (`.msi`): free and open source, no Terminal or setup. Coming soon <!-- TODO(launch): add the download page link --> |
+| **Desktop app** | macOS (Apple Silicon, `.dmg`) and Windows 10/11 64-bit (installer `.exe`): free and open source, everything bundled, no Terminal or setup. First release coming; build it yourself with the [desktop guide](docs/desktop.md) <!-- TODO(launch): add the download page link --> |
 | **Self-host** | `docker compose up` (below), or the step-by-step [self-hosting tutorial](docs/self-hosting.md). Free and open source (MIT), on your own computer or server |
 | **Command line** | `buckclips run <link>`: the whole pipeline in one command, scriptable, see the [CLI quickstart](#quickstart-the-command-line) |
 | **MCP server** | `buckclips mcp`: make and edit clips from Claude Code, Cursor and other MCP clients, see [the API guide](docs/api.md#mcp-server) |
@@ -385,6 +385,7 @@ Everything beyond this page lives in [`docs/`](docs/):
 | [API reference](docs/api.md) | The local REST API, server-sent events and the MCP server |
 | [Development](docs/development.md) | Running from source, tests, the web UI, contributing workflow |
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for the common ways things go wrong |
+| [Desktop app](docs/desktop.md) | The macOS and Windows app: using it, how it works, building and signing it |
 
 Topic guides: [highlight detection](docs/highlight-detection.md), [live streams](docs/live.md), [captions](docs/captions.md), [layouts and the facecam](docs/layouts.md), [AI and transcription providers](docs/providers.md), [alerts](docs/alerts.md), [extending buckclips](docs/extending.md), [deployment notes](docs/deployment.md), [release checklist](docs/release-checklist.md) and the [architecture decisions](docs/decisions/).
 

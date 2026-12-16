@@ -5,6 +5,8 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **Desktop app for macOS and Windows** (`desktop/`, ADR 0031, docs/desktop.md). The local app in its own window with Python, an LGPL FFmpeg with captions, yt-dlp and Deno bundled: no Terminal, Homebrew or Python. It starts the engine with a one-time token on a free port, keeps projects in Movies/Videos → buckclips, and updates from GitHub Releases. `scripts/desktop/stage_runtime.py` stages the hash-pinned engine; CI builds a `.dmg` (Apple Silicon) and a Windows installer, starts each one and checks the UI appears. Signing switches on when the certificates are added.
+- `buckclips serve`: `--port 0` picks a free port, `--announce` prints it as JSON, and `BUCKCLIPS_LAUNCH_TOKEN` makes every request need that token (for the desktop app). `python -m buckclips_cli` runs the CLI.
 - **More AI providers in Settings → API keys:** Groq (fast hosted transcription), xAI (Grok), DeepSeek and Mistral, next to Anthropic, Gemini, OpenAI and OpenRouter.
 - **Alerts.** A Discord message, a Telegram message or a signed JSON webhook (for n8n, Zapier or a script) when a video's clips are ready, a run fails or a live session ends. Set up in Settings → Alerts with a test button; saved in the system keychain (ADR 0035, docs/alerts.md).
 - **Safe zones in the app.** Pick which apps captions keep clear of in **Settings → Captions on shorts** (the default) or per run in **Create → Captions**, each with a tiny phone showing what the app covers. The clip editor can shade what TikTok, Shorts or Reels cover on top of the clip, with mock buttons and description. `buckclips run --safe-zone`, `POST /runs`, Autopilot and the MCP tool `make_clips` take it too.
@@ -110,6 +112,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- **FFmpeg without x264** (the LGPL build the desktop app bundles, or any build without GPL parts): making the analysis proxy failed with "Unrecognized option 'preset'". The proxy now uses x264, VideoToolbox, OpenH264 or MPEG-4, whichever the build has, and the render encoder also knows AMD AMF, Windows Media Foundation and OpenH264, falling back only to a software encoder the build actually has.
 - Autopilot showed a Twitch channel as "name - Past Broadcasts sorted by date"; it now shows the channel's name.
 - After editing and re-rendering a clip, its card and editor kept showing the old video and thumbnail until the page was reloaded; clip files now carry a version that changes with every render.
 - Jobs started from a file on this computer showed the whole file path as their name in the sidebar and on Jobs; they now show the file name.
