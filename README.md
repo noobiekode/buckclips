@@ -9,6 +9,7 @@
 | Free without watermark | Yes | No | No | — |
 | Clips live streams while they run | Yes | — | — | — |
 | MCP server for AI agents | Yes | — | — | — |
+| Free local AI (Ollama, LM Studio) | Yes | No | No | No |
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
@@ -21,9 +22,9 @@
 - **Shorts** (15–90 s, 9:16) for TikTok, Reels and YouTube Shorts, with your facecam stacked over the gameplay and burned-in captions.
 - **Long cuts** (5–10 min, 16:9): a whole match, round, boss fight or story arc, with clean starts and ends.
 
-Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine using your own API keys. It runs well on Apple Silicon Macs, and no NVIDIA GPU is needed.
+Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine, with your own AI key, a free model on your computer, or no AI at all. It runs on macOS, Windows and Linux (all three tested in CI), and well on Apple Silicon; no NVIDIA GPU is needed.
 
-> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app. A free desktop app for macOS and Windows is next; see [ADR 0031](docs/decisions/0031-open-source-desktop-app-and-mcp.md).
+> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app, on macOS, Windows and Linux. A free desktop app for macOS and Windows is in progress; see [ADR 0031](docs/decisions/0031-open-source-desktop-app-and-mcp.md).
 
 <!-- TODO(v0.1): demo GIF -->
 
@@ -189,13 +190,16 @@ uv run buckclips render buckclips-projects/<project>
 
 - **YouTube, Twitch, Kick and uploads.** Paste a YouTube video, a Twitch VOD or clip, or a Kick VOD or clip (yt-dlp, 1000+ sites), or use your own file. Long VODs use a staged download, so only the parts that are needed are fetched at full quality.
 - **Live clipping.** Record a YouTube or Twitch stream while it is live, or from OBS. Clips appear during the stream, a "Clip that!" button marks a moment, and you get a best-of at the end. See [docs/live.md](docs/live.md).
-- **Autopilot.** Add a YouTube channel, Twitch channel or playlist, and buckclips clips every new video it posts with the settings you chose, while `buckclips serve` runs.
+- **Autopilot.** Add a YouTube channel, Twitch channel or playlist, and buckclips clips every new video it posts with the settings you chose, while `buckclips serve` runs. Turn on "Record live streams too" and it starts a live clipping session by itself when the channel goes live.
+- **Alerts.** A Discord or Telegram message, or a signed webhook for n8n, Zapier or your own script, when clips are ready, a run fails or a live session ends (Settings → Alerts, [docs/alerts.md](docs/alerts.md)).
+- **Free local AI.** Pick and title clips with Ollama, LM Studio or any OpenAI-compatible server on your own computer: no key, no cost, nothing leaves your machine. Settings → Free local AI finds your models and tests them.
 - **Multi-signal highlight detection.** Every second is scored from audio loudness and screams, chat velocity and emotes, motion and scene changes, transcript cues, and crowd signals such as Twitch viewer clips and YouTube "most replayed". Genre presets (FPS, MOBA, horror, just chatting) tune the weights.
 - **AI clip ranking.** Any LLM through LiteLLM (Claude, Gemini, GPT, OpenRouter or a local Ollama model) ranks the candidates, and a vision model checks their frames and rejects menus, lobbies and BRB screens. No key? Clips are still found from the signals.
 - **Scores you can read.** Every clip gets a score and a record of **why** it was chosen, so you can see which signals fired.
 - **Smart 9:16 layouts.** Your facecam stacked over the gameplay (detected automatically), gameplay with a facecam inset, or a crop that follows the action.
 - **Word-synced captions.** Local Whisper transcription (mlx-whisper on Apple Silicon, faster-whisper on CUDA or CPU) or a hosted API, with the active word highlighted, a gallery of eleven styles (boxed word, neon, highlighter and more), and Latin and Devanagari scripts (Hindi and Hinglish).
 - **Hook titles.** An AI-written headline burned into the top of each short for its opening seconds.
+- **Safe zones.** Captions and the hook stay clear of the buttons and description TikTok, YouTube Shorts and Instagram Reels draw over a short, and the clip editor can show what each app covers.
 - **Ready to post.** A title, description, hashtags and thumbnail for every clip, in `clips/<id>/metadata.json`, with copy buttons in the app.
 - **Shorts and long cuts.** 15–90 s vertical shorts and 5–10 min 16:9 cuts of a whole match, round or boss fight.
 - **Cost control.** A cost estimate before any AI spending and a cap per run ($1.00 by default). Typical spend is a few cents per stream.
@@ -220,6 +224,8 @@ The heavy parts are free and run on your machine. You only pay for the AI you ch
 | Word-by-word animated captions, Latin and Devanagari | FFmpeg + ASS subtitles (libass) | $0 |
 | Rendering and thumbnails | FFmpeg with VideoToolbox, NVENC or x264 | $0 |
 | Simple titles and hashtags | Built-in fallback | $0 |
+| Ranking, frame checks, hooks and titles with a local model | Ollama, LM Studio or any OpenAI-compatible server | $0 |
+| Alerts when clips are ready | Discord, Telegram, webhooks | $0 |
 | Autopilot (clip every new video on a channel) | yt-dlp | $0 |
 
 **With an AI key** (any provider, or a free local Ollama model), buckclips also compares the candidates and picks the best ones, checks their frames for menus and lobbies, writes the hook line burned into each short, and writes better titles, descriptions and hashtags. Typical spend is a few cents per stream. Hosted transcription (for example Groq, about $0.04 per hour of video) is optional.
@@ -258,6 +264,8 @@ buckclips is free. You provide the computer, and you pay only for the AI you cho
 | Hindi and Hinglish captions (Devanagari) | **Yes** | — | — | — |
 | Autopilot for new videos on a channel | **Yes** | — | — | — |
 | MCP server for AI agents | **Yes** | — | — | — |
+| Free AI on your own computer (Ollama, LM Studio) | **Yes** | No | No | No |
+| Discord, Telegram and webhook alerts | **Yes** | — | — | — |
 | Clips stay on your computer | **Yes** | No | No | No |
 
 Competitor cells come from their public pricing pages, checked December 2026; "—" means we haven't confirmed it either way. Prices and features change, so check their sites before you decide. Corrections are welcome as an issue or pull request.
@@ -267,7 +275,7 @@ Competitor cells come from their public pricing pages, checked December 2026; "�
 - **It's made for gaming streams, not talk.** It scores every second from loudness and screams, chat speed and emotes, motion and scene cuts, plus crowd signals (Twitch viewer clips and YouTube "most replayed"), so wordless clutch plays are found too.
 - **Picks you can check.** A vision model rejects menus, lobbies and BRB screens, and every clip records which signals chose it.
 - **Works with any AI, or none.** Any provider through LiteLLM, or a local model; with no key at all, clips still come from the signals. A cost cap stops each run ($1.00 by default).
-- **Hands-off.** Autopilot clips every new video on a channel, and live clipping makes clips while you're still streaming.
+- **Hands-off.** Autopilot clips every new video on a channel and records its live streams, live clipping makes clips while you're still streaming, and alerts tell you on Discord or Telegram.
 - **Every way in, MIT-licensed.** A Python library, CLI, local web app, REST API and MCP server, free for commercial use.
 
 ## Technical pipeline
