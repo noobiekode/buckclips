@@ -4,7 +4,7 @@ Work through this before tagging a release. Items marked **(v0.1)** only apply t
 
 ## Before the first public release (v0.1)
 
-- [ ] **(v0.1)** Replace the placeholder contact address in [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md) (`conduct@buckclips.dev`, marked `TODO(maintainer)`) with the dedicated project email.
+- [x] **(v0.1)** Contact address in [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md): teamtriignite@gmail.com (2026-12-17).
 - [ ] **(v0.1)** Enable GitHub private vulnerability reporting (referenced by [`SECURITY.md`](../SECURITY.md)).
 - [x] **(v0.1)** Quickstart verified from a fresh clone on macOS (2026-11-23): `uv sync` took ~4.5 min, `doctor` all `ok` except the expected missing-key warning, and a keyless run produced clips and a gallery. Still to do on a truly clean Mac (no Homebrew tools yet): time `brew install uv ffmpeg-full deno` and the first-run model download.
 - [ ] **(v0.1)** Record the demo GIF from footage you own (never third-party streams).
