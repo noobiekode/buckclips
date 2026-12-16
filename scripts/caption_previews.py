@@ -61,7 +61,8 @@ def sample_plan(style: str) -> EditPlan:
 
 def render(style: str, ffmpeg: str, tmp: Path) -> Path:
     settings = load_settings(user_config=Path("/nonexistent"), environ={}, load_dotenv_file=False)
-    captions = settings.captions.model_copy(update={"hook_s": 0})
+    # A preview shows the style, centred in its card: no hook, no safe-zone shift.
+    captions = settings.captions.model_copy(update={"hook_s": 0, "safe_zone": "none"})
     ass = build_ass(sample_plan(style), WIDTH, HEIGHT, captions)
     assert ass is not None
     ass_path = tmp / f"{style}.ass"

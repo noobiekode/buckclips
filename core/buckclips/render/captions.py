@@ -229,6 +229,49 @@ def _word_box_text(page: list[TimedWord], active: int, style: CaptionStyle) -> s
     return hidden + _gap(style).join(parts)
 
 
+@dataclass(frozen=True)
+class SafeZone:
+    """How much of each edge of a 9:16 frame an app covers, as fractions of the frame.
+
+    Text inside these margins can end up under the app's like and share buttons, the
+    channel name or the description.
+    """
+
+    top: float
+    bottom: float
+    left: float
+    right: float
+
+
+#: Covered edges per platform, on a 1080x1920 frame (ADR 0033). Shorts and Reels are
+#: the figures Google and Meta publish (they're drawn for ads, whose buttons are a
+#: little larger, so they're on the safe side); TikTok publishes none, so its row is
+#: the figure third-party templates agree on.
+SAFE_ZONES: dict[str, SafeZone] = {
+    "tiktok": SafeZone(top=108 / 1920, bottom=320 / 1920, left=60 / 1080, right=120 / 1080),
+    "shorts": SafeZone(top=288 / 1920, bottom=672 / 1920, left=48 / 1080, right=192 / 1080),
+    "reels": SafeZone(top=0.14, bottom=0.35, left=0.06, right=0.06),
+    "none": SafeZone(top=0.0, bottom=0.0, left=0.0, right=0.0),
+}
+SAFE_ZONES["all"] = SafeZone(
+    top=max(z.top for z in SAFE_ZONES.values()),
+    bottom=max(z.bottom for z in SAFE_ZONES.values()),
+    left=max(z.left for z in SAFE_ZONES.values()),
+    right=max(z.right for z in SAFE_ZONES.values()),
+)
+
+
+def _safe_centre(y: float, half: float, low: float, high: float) -> float:
+    """``y`` moved so a block ``half`` tall either side of it stays in [low, high].
+
+    When the block can't fit at all, it is centred in the band: half over each edge
+    is better than all of it over one.
+    """
+    if high - low < 2 * half:
+        return (low + high) / 2
+    return min(max(y, low + half), high - half)
+
+
 def build_ass(
     plan: EditPlan,
     width: int,
@@ -267,12 +310,22 @@ def build_ass(
     size = round(style.size * height)
     outline = round(style.outline * size, 1)
     shadow = round(style.shadow * size, 1)
-    margin_lr = round(width * 0.06)
+    zone = SAFE_ZONES[settings.safe_zone] if short else SAFE_ZONES["none"]
+    # Never closer than 6 % to a side; more where the app has buttons (the right
+    # edge on every platform). The margins also set where libass wraps a line.
+    margin_l = round(width * max(0.06, zone.left))
+    margin_r = round(width * max(0.06, zone.right))
     if short:
-        # Middle-centre anchor at an explicit point: below the faces, above the
-        # platform's buttons and description.
+        # Middle-centre anchor at an explicit point: below the faces, inside the
+        # safe zone. Centred between the margins rather than on the frame, so text
+        # that fills the width still stays clear of the right-hand buttons.
         y = position if position is not None else settings.short_position
-        position_tag = f"{{\\an5\\pos({width // 2},{round(height * y)})}}"
+        # Half the block's height, assuming a page can wrap onto two lines (line
+        # height ~1.2 em) plus its outline or box padding.
+        half = (size * 1.2 + outline) / height
+        y = _safe_centre(y, half, zone.top, 1 - zone.bottom)
+        x = (margin_l + width - margin_r) // 2
+        position_tag = f"{{\\an5\\pos({x},{round(height * y)})}}"
         margin_v = 0
     else:
         position_tag = ""  # bottom-centre via the style's alignment and margin
@@ -286,8 +339,10 @@ def build_ass(
         word_box_style = (
             f"\nStyle: WordBox,{style.font},{size},{ass_colour(style.text)},"
             f"{ass_colour(style.text)},{ass_colour(style.word_box)},{ass_colour('000000', 0xFF)},"
-            f"0,0,0,0,100,100,{spacing},0,3,{pad},0,2,{margin_lr},{margin_lr},{margin_v},1"
+            f"0,0,0,0,100,100,{spacing},0,3,{pad},0,2,{margin_l},{margin_r},{margin_v},1"
         )
+    hook_l = round(width * max(0.09, zone.left))
+    hook_r = round(width * max(0.09, zone.right))
     glow = f"{{\\blur{round(style.glow * height / 1000, 1)}}}" if style.glow else ""
     header = "\n".join([
         "[Script Info]",
@@ -305,13 +360,12 @@ def build_ass(
         # Bold=0: the weight comes from the font file; faux bold would smear it.
         f"Style: Main,{style.font},{size},{ass_colour(style.text)},{ass_colour(style.text)},"
         f"{ass_colour(style.outline_colour)},{back},0,0,0,0,100,100,{spacing},0,{border_style},"
-        f"{outline},{shadow},2,{margin_lr},{margin_lr},{margin_v},1{word_box_style}",
+        f"{outline},{shadow},2,{margin_l},{margin_r},{margin_v},1{word_box_style}",
         # The hook: black text on a white box (BorderStyle 3 draws the box in the
         # outline colour), the common "title card" look at the top of shorts.
         f"Style: Hook,Poppins ExtraBold,{round(0.042 * height)},{ass_colour('111111')},"
         f"{ass_colour('111111')},{ass_colour('FFFFFF')},{ass_colour('000000', 0x80)},"
-        f"0,0,0,0,100,100,0,0,3,{round(0.012 * height)},0,8,{round(width * 0.09)},"
-        f"{round(width * 0.09)},0,1",
+        f"0,0,0,0,100,100,0,0,3,{round(0.012 * height)},0,8,{hook_l},{hook_r},0,1",
         "",
         "[Events]",
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
@@ -322,12 +376,15 @@ def build_ass(
         # Clear of the captions and the faces: near the top of the picture, or for a
         # stacked layout just below the seam captions, on the gameplay.
         cam = plan.layout.cam_share if plan.layout.kind == "stacked" else None
-        hook_y = round(height * ((cam + 0.08) if cam is not None else 0.10))
+        # Never above the safe zone, where the app draws its own header.
+        hook_top = max((cam + 0.08) if cam is not None else 0.10, zone.top)
+        hook_y = round(height * hook_top)
+        hook_x = (hook_l + width - hook_r) // 2
         end = min(settings.hook_s, plan.duration)
         text = hook.replace("{", "(").replace("}", ")").replace("\\", "/")
         events.append(
             f"Dialogue: 1,{_ts(0)},{_ts(end)},Hook,,0,0,0,,"
-            f"{{\\an8\\pos({width // 2},{hook_y})\\fad(120,300)}}{text}"
+            f"{{\\an8\\pos({hook_x},{hook_y})\\fad(120,300)}}{text}"
         )
     for p, page in enumerate(pages):
         next_start = pages[p + 1][0].start if p + 1 < len(pages) else None

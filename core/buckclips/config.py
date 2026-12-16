@@ -228,7 +228,14 @@ class CaptionSettings(_Section):
     long_max_chars: int = Field(ge=4, description="Most characters at once (long clips).")
     pause_break_s: float = Field(ge=0, description="A pause this long starts a new page.")
     short_position: float = Field(
-        ge=0.1, le=0.95, description="Vertical centre of captions on shorts (fraction)."
+        ge=0.1,
+        le=0.95,
+        description="Vertical centre of captions on shorts (fraction); moved into the "
+        "safe zone if it falls outside.",
+    )
+    safe_zone: Literal["all", "tiktok", "shorts", "reels", "none"] = Field(
+        description="Keep captions and the hook clear of this platform's buttons and text "
+        "on shorts (all = clear of every one)."
     )
     hook_s: float = Field(
         ge=0,

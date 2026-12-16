@@ -157,8 +157,12 @@ long_max_chars = 36
 # across silences.
 pause_break_s = 0.6
 # Vertical centre of the caption block on shorts, as a fraction of the height.
-# 0.70 keeps clear of the faces above and of TikTok/Reels/Shorts buttons below.
+# Moved up or down when it would fall outside the safe zone below.
 short_position = 0.70
+# Keep captions and the hook out of the parts of a short that the app covers with
+# its own buttons, name and description (ADR 0033): "all" (clear of TikTok, YouTube
+# Shorts and Instagram Reels at once), "tiktok", "shorts", "reels", or "none".
+safe_zone = "all"
 # The hook (a short line the AI writes to make viewers stay, e.g. "He did NOT see
 # that coming") is shown at the top of shorts for this many seconds. 0 = off.
 hook_s = 3.0
