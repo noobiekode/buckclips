@@ -203,7 +203,7 @@ def _run(ctx: StageContext) -> None:
                 "off by a few seconds"
             )
         result.clips[clip_id] = RangeFile(
-            path=str(file.relative_to(ws.root)),
+            path=file.relative_to(ws.root).as_posix(),
             offset=offset,
             start=offset,
             end=offset + info.duration,

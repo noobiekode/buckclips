@@ -113,13 +113,15 @@ def find_tools(ffmpeg: Path | None = None, ffprobe: Path | None = None) -> FFmpe
     if not candidates:
         raise MediaToolError(
             "ffmpeg not found. Install it (macOS: `brew install ffmpeg-full`, "
-            "Debian/Ubuntu: `sudo apt install ffmpeg`) or set BUCKCLIPS_PATHS__FFMPEG."
+            "Debian/Ubuntu: `sudo apt install ffmpeg`, Windows: `winget install Gyan.FFmpeg`) "
+            "or set BUCKCLIPS_PATHS__FFMPEG."
         )
     described: list[FFmpegTools] = []
     for candidate in candidates:
         if not candidate.is_file():
             continue
-        probe = ffprobe or candidate.with_name("ffprobe")
+        # Same suffix as ffmpeg: "ffprobe.exe" next to "ffmpeg.exe" on Windows.
+        probe = ffprobe or candidate.with_name("ffprobe" + candidate.suffix)
         if not probe.is_file():
             which = shutil.which("ffprobe")
             if which is None:

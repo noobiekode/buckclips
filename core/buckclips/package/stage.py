@@ -225,7 +225,7 @@ def _run(ctx: StageContext) -> None:
                 path = ws.path(f"clips/{clip.id}/thumbnail.jpg")
                 render_thumbnail(ws, settings, plan, sources.clips[clip.id], thumb_time, path,
                                  title if cfg.thumbnail_text else None)  # fmt: skip
-                thumb = str(path.relative_to(ws.root))
+                thumb = path.relative_to(ws.root).as_posix()
             except (MediaToolError, KeyError) as exc:
                 ctx.warn(f"{clip.id}: no thumbnail ({exc})")
         pkg = ClipPackage(id=clip.id, title=title, caption=caption, hashtags=tags,
