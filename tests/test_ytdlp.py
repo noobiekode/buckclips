@@ -185,6 +185,16 @@ def test_network_failures_get_a_plain_message() -> None:
     assert "network problem" in err.message and "internet" in (err.hint or "")
 
 
+def test_unreadable_browser_cookies_explain_the_macos_lock() -> None:
+    """Seen on macOS when the server ran from an app not allowed to read Chrome's data."""
+    from buckclips.ingest.ytdlp import _friendly_error
+
+    raw = ("ERROR: could not find chrome cookies database in "
+           '"/Users/someone/Library/Application Support/Google/Chrome"')  # fmt: skip
+    err = _friendly_error(RuntimeError(raw))
+    assert "cookies" in err.message and "COOKIES_FILE" in (err.hint or "")
+
+
 def test_proxy_is_used_for_downloads_only_and_kept_secret(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

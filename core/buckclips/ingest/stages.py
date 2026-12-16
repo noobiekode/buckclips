@@ -65,7 +65,7 @@ def _run_probe(ctx: StageContext) -> None:
         raise IngestError(
             f"This video is {result.duration / 60:.0f} minutes long; the limit here is "
             f"{limit:g} minutes.",
-            hint="Trim it first, or raise ingest.max_duration_min.",
+            hint="Trim it first, or raise `ingest.max_duration_min`.",
         )
     write_model(ctx.workspace.path(SOURCE_JSON), result)
 

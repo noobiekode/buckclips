@@ -28,9 +28,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 import buckclips
+from buckclips.autopilot import Video, Watch, WatchStore, feed_urls, new_watch_id
 from buckclips.config import Settings, load_settings
+from buckclips.ingest.errors import IngestError
 from buckclips.pipeline import Workspace
 from buckclips_server import projects
+from buckclips_server.autopilot import AutopilotScheduler
 from buckclips_server.jobs import (
     FINAL,
     LOCAL_OWNER,
@@ -137,6 +140,33 @@ class StopRequest(BaseModel):
     skip_review: bool = False
 
 
+class WatchOptions(BaseModel):
+    """Clip options an Autopilot watch uses for every new video (as in RunRequest)."""
+
+    preset: str | None = Field(None, max_length=40)
+    clip_length: Literal["auto", "short", "medium", "long"] | None = None
+    caption_style: Literal["bold", "pop", "boxed", "clean", "none"] | None = None
+    llm: bool = True
+    max_cost: float | None = Field(None, ge=0)
+    language: str | None = Field(None, max_length=12)
+    long_cuts: bool | None = None
+
+
+class WatchCreate(BaseModel):
+    """Start watching a channel."""
+
+    url: str = Field(min_length=8, max_length=500, description="Channel or playlist link.")
+    options: WatchOptions = Field(default_factory=WatchOptions)
+    every_min: int = Field(30, ge=10, le=24 * 60, description="Minutes between checks.")
+    backfill: int = Field(0, ge=0, le=3, description="Also clip this many of the newest now.")
+
+
+class WatchUpdate(BaseModel):
+    enabled: bool | None = None
+    every_min: int | None = Field(None, ge=10, le=24 * 60)
+    options: WatchOptions | None = None
+
+
 class PlanEdit(BaseModel):
     """The editable parts of an edit plan (the rest is kept as is)."""
 
@@ -180,6 +210,7 @@ class AppOptions:
             HTTPException (quotas) or adjust the params (spend caps).
         check_url: Called with every source URL before a run is queued; raise
             HTTPException to refuse it (the hosted edition blocks internal addresses).
+        allow_autopilot: Watch channels and clip new videos on a schedule.
         features: Extra flags for ``/health`` (e.g. ``{"accounts": True}``) so the UI
             shows sign-in and plan screens.
     """
@@ -201,6 +232,8 @@ class AppOptions:
     routers: Sequence[APIRouter] = field(default_factory=tuple)
     mutate_run: Callable[[str, dict[str, Any]], None] | None = None
     check_url: Callable[[str], None] | None = None
+    #: Offer Autopilot; its schedule runs in this process when ``start_jobs`` is on.
+    allow_autopilot: bool = True
     features: dict[str, Any] = field(default_factory=dict)
 
 
@@ -279,6 +312,19 @@ class ServerState:
         self.spaces = opts.spaces or (lambda _owner: self.workspace_root)
         self.jobs = JobManager(store, spaces=self.spaces, config_path=opts.config_path)
         self._doctor: tuple[float, list[dict[str, Any]]] | None = None
+        self.autopilot: AutopilotScheduler | None = None
+        if opts.allow_autopilot:
+            watches = WatchStore(self.workspace_root / ".buckclips" / "autopilot.json")
+            self.autopilot = AutopilotScheduler(watches, self.settings, self._autopilot_run)
+
+    def _autopilot_run(self, watch: Watch, video: Video) -> tuple[str | None, str | None]:
+        """Queue a run for a new video of a watched channel: (project id, job id)."""
+        body = RunRequest(source=video.url, **watch.options)
+        try:
+            out = queue_run(self, watch.owner, body)
+        except HTTPException as exc:
+            raise RuntimeError(str(exc.detail)) from exc
+        return out.get("project"), out.get("id")
 
     @property
     def store(self) -> JobStore:
@@ -375,7 +421,11 @@ def build_app(opts: AppOptions) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if opts.start_jobs:
             state.jobs.start()
+        if state.autopilot is not None and opts.start_jobs:
+            state.autopilot.start()
         yield
+        if state.autopilot is not None:
+            await asyncio.to_thread(state.autopilot.shutdown)
         if opts.start_jobs:
             await asyncio.to_thread(state.jobs.shutdown)
 
@@ -435,6 +485,7 @@ def _router(state: ServerState) -> APIRouter:
                 "live": state.opts.allow_live,
                 "local_paths": state.opts.allow_local_paths,
                 "upload": True,
+                "autopilot": state.autopilot is not None,
                 "accounts": False,
                 **state.opts.features,
             },
@@ -733,42 +784,91 @@ def _router(state: ServerState) -> APIRouter:
 
     @r.post("/runs", status_code=202)
     def start_run(body: RunRequest, owner: OwnerDep) -> dict[str, Any]:
-        from buckclips.project import project_id_for
+        return queue_run(state, owner, body)
 
-        params = body.model_dump()  # only the declared fields: no settings_overrides
-        source = _resolve_source(state, owner, body.source.strip())
-        params["source"] = source
-        if body.chat_file:
-            if not state.opts.allow_local_paths:
-                raise HTTPException(422, "chat files can't be read from paths here")
-            if not Path(body.chat_file).expanduser().is_file():
-                raise HTTPException(422, f"chat file not found: {body.chat_file}")
-        if body.facecam and body.facecam.strip().lower() not in ("none", "auto"):
-            from buckclips.layout.stage import parse_facecam_arg
+    # --- autopilot ----------------------------------------------------------------------
 
-            try:
-                parse_facecam_arg(body.facecam)
-            except ValueError as exc:
-                raise HTTPException(422, str(exc)) from exc
-        if body.preset is not None:
+    def _pilot() -> AutopilotScheduler:
+        if state.autopilot is None:
+            raise HTTPException(403, "Autopilot isn't available here.")
+        return state.autopilot
+
+    def _watch(owner: str, watch_id: str) -> Watch:
+        watch = _pilot().store.get(owner, watch_id)
+        if watch is None:
+            raise HTTPException(404, "no such watch")
+        return watch
+
+    def _check_options(options: WatchOptions) -> dict[str, Any]:
+        if options.preset is not None:
             from buckclips.actions import detect_presets
 
-            if body.preset not in detect_presets():
+            if options.preset not in detect_presets():
                 raise HTTPException(422, f"unknown preset; choose from {detect_presets()}")
-        if body.until is not None:
-            from buckclips.pipeline.stages import stages_until
+        return options.model_dump(exclude_none=True)
 
-            try:
-                stages_until(body.until)
-            except ValueError as exc:
-                raise HTTPException(422, str(exc)) from exc
-        pid = project_id_for(source)
-        busy = _busy(state, owner, pid)
-        if busy is not None:
-            return busy
-        if state.opts.mutate_run is not None:
-            state.opts.mutate_run(owner, params)
-        return state.jobs.submit("run", params, pid, owner).public()
+    @r.get("/autopilot")
+    def list_watches(owner: OwnerDep) -> dict[str, Any]:
+        return {"watches": [w.public() for w in _pilot().store.list(owner)]}
+
+    @r.post("/autopilot", status_code=201)
+    async def add_watch(body: WatchCreate, owner: OwnerDep) -> dict[str, Any]:
+        pilot = _pilot()
+        url = body.url.strip()
+        try:
+            feeds = feed_urls(url)
+        except IngestError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if state.opts.check_url is not None:
+            state.opts.check_url(url)
+        for existing in pilot.store.list(owner):
+            if feed_urls(existing.url) == feeds:
+                raise HTTPException(409, "You're already watching this channel.")
+        watch = Watch(
+            id=new_watch_id(),
+            owner=owner,
+            url=url,
+            options=_check_options(body.options),
+            every_min=body.every_min,
+            backfill=body.backfill,
+            created_at=time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
+        )
+        pilot.store.add(watch)
+        # First check now: finds the channel's name and remembers what's already there.
+        checked = await asyncio.to_thread(pilot.check_now, owner, watch.id)
+        return (checked or watch).public()
+
+    @r.put("/autopilot/{watch_id}")
+    def update_watch(watch_id: str, body: WatchUpdate, owner: OwnerDep) -> dict[str, Any]:
+        _watch(owner, watch_id)
+        options = _check_options(body.options) if body.options is not None else None
+
+        def change(w: Watch) -> None:
+            if body.enabled is not None:
+                w.enabled = body.enabled
+            if body.every_min is not None:
+                w.every_min = body.every_min
+            if options is not None:
+                w.options = options
+
+        updated = _pilot().store.update(owner, watch_id, change)
+        if updated is None:
+            raise HTTPException(404, "no such watch")
+        return updated.public()
+
+    @r.delete("/autopilot/{watch_id}")
+    def delete_watch(watch_id: str, owner: OwnerDep) -> dict[str, Any]:
+        if not _pilot().store.remove(owner, watch_id):
+            raise HTTPException(404, "no such watch")
+        return {"deleted": watch_id}
+
+    @r.post("/autopilot/{watch_id}/check")
+    async def check_watch(watch_id: str, owner: OwnerDep) -> dict[str, Any]:
+        _watch(owner, watch_id)
+        checked = await asyncio.to_thread(_pilot().check_now, owner, watch_id)
+        if checked is None:
+            raise HTTPException(404, "no such watch")
+        return checked.public()
 
     @r.post("/live", status_code=202)
     def start_live(body: LiveRequest, owner: OwnerDep) -> dict[str, Any]:
@@ -872,6 +972,49 @@ def _router(state: ServerState) -> APIRouter:
 
 
 # --- helpers ------------------------------------------------------------------------------
+
+
+def queue_run(state: ServerState, owner: str, body: RunRequest) -> dict[str, Any]:
+    """Validate a run request and queue it, or return the project's unfinished job.
+
+    ``POST /runs`` and Autopilot both go through here, so they apply the same checks.
+    """
+    from buckclips.project import project_id_for
+
+    params = body.model_dump()  # only the declared fields: no settings_overrides
+    source = _resolve_source(state, owner, body.source.strip())
+    params["source"] = source
+    if body.chat_file:
+        if not state.opts.allow_local_paths:
+            raise HTTPException(422, "chat files can't be read from paths here")
+        if not Path(body.chat_file).expanduser().is_file():
+            raise HTTPException(422, f"chat file not found: {body.chat_file}")
+    if body.facecam and body.facecam.strip().lower() not in ("none", "auto"):
+        from buckclips.layout.stage import parse_facecam_arg
+
+        try:
+            parse_facecam_arg(body.facecam)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    if body.preset is not None:
+        from buckclips.actions import detect_presets
+
+        if body.preset not in detect_presets():
+            raise HTTPException(422, f"unknown preset; choose from {detect_presets()}")
+    if body.until is not None:
+        from buckclips.pipeline.stages import stages_until
+
+        try:
+            stages_until(body.until)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+    pid = project_id_for(source)
+    busy = _busy(state, owner, pid)
+    if busy is not None:
+        return busy
+    if state.opts.mutate_run is not None:
+        state.opts.mutate_run(owner, params)
+    return state.jobs.submit("run", params, pid, owner).public()
 
 
 def _resolve_source(state: ServerState, owner: str, source: str) -> str:

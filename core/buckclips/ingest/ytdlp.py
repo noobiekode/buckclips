@@ -101,11 +101,21 @@ _NETWORK_MARKERS = ("failed to resolve", "nodename nor servname", "name resoluti
 def _friendly_error(exc: Exception) -> IngestError:
     text = str(exc)
     lower = text.lower()
+    if "cookies database" in lower or ("cookie" in lower and "not permitted" in lower):
+        return IngestError(
+            "Couldn't read your browser's sign-in cookies.",
+            hint="macOS only lets apps you allow read another browser's data. Start buckclips "
+            "from your own Terminal (`buckclips serve`) and allow access when macOS asks, or "
+            "export a cookies.txt file and set `BUCKCLIPS_INGEST__COOKIES_FILE` instead of "
+            "`BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER` in `.env`.",
+        )
     if "sign in to confirm" in lower or "not a bot" in lower:
         return IngestError(
             "YouTube asked to confirm you're not a bot.",
-            hint="Set BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER=chrome (or your browser) and "
-            "make sure deno is installed; see docs/troubleshooting.md.",
+            hint="Install Deno (`brew install deno`) and let buckclips use your browser's "
+            "YouTube sign-in: add `BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER=chrome` (or firefox, "
+            "safari, brave) to `.env`, then try again. Still blocked? Wait a few hours or "
+            "switch networks. More in `docs/troubleshooting.md`.",
         )
     if "subscriber" in lower or "sub-only" in lower:
         return IngestError(

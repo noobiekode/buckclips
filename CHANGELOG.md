@@ -5,6 +5,9 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **Docs.** README "Ways to use" table, a fuller Features list and a docs index; new guides: setup, self-hosting tutorial (Docker Compose), app guide, API reference (REST, events, MCP) and development.
+- **Autopilot.** Add a YouTube channel, Twitch channel or playlist on the new Autopilot page, and buckclips clips every new video it posts with the settings you chose. It checks every 15 minutes to 12 hours, skips live streams until they've finished, never clips a channel's back catalogue (unless you ask for the newest video now), and shows a fix when a check fails. Runs while `buckclips serve` is running; no limits, with your own AI key or none (ADR 0030).
+- Clearer error when macOS blocks reading browser cookies, with how to fix it.
 - **API keys in Settings.** Paste an Anthropic, Google Gemini, OpenAI or OpenRouter key in the web app; it is saved in the system keychain (Keychain on macOS), never in a file, and used at once. Environment variables and `.env` still win. Not offered on hosted servers.
 - **Pick the AI provider in Settings.** One click switches every model role to Claude or Gemini (`gemini-flash-latest` / `gemini-pro-latest`), or set each role's model; saved to the user config file.
 - **New web app look and layout.** A flat "glass" design (Geist type, one dark backdrop, a blue accent), a grouped sidebar (Create, Library, Jobs, Live, Settings) with live job progress and a "Ready to clip" status, a step-by-step Create wizard (Video → Clips → Captions → Review, ⌘↵ to generate), a searchable Library, a Jobs page (active jobs and history) and a sectioned Settings page.

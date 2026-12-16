@@ -1,0 +1,128 @@
+# API reference
+
+The local web app (`buckclips serve`) is a JSON API plus the UI on top of it. Anything the UI does, a script can do too. The MCP server (`buckclips mcp`) gives AI agents the same powers through tools.
+
+- **Base URL:** `http://127.0.0.1:8765/api/v1`
+- **Interactive docs:** http://127.0.0.1:8765/docs (OpenAPI, try requests in the browser)
+- **Authentication:** none. The server listens on 127.0.0.1 only, answers only to `localhost`/`127.0.0.1` host names, and refuses state-changing requests from other web origins, so a page you have open in your browser can't start jobs. Don't expose it to a network ([security](../server/README.md#security)).
+
+The hosted buckclips Cloud adds accounts and a public API with keys; this reference covers the open-source local API.
+
+## Quick example
+
+```bash
+API=http://127.0.0.1:8765/api/v1
+
+# Start a run
+curl -s -X POST $API/runs -H 'content-type: application/json' \
+  -d '{"source": "https://www.youtube.com/watch?v=...", "clip_length": "short", "max_cost": 0.5}'
+# -> {"id": "<job id>", ...}
+
+# Follow its progress (server-sent events)
+curl -N $API/jobs/<job id>/events
+
+# List the clips when it's done
+curl -s $API/projects/<project id>
+```
+
+## Endpoints
+
+### Health and settings
+
+| Method and path | Purpose |
+|---|---|
+| `GET /health` | `ok`, version, edition and feature flags (`live`, `local_paths`, `upload`, `autopilot`) |
+| `GET /settings` | What Settings shows: providers, models, output options. Never key values |
+| `PUT /settings/keys/{provider}` | Save an AI key in the system keychain (local edition only) |
+| `DELETE /settings/keys/{provider}` | Remove a saved key |
+| `PUT /settings/models` | Set the model for each role, or switch all roles to one provider |
+| `GET /doctor` | The `buckclips doctor` checks, with fixes |
+
+### Runs and uploads
+
+| Method and path | Purpose |
+|---|---|
+| `PUT /uploads/{filename}` | Upload a video; the request body is the file. Returns `upload:<id>` to use as a run's `source` |
+| `POST /runs` | Run the pipeline on a URL, an upload or a local path. Returns the job (202) |
+
+`POST /runs` body:
+
+| Field | Type | Meaning |
+|---|---|---|
+| `source` | string, required | Video URL, `upload:<id>`, or a path on this computer |
+| `clip_length` | `auto` \| `short` \| `medium` \| `long` | Target length of the shorts |
+| `long_cuts` | bool | Also make 5–10 minute 16:9 cuts |
+| `preset` | string | Genre weight preset, e.g. `fps`, `moba`, `horror`, `chatting` |
+| `caption_style` | `bold` \| `pop` \| `boxed` \| `clean` \| `none` | Caption look, or no captions |
+| `llm` | bool (default true) | Use the AI model to rank clips when a key is set |
+| `max_cost` | number | AI spend cap in USD for this run (`0` = no cap) |
+| `language` | string | Spoken language code, e.g. `hi`; detected when unset |
+| `max_height` | int | Highest resolution downloaded and rendered (default 1080) |
+| `facecam` | string | `x,y,w,h`, `none` or `auto` |
+| `chat_file` | string | A chat replay file on this computer |
+| `until` | string | Stop after this stage |
+| `force` | bool | Run every stage again even when cached |
+
+### Projects and clips
+
+| Method and path | Purpose |
+|---|---|
+| `GET /projects` | All projects |
+| `GET /projects/{id}` | One project: stages, clips with score, why, plan and files, facecam, live state |
+| `DELETE /projects/{id}` | Delete a project and its clips |
+| `GET /projects/{id}/files/{path}` | Any file inside the project, with HTTP ranges so videos can seek |
+| `GET /projects/{id}/transcript?start=&end=` | The words in a time window |
+| `GET /projects/{id}/plans/{clip}` | A clip's edit plan |
+| `PUT /projects/{id}/plans/{clip}` | Change `start`, `end`, `title`, `caption`, `hashtags`, `hook`, `caption_style` or `layout` (`fit`, `crop`, `stacked`, `inset`) |
+| `POST /projects/{id}/render` | Re-render the clips whose plans changed |
+
+A live session's clips and its best-of are sub-projects: add `?sub=<folder>` to the plan, transcript and render endpoints.
+
+### Live
+
+| Method and path | Purpose |
+|---|---|
+| `POST /live` | Start a session: `{"url": "..."}` for YouTube Live or Twitch, or `{"obs": true}`. Optional `minutes`, `no_chat`, `no_clips`, `max_height` |
+| `POST /projects/{id}/clip` | "Clip that!": save the moment that just happened |
+| `POST /projects/{id}/stop` | End the session |
+| `POST /projects/{id}/best-of` | Pick the best moments of the whole session |
+
+### Autopilot
+
+| Method and path | Purpose |
+|---|---|
+| `GET /autopilot` | All watches |
+| `POST /autopilot` | Watch a channel: `url`, `options` (as in a run), `every_min` (10–1440, default 30), `backfill` (0–3 newest videos to clip now) |
+| `PUT /autopilot/{id}` | Pause or resume (`enabled`), change `every_min` or `options` |
+| `DELETE /autopilot/{id}` | Stop watching |
+| `POST /autopilot/{id}/check` | Check now |
+
+### Jobs and events
+
+| Method and path | Purpose |
+|---|---|
+| `GET /jobs` | Recent jobs |
+| `GET /jobs/{id}` | One job: status, progress, result or error with a fix hint |
+| `POST /jobs/{id}/cancel` | Cancel a job |
+| `GET /jobs/{id}/events` | Server-sent events for one job's progress; resumes with `Last-Event-ID` |
+| `GET /events` | Server-sent events whenever the job list changes |
+
+## MCP server
+
+`buckclips mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. It uses the same job store as the web app, so jobs an agent starts appear in the app too.
+
+```bash
+# Claude Code
+claude mcp add buckclips -- uv run --directory /path/to/buckclips buckclips mcp
+```
+
+For Cursor or another client, add a stdio server with the command `uv` and the arguments `run --directory /path/to/buckclips buckclips mcp`.
+
+| Tool | What it does |
+|---|---|
+| `make_clips` | Clip a link or a local file and wait for the result, reporting progress |
+| `list_projects` | The projects made so far |
+| `get_clips` | A project's clips: title, score, why, files |
+| `edit_clip` | Trim, retitle or restyle a clip and re-render it |
+| `job_status` | A job's status and progress |
+| `cancel_job` | Cancel a job |

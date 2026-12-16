@@ -14,7 +14,7 @@ type NavItem = {
   label: string;
   icon: (p: { className?: string }) => React.ReactElement;
   match: (p: string) => boolean;
-  needs?: "live";
+  needs?: "live" | "autopilot";
 };
 
 const STUDIO: NavItem[] = [
@@ -22,6 +22,7 @@ const STUDIO: NavItem[] = [
   { href: "/library/", label: "Library", icon: Icon.Library, match: (p) => p.startsWith("/library") || p.startsWith("/project") },
   { href: "/jobs/", label: "Jobs", icon: Icon.Jobs, match: (p) => p.startsWith("/jobs") },
   { href: "/live/", label: "Live", icon: Icon.Live, match: (p) => p.startsWith("/live"), needs: "live" },
+  { href: "/autopilot/", label: "Autopilot", icon: Icon.Autopilot, match: (p) => p.startsWith("/autopilot"), needs: "autopilot" },
 ];
 
 /** The app frame: a sidebar on wide screens, a top bar on phones. */

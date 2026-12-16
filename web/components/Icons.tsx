@@ -37,6 +37,13 @@ export const Icon = {
       <path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14" />
     </svg>
   ),
+  Autopilot: (p: P) => (
+    <svg {...base} {...p}>
+      <path d="M20 12a8 8 0 1 1-2.34-5.66" />
+      <path d="M20 4v4h-4" />
+      <path d="m10 9 5 3-5 3z" />
+    </svg>
+  ),
   Settings: (p: P) => (
     <svg {...base} {...p}>
       <circle cx="12" cy="12" r="3" />

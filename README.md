@@ -11,6 +11,16 @@ Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs
 
 <!-- TODO(v0.1): demo GIF -->
 
+## Ways to use buckclips
+
+| Option | Details |
+|---|---|
+| **Hosted web app** | buckclips Cloud, coming soon: no setup, no GPU, no keys to manage <!-- TODO(launch): add the buckclips Cloud link --> |
+| **Self-host** | `docker compose up` (below), or the step-by-step [self-hosting tutorial](docs/self-hosting.md). Free and open source (MIT), on your own computer or server |
+| **Command line** | `buckclips run <link>`: the whole pipeline in one command, scriptable, see the [CLI quickstart](#quickstart-the-command-line) |
+| **MCP server** | `buckclips mcp`: make and edit clips from Claude Code, Cursor and other MCP clients, see [the API guide](docs/api.md#mcp-server) |
+| **REST API** | The local app's JSON API at `/api/v1`, with interactive docs at `/docs` while it runs, see the [API reference](docs/api.md) |
+
 ## Why buckclips?
 
 Most AI clippers pick moments by reading the transcript. In gaming, the best moments are often a clutch play, a scream or chat exploding in `KEKW`, with few words spoken. buckclips scores every second of the stream from **multiple signals**:
@@ -95,18 +105,24 @@ uv run buckclips gallery buckclips-projects/<project> --serve --open
 uv run buckclips render buckclips-projects/<project>
 ```
 
-## Features (v0.1 target)
+## Features
 
-- Download with yt-dlp (YouTube, Twitch, Kick and 1000+ sites), or use local files. Long VODs use a staged download, so only the needed parts are fetched at full quality.
-- Chat replay: YouTube via yt-dlp, any platform via chat-file import, and experimental Twitch/Kick fetchers.
-- Local transcription: mlx-whisper (Apple Silicon), faster-whisper (CUDA/CPU), or hosted APIs.
-- Multi-signal highlight scoring with configurable weights and genre presets.
-- Any LLM via LiteLLM; Claude by default. Per-run cost estimate and cost cap. Add keys in **Settings → API keys** (saved in your system keychain, never a file) or as environment variables; they are redacted from every log and output file. Claude and Gemini work out of the box: pick one in **Settings → AI models**.
-- 9:16 layouts: facecam stacked over gameplay (default when there's a cam), gameplay with a facecam inset, or a crop that follows the action. Automatic facecam detection with a debug picture and manual override.
-- Hardware encoding: VideoToolbox, NVENC, or x264.
-- Word-by-word captions with highlighted active word, four styles, Latin and Devanagari (Hindi/Hinglish).
-- A title, description, hashtags and thumbnail for every clip, ready to post (`clips/<id>/metadata.json`).
-- Every clip is a JSON edit plan. Tweak it and re-render without re-running detection.
+- **YouTube, Twitch, Kick and uploads.** Paste a YouTube video, a Twitch VOD or clip, or a Kick VOD or clip (yt-dlp, 1000+ sites), or use your own file. Long VODs use a staged download, so only the parts that are needed are fetched at full quality.
+- **Live clipping.** Record a YouTube or Twitch stream while it is live, or from OBS. Clips appear during the stream, a "Clip that!" button marks a moment, and you get a best-of at the end. See [docs/live.md](docs/live.md).
+- **Autopilot.** Add a YouTube channel, Twitch channel or playlist, and buckclips clips every new video it posts with the settings you chose, while `buckclips serve` runs.
+- **Multi-signal highlight detection.** Every second is scored from audio loudness and screams, chat velocity and emotes, motion and scene changes, transcript cues, and crowd signals such as Twitch viewer clips and YouTube "most replayed". Genre presets (FPS, MOBA, horror, just chatting) tune the weights.
+- **AI clip ranking.** Any LLM through LiteLLM (Claude, Gemini, GPT, OpenRouter or a local Ollama model) ranks the candidates, and a vision model checks their frames and rejects menus, lobbies and BRB screens. No key? Clips are still found from the signals.
+- **Scores you can read.** Every clip gets a score and a record of **why** it was chosen, so you can see which signals fired.
+- **Smart 9:16 layouts.** Your facecam stacked over the gameplay (detected automatically), gameplay with a facecam inset, or a crop that follows the action.
+- **Word-synced captions.** Local Whisper transcription (mlx-whisper on Apple Silicon, faster-whisper on CUDA or CPU) or a hosted API, with the active word highlighted, four styles, and Latin and Devanagari scripts (Hindi and Hinglish).
+- **Hook titles.** An AI-written headline burned into the top of each short for its opening seconds.
+- **Ready to post.** A title, description, hashtags and thumbnail for every clip, in `clips/<id>/metadata.json`, with copy buttons in the app.
+- **Shorts and long cuts.** 15–90 s vertical shorts and 5–10 min 16:9 cuts of a whole match, round or boss fight.
+- **Cost control.** A cost estimate before any AI spending and a cap per run ($1.00 by default). Typical spend is a few cents per stream.
+- **Your keys stay yours.** Add keys in **Settings → API keys** (saved in your system keychain, never a file) or as environment variables. They are removed from every log and output file.
+- **Fast on a laptop.** Hardware encoding with VideoToolbox, NVENC or x264. Runs well on Apple Silicon; no NVIDIA GPU needed.
+- **Real-time progress.** Every pipeline step streams to the browser while your video processes.
+- **Edit plans.** Every clip is a JSON edit plan. Tweak it and re-render without running detection again.
 
 ## Your responsibility
 
@@ -114,20 +130,21 @@ uv run buckclips render buckclips-projects/<project>
 
 ## Documentation
 
-- [Architecture](docs/architecture.md)
-- [Pipeline stages and artifacts](docs/pipeline.md)
-- [Configuration](docs/configuration.md)
-- [Captions](docs/captions.md)
-- [Layouts and the facecam](docs/layouts.md)
-- [Live streams](docs/live.md): record YouTube/Twitch (or OBS) live with chat, clips during the stream, "clip that!", best-of at the end
-- [AI and transcription providers](docs/providers.md)
-- [Highlight detection](docs/highlight-detection.md)
-- [Extending buckclips](docs/extending.md)
-- [The web app and its API](server/README.md)
-- [Deployment and Docker](docs/deployment.md)
-- [Troubleshooting](docs/troubleshooting.md)
-- [Release checklist](docs/release-checklist.md)
-- [Architecture decisions](docs/decisions/)
+Everything beyond this page lives in [`docs/`](docs/):
+
+| Guide | What it covers |
+|---|---|
+| [Setup](docs/setup.md) | Docker-first install, local install on macOS and Linux, first-run checklist |
+| [Self-hosting tutorial](docs/self-hosting.md) | Step by step with Docker Compose: keys, verifying, updating, backups, FAQ |
+| [Configuration](docs/configuration.md) | Every setting and environment variable |
+| [App guide](docs/app-guide.md) | The web app's screens and workflows, and open source vs hosted |
+| [Architecture](docs/architecture.md) | How the CLI, web app, job server and pipeline fit together |
+| [Pipeline stages and artifacts](docs/pipeline.md) | What each stage reads and writes |
+| [API reference](docs/api.md) | The local REST API, server-sent events and the MCP server |
+| [Development](docs/development.md) | Running from source, tests, the web UI, contributing workflow |
+| [Troubleshooting](docs/troubleshooting.md) | Fixes for the common ways things go wrong |
+
+Topic guides: [highlight detection](docs/highlight-detection.md), [live streams](docs/live.md), [captions](docs/captions.md), [layouts and the facecam](docs/layouts.md), [AI and transcription providers](docs/providers.md), [extending buckclips](docs/extending.md), [deployment notes](docs/deployment.md), [release checklist](docs/release-checklist.md) and the [architecture decisions](docs/decisions/).
 
 ## Contributing
 

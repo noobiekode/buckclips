@@ -7,6 +7,7 @@ import { api, Clip, fileUrl, fmtTime, Job, LiveClipItem, ProjectDetail, scoreOf,
 import { useCopy, useJobFeed, useJobs, useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { ClipCard } from "@/components/ClipCard";
+import { HintText } from "@/components/HintText";
 import { ClipEditor } from "@/components/ClipEditor";
 import { JobMeta, StageGrid, jobLabel } from "@/components/JobProgress";
 import { Toast, useToast } from "@/components/Toast";
@@ -192,8 +193,12 @@ function Header({ data }: { data: ProjectDetail }) {
   );
 }
 
+/** Hint text with `code` spans shown as code (commands, settings, file names). */
 function Problems({ data, onRerun }: { data: ProjectDetail; onRerun: () => void }) {
   const failed = data.stages.find((s) => s.status === "failed");
+  // The fix for a failure travels with the job that hit it (jobs are newest first).
+  const last = data.jobs?.[0];
+  const hint = last?.status === "failed" ? last.hint : null;
   if (failed) {
     const cancelled = failed.error === "cancelled";
     return (
@@ -206,6 +211,12 @@ function Problems({ data, onRerun }: { data: ProjectDetail; onRerun: () => void 
             {!cancelled && failed.error && (
               <div className="small" style={{ marginTop: 4 }}>
                 {failed.error}
+              </div>
+            )}
+            {!cancelled && hint && (
+              <div className="small hint-fix">
+                <b>How to fix: </b>
+                <HintText text={hint} />
               </div>
             )}
           </div>

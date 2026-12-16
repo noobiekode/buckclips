@@ -32,3 +32,5 @@ Each significant design decision gets a short record covering its context, the d
 | [0026](0026-packaging.md) | Package clips with model-written text and layout-matched thumbnails |
 | [0027](0027-live-clipping.md) | Live-stream clipping: recorder, two-speed detection, live chat |
 | [0028](0028-local-server.md) | Local server: jobs in child processes, localhost-only API, UI built on demand |
+| [0029](0029-open-core-boundary.md) | Open core: what is open source and what the hosted product adds |
+| [0030](0030-autopilot.md) | Autopilot: watch a channel, clip every new video |

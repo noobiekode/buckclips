@@ -278,6 +278,13 @@ export const api = {
   run: (body: RunOptions) => post<Job>("/runs", body),
   live: (body: LiveOptions) => post<Job>("/live", body),
   cancel: (jobId: string) => post<Job>(`/jobs/${jobId}/cancel`),
+  watches: () => request<{ watches: Watch[] }>("/autopilot"),
+  addWatch: (body: { url: string; options?: WatchOptions; every_min?: number; backfill?: number }) =>
+    post<Watch>("/autopilot", body),
+  updateWatch: (id: string, body: { enabled?: boolean; every_min?: number; options?: WatchOptions }) =>
+    request<Watch>(`/autopilot/${id}`, { method: "PUT", body: JSON.stringify(body) }),
+  deleteWatch: (id: string) => request<{ deleted: string }>(`/autopilot/${id}`, { method: "DELETE" }),
+  checkWatch: (id: string) => post<Watch>(`/autopilot/${id}/check`),
   render: (project: string, body: { force?: boolean; facecam?: string | null } = {}, sub = "") =>
     post<Job>(`/projects/${encodeURIComponent(project)}/render${subQuery(sub)}`, body),
   bestOf: (project: string) => post<Job>(`/projects/${encodeURIComponent(project)}/best-of`),
@@ -303,7 +310,7 @@ export interface Health {
   ok: boolean;
   version: string;
   edition: "local" | "hosted";
-  features: { live: boolean; local_paths: boolean; upload: boolean; accounts: boolean; edition?: string };
+  features: { live: boolean; local_paths: boolean; upload: boolean; accounts: boolean; autopilot?: boolean; edition?: string };
 }
 
 export interface Me {
@@ -355,6 +362,43 @@ export interface RunOptions {
   max_height?: number | null;
   facecam?: string | null;
   force?: boolean;
+}
+
+export interface WatchOptions {
+  preset?: string | null;
+  clip_length?: RunOptions["clip_length"];
+  caption_style?: string | null;
+  llm?: boolean;
+  max_cost?: number | null;
+  language?: string | null;
+  long_cuts?: boolean | null;
+}
+
+export interface Clipped {
+  video_id: string;
+  title: string;
+  url: string;
+  at: string;
+  project: string | null;
+  job: string | null;
+}
+
+/** A channel Autopilot watches (newest clipped video first in `history`). */
+export interface Watch {
+  id: string;
+  url: string;
+  name: string | null;
+  options: WatchOptions;
+  enabled: boolean;
+  every_min: number;
+  created_at: string;
+  primed: boolean;
+  backfill: number;
+  last_checked_at: string | null;
+  last_error: string | null;
+  last_hint: string | null;
+  next_check_at: string | null;
+  history: Clipped[];
 }
 
 export interface LiveOptions {
