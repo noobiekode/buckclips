@@ -476,6 +476,65 @@ def render(
 
 
 @app.command()
+def caption(
+    source: Annotated[str, typer.Argument(help="A video link or a local video file.")],
+    shape: Annotated[
+        str,
+        typer.Option(
+            "--shape",
+            help="short: reframe to 9:16 (facecam layouts, safe zones); long: a 16:9 cut.",
+        ),
+    ] = "short",
+    srt: Annotated[bool, typer.Option("--srt", help="Also write subtitles.srt.")] = False,
+) -> None:
+    """Caption a whole video: transcribe it and burn word-by-word captions into it.
+
+    No moments are picked: the whole video becomes one clip, with a title and
+    thumbnail. Best for videos up to a few minutes.
+    """
+    from buckclips.tools import caption_whole_video, subtitles
+
+    if shape not in ("short", "long"):
+        err_console.print("[red]Error:[/] --shape is short or long")
+        raise typer.Exit(2)
+    settings = _settings()
+    console.print(RIGHTS_NOTICE)
+    ws = _guard(lambda: open_project(source, settings))
+    with StageProgress(console) as progress:
+        _guard(
+            lambda: caption_whole_video(
+                ws,
+                settings,
+                "short" if shape == "short" else "long",
+                progress=progress,
+            )
+        )
+    if srt:
+        console.print(f"Subtitles: {subtitles(ws, 'srt')}")
+    _print_clips(ws)
+
+
+@app.command()
+def subtitles(
+    target: Annotated[Path, typer.Argument(exists=True, file_okay=False, help="A project folder.")],
+    clip: Annotated[
+        str | None,
+        typer.Option("--clip", help="A clip id (s01, …): subtitles in that clip's time."),
+    ] = None,
+    vtt: Annotated[bool, typer.Option("--vtt", help="WebVTT instead of SRT.")] = False,
+) -> None:
+    """Export subtitles (SRT or WebVTT) for a project's video, or for one clip."""
+    from buckclips.tools import subtitles as write_subtitles
+
+    try:
+        out = write_subtitles(Workspace(target.resolve()), "vtt" if vtt else "srt", clip)
+    except FileNotFoundError as exc:
+        err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(2) from exc
+    console.print(str(out))
+
+
+@app.command()
 def gallery(
     target: Annotated[Path, typer.Argument(exists=True, file_okay=False, help="A project folder.")],
     open_page: Annotated[

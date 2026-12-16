@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **Free tools** (docs/tools.md): `buckclips caption <video>` captions a whole video (9:16 reframed or 16:9) without picking moments, through the normal stages, with title and thumbnail; `buckclips subtitles <project>` exports SRT or WebVTT for the whole video or one clip (`--clip`, in the clip's time, with its edits and romanization).
 - **AI agents (MCP):** `buckclips serve --mcp` also serves MCP over Streamable HTTP at `/mcp` (off by default, same Host/Origin checks, shares the app's projects and job queue). New tools: `check_setup`, `export_clip` (copy a clip's files to a folder) and `delete_project` (needs `confirm: true`). **Settings → AI agents (MCP)** shows the Claude Code command and the Claude Desktop / Cursor config for this computer with copy buttons (`GET /agents`), so it works from the desktop app too. `python -m buckclips_cli` runs the CLI.
 - **More AI providers in Settings → API keys:** Groq (fast hosted transcription), xAI (Grok), DeepSeek and Mistral, next to Anthropic, Gemini, OpenAI and OpenRouter.
 - **Alerts.** A Discord message, a Telegram message or a signed JSON webhook (for n8n, Zapier or a script) when a video's clips are ready, a run fails or a live session ends. Set up in Settings → Alerts with a test button; saved in the system keychain (ADR 0035, docs/alerts.md).
