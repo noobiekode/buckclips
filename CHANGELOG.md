@@ -112,6 +112,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- **Windows consoles:** commands crashed with UnicodeEncodeError when printing "→", Hindi or emoji (the console's cp1252 code page); the CLI now writes UTF-8 and replaces what the console can't show.
 - **FFmpeg without x264** (the LGPL build the desktop app bundles, or any build without GPL parts): making the analysis proxy failed with "Unrecognized option 'preset'". The proxy now uses x264, VideoToolbox, OpenH264 or MPEG-4, whichever the build has, and the render encoder also knows AMD AMF, Windows Media Foundation and OpenH264, falling back only to a software encoder the build actually has.
 - Autopilot showed a Twitch channel as "name - Past Broadcasts sorted by date"; it now shows the channel's name.
 - After editing and re-rendering a clip, its card and editor kept showing the old video and thumbnail until the page was reloaded; clip files now carry a version that changes with every render.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from collections.abc import Callable
@@ -61,6 +62,24 @@ def _version_callback(value: bool) -> None:
     if value:
         typer.echo(f"buckclips {buckclips.__version__}")
         raise typer.Exit()
+
+
+def _utf8_console() -> None:
+    """Write UTF-8 on Windows, whose consoles default to a legacy code page (cp1252).
+
+    Otherwise printing "→", a Hindi title or an emoji crashes the command
+    (UnicodeEncodeError); characters the console can't show are replaced instead.
+    """
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(Exception):
+                reconfigure(encoding="utf-8", errors="replace")
+
+
+_utf8_console()
 
 
 @app.callback()
