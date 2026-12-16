@@ -51,6 +51,17 @@ function Project() {
     const t = setInterval(reload, 5000);
     return () => clearInterval(t);
   }, [active, reload]);
+  // A run that was just started: refresh until its first step has written the project.
+  const pending = data?.pending ?? false;
+  useEffect(() => {
+    if (!pending) return;
+    const t = setInterval(reload, 2000);
+    return () => clearInterval(t);
+  }, [pending, reload]);
+  const probed = feed.stages["ingest.probe"]?.status === "done";
+  useEffect(() => {
+    if (probed) reload();
+  }, [probed, reload]);
   useEffect(() => {
     if (feed.clipEvents) reload();
   }, [feed.clipEvents, reload]);

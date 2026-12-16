@@ -124,6 +124,8 @@ export interface LiveClipItem {
 }
 
 export interface ProjectDetail extends ProjectSummary {
+  /** The run has started but has not written the project yet. */
+  pending?: boolean;
   stages: Stage[];
   source_info: {
     title: string;

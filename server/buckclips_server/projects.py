@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
@@ -30,6 +30,9 @@ from buckclips.models import (
 )
 from buckclips.models.candidates import Candidate, Selection
 from buckclips.pipeline import Workspace, read_model
+
+if TYPE_CHECKING:
+    from buckclips_server.jobs import Job
 
 BEST_OF = "live/projects/best"
 
@@ -256,6 +259,49 @@ def live_clips(ws: Workspace) -> list[dict[str, Any]]:
     order = {"manual": 0, "final": 1, "draft": 2}
     out.sort(key=lambda i: (order.get(i["live"]["kind"], 3), -i["live"]["start"]))
     return out
+
+
+def pending(project_id: str, job: Job) -> dict[str, Any]:
+    """A project whose run has started but not yet written its folder."""
+    failed = job.status == "failed"
+    stages: list[dict[str, Any]] = []
+    if failed:
+        stages = [
+            {
+                "name": "ingest.probe",
+                "status": "failed",
+                "duration_s": None,
+                "error": job.error or "failed",
+                "warnings": [],
+            }
+        ]
+    source = job.params.get("source")
+    return {
+        "id": project_id,
+        "kind": "live" if job.kind == "live" else "vod",
+        "title": source if isinstance(source, str) else project_id,
+        "source": source,
+        "platform": None,
+        "uploader": None,
+        "duration": None,
+        "created_at": job.created_at,
+        "updated_at": None,
+        "status": "failed" if failed else "running",
+        "clip_count": 0,
+        "thumbnail": None,
+        "pending": True,
+        "stages": stages,
+        "source_info": None,
+        "facecam": None,
+        "clips": [],
+        "notes": [],
+        "partial_reason": None,
+        "llm_ranked": None,
+        "run_summary": None,
+        "timeline": None,
+        "gallery": None,
+        "live": None,
+    }
 
 
 def detail(ws: Workspace) -> dict[str, Any] | None:

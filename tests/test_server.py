@@ -226,6 +226,22 @@ def test_run_validates_sources(root: Path, tmp_path: Path) -> None:
     assert again["id"] == job["id"] and again["existing"] is True  # not queued twice
 
 
+def test_a_just_started_run_shows_as_starting(root: Path, tmp_path: Path) -> None:
+    # The project folder appears only once the job's first step runs; until then
+    # the project page must show the run starting, not "no such project".
+    c = _client(root)
+    video = tmp_path / "fresh.mp4"
+    video.write_bytes(b"x")
+    job = c.post("/api/v1/runs", json={"source": str(video)}).json()
+    assert not (root / job["project"]).exists()
+    r = c.get(f"/api/v1/projects/{job['project']}")
+    assert r.status_code == 200, r.text
+    data = r.json()
+    assert data["pending"] is True and data["status"] == "running"
+    assert data["jobs"][0]["id"] == job["id"] and data["clips"] == []
+    assert c.get("/api/v1/projects/never-started").status_code == 404
+
+
 def test_hosted_mode_refuses_local_paths(root: Path, tmp_path: Path) -> None:
     video = tmp_path / "v.mp4"
     video.write_bytes(b"x")

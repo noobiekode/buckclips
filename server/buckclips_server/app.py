@@ -457,13 +457,20 @@ def _router(state: ServerState) -> APIRouter:
 
     @r.get("/projects/{project_id}")
     def get_project(project_id: str, owner: OwnerDep) -> dict[str, Any]:
-        ws = state.project(owner, project_id)
-        data = projects.detail(ws)
+        jobs = state.store.list_jobs(10, project_id, owner)
+        try:
+            data = projects.detail(state.project(owner, project_id))
+        except HTTPException:
+            data = None
         if data is None:
-            raise HTTPException(404, "no such project")
+            # A run that was just started has no folder until its first step
+            # writes one: show it as starting instead of "no such project".
+            if not jobs:
+                raise HTTPException(404, "no such project")
+            data = projects.pending(project_id, jobs[0])
         if not state.opts.allow_local_paths:
             data["source"] = _public_source(data.get("source"))
-        data["jobs"] = [j.public() for j in state.store.list_jobs(10, project_id, owner)]
+        data["jobs"] = [j.public() for j in jobs]
         return data
 
     @r.delete("/projects/{project_id}")
