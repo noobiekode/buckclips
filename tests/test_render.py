@@ -583,6 +583,10 @@ def test_captions_are_burned_in(tmp_path: Path, settings: Settings) -> None:
     if not find_tools().has_libass:
         pytest.skip("ffmpeg without libass")
     video = _moving_box(tmp_path / "box.mp4")
+    # The test video's white box crosses the default (safe-zone) caption height and
+    # would read as text; placement has its own tests, this one checks burning in.
+    captions = settings.captions.model_copy(update={"safe_zone": "none"})
+    settings = settings.model_copy(update={"captions": captions})
     ws = open_project(str(video), settings)
     words = _words(["what", "was", "that"], start=2.0)
     plan = _caption_plan(words, [TimeRange(start=1.0, end=5.0)])
@@ -590,10 +594,11 @@ def test_captions_are_burned_in(tmp_path: Path, settings: Settings) -> None:
     assert clip.captions_burned and ws.path("clips/c/captions.ass").exists()
     out = ws.path(clip.path)
     tools = find_tools()
-    # Where the captions really are: the safe zone (ADR 0033) can move them from
-    # captions.short_position, so read the position from the burned ASS file.
-    ass = ws.path("clips/c/captions.ass").read_text(encoding="utf-8")
-    y = int(re.findall(r"\\pos\(\d+,(\d+)\)", ass)[-1])
+    # Where the captions are, from the ASS itself (output pixels): the safe zone moves
+    # them, so the band can't be a fixed fraction of the height.
+    pos = re.search(r"\\pos\(\d+,(\d+)\)", ws.path("clips/c/captions.ass").read_text())
+    assert pos is not None
+    caption_y = int(pos.group(1))
 
     def caption_band(at: float) -> int:
         raw = subprocess.run(
@@ -602,12 +607,10 @@ def test_captions_are_burned_in(tmp_path: Path, settings: Settings) -> None:
             capture_output=True, check=True,
         ).stdout  # fmt: skip
         frame = np.frombuffer(raw, dtype=np.uint8).reshape(clip.height, clip.width)
-        band = frame[y - 20 : y + 20]
-        # Black pixels: the captions' outline. The test video is grey with a white
-        # square, which can cross the band once the safe zone moves the captions.
-        return int((band < 25).sum())
+        band = frame[caption_y - 20 : caption_y + 20]
+        return int(((band > 230).sum(axis=1) > 0).sum() + (band < 25).sum() // 50)
 
-    assert caption_band(1.6) > 200  # white text with a black outline on the grey frame
+    assert caption_band(1.6) > 5  # white text with a black outline on the grey frame
     assert caption_band(3.9) == 0  # after the last word lingers out: nothing there
 
 
