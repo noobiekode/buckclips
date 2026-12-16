@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AlertChannel, AlertsView, api, Check, LocalModels, LocalTest, ProviderKey, SettingsView } from "@/lib/api";
-import { useLoad } from "@/lib/hooks";
+import { useCopy, useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
 import { Toast, useToast } from "@/components/Toast";
@@ -110,6 +110,7 @@ function LocalSettings() {
     ["#models", "AI models", null],
     ["#captions", "Captions on shorts", null],
     ["#alerts", "Alerts", null],
+    ["#agents", "AI agents (MCP)", null],
     ["#output", "Output", null],
     ["#system", "System check", systemOk == null ? null : systemOk ? "var(--ok)" : "var(--bad)"],
     ["#about", "About", null],
@@ -160,6 +161,7 @@ function LocalSettings() {
           {s && <ModelsPanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <SafeZonePanel settings={s} onSaved={settings.reload} onToast={showToast} />}
           {s && <AlertsPanel onToast={showToast} />}
+          {s && <AgentsPanel />}
           {s && <OutputPanel s={s} />}
           <SystemPanel checks={doctor.data?.checks ?? null} error={doctor.error} onRefresh={async () => doctor.setData(await api.doctor(true))} />
           <div className="panel" id="about">
@@ -690,6 +692,87 @@ function AlertsPanel({ onToast }: { onToast: (m: string, bad?: boolean) => void 
       {data?.channels.map((c) => (
         <AlertRow key={c.id} c={c} enabled={data.keychain} onSaved={(v) => view.setData(v)} onToast={onToast} />
       ))}
+    </div>
+  );
+}
+
+type AgentTab = "code" | "json" | "http";
+
+/** Shell-quote one argument (paths with spaces). */
+function sh(arg: string): string {
+  return /^[\w@%+=:,./-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
+function AgentsPanel() {
+  const view = useLoad(() => api.agents(), []);
+  const [tab, setTab] = useState<AgentTab>("code");
+  const [copy, copied] = useCopy();
+  const a = view.data;
+  if (view.error) return null; // hosted edition: set up in the account instead
+  const envFlags = a ? Object.entries(a.stdio.env).map(([k, v]) => `-e ${sh(`${k}=${v}`)}`).join(" ") : "";
+  const snippets: Record<AgentTab, { label: string; hint: string; text: string }> = {
+    code: {
+      label: "Claude Code",
+      hint: "Run this once in a terminal. Then ask Claude Code to make clips.",
+      text: a ? `claude mcp add buckclips ${envFlags} -- ${[a.stdio.command, ...a.stdio.args].map(sh).join(" ")}` : "",
+    },
+    json: {
+      label: "Claude Desktop · Cursor",
+      hint: "Add to claude_desktop_config.json (Claude Desktop → Settings → Developer → Edit Config) or .cursor/mcp.json, then restart the app.",
+      text: a
+        ? JSON.stringify({ mcpServers: { buckclips: { command: a.stdio.command, args: a.stdio.args, env: a.stdio.env } } }, null, 2)
+        : "",
+    },
+    http: {
+      label: "HTTP",
+      hint: a?.http.enabled
+        ? "This app is serving MCP over HTTP. Any client that speaks Streamable HTTP can connect."
+        : "Start the app with `buckclips serve --mcp` to serve MCP over HTTP too. The command and config above work without it.",
+      text: a ? `claude mcp add --transport http buckclips ${a.http.url}` : "",
+    },
+  };
+  const current = snippets[tab];
+  const prompt = "Make clips from https://www.twitch.tv/videos/… and copy the best two shorts to ~/Desktop/clips";
+  return (
+    <div className="panel" id="agents">
+      <div className="panel-head">
+        <span className="icon-tile">
+          <Icon.Spark />
+        </span>
+        <div className="grow">
+          <h3>AI agents (MCP)</h3>
+          <p>
+            Let Claude, Cursor or another AI agent make, edit and export clips here. They use this computer&apos;s
+            buckclips: same projects, same settings, nothing leaves your machine unless your AI provider needs it.
+          </p>
+        </div>
+      </div>
+      <div className="seg" role="tablist" style={{ marginBottom: 10 }}>
+        {(Object.keys(snippets) as AgentTab[]).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "on" : ""} onClick={() => setTab(t)}>
+            {snippets[t].label}
+          </button>
+        ))}
+      </div>
+      <p className="muted" style={{ margin: "0 0 8px" }}>{current.hint}</p>
+      <div style={{ position: "relative" }}>
+        <pre className="code-block" style={{ whiteSpace: "pre-wrap", wordBreak: "break-all", margin: 0 }}>{current.text || "…"}</pre>
+        <button
+          className={`btn small ${copied === tab ? "done" : ""}`}
+          style={{ position: "absolute", top: 8, right: 8 }}
+          disabled={!current.text}
+          onClick={() => copy(current.text, tab)}
+        >
+          {copied === tab ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <p className="muted" style={{ margin: "12px 0 4px" }}>Then try:</p>
+      <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        <code className="grow" style={{ whiteSpace: "normal" }}>{prompt}</code>
+        <button className={`btn small ${copied === "prompt" ? "done" : ""}`} onClick={() => copy(prompt, "prompt")}>
+          {copied === "prompt" ? "Copied" : "Copy"}
+        </button>
+      </div>
     </div>
   );
 }

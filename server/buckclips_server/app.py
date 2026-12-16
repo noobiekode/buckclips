@@ -19,7 +19,7 @@ import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
-from contextlib import asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -291,6 +291,9 @@ class AppOptions:
     #: A secret every request must carry (the desktop app's per-launch token, ADR
     #: 0031): as the launch cookie, or ``Authorization: Bearer``. None = not needed.
     launch_token: str | None = None
+    #: Serve MCP over Streamable HTTP at ``/mcp`` (``buckclips serve --mcp``), behind
+    #: the same Host/Origin checks. Local server only: its tools see local paths.
+    mcp_http: bool = False
 
 
 async def current_owner(request: Request) -> str:
@@ -568,6 +571,16 @@ def create_app(config_path: Path | None = None, **kwargs: Any) -> Any:
     return build_app(AppOptions(config_path=config_path, **kwargs))
 
 
+def _mcp_server(state: ServerState) -> Any:
+    """The MCP server, sharing this server's projects folder and job queue."""
+    if not state.opts.allow_local_paths:
+        raise ValueError("MCP over HTTP is for the local server (its tools use local paths)")
+    from buckclips_server.mcp_server import Clipper, build_mcp
+
+    clipper = Clipper(state.config_path, root=state.workspace_root, jobs=state.jobs)
+    return build_mcp(state.config_path, clipper=clipper)
+
+
 def build_app(opts: AppOptions) -> FastAPI:
     """Build the app from options (the hosted product's entry point).
 
@@ -583,13 +596,20 @@ def build_app(opts: AppOptions) -> FastAPI:
 
         load_into_environ()
 
+    mcp_server = _mcp_server(state) if opts.mcp_http else None
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         if opts.start_jobs:
             state.jobs.start()
         if state.autopilot is not None and opts.start_jobs:
             state.autopilot.start()
-        yield
+        async with AsyncExitStack() as stack:
+            if mcp_server is not None:
+                # The MCP app is mounted below, so its own lifespan never runs: its
+                # session manager runs here instead.
+                await stack.enter_async_context(mcp_server.session_manager.run())
+            yield
         if state.autopilot is not None:
             await asyncio.to_thread(state.autopilot.shutdown)
         if opts.start_jobs:
@@ -624,6 +644,16 @@ def build_app(opts: AppOptions) -> FastAPI:
     app.add_middleware(
         HostAndOrigin, hosts=opts.hosts or LOCAL_HOSTS, extra_origins=opts.extra_origins
     )
+    if mcp_server is not None:
+        from mcp.server.transport_security import TransportSecuritySettings
+
+        # HostAndOrigin above already guards /mcp (and knows --allow-host names).
+        mcp_app = mcp_server.streamable_http_app(
+            streamable_http_path="/mcp",
+            transport_security=TransportSecuritySettings(enable_dns_rebinding_protection=False),
+        )
+        # Before the UI's catch-all mount, so /mcp reaches MCP.
+        app.router.routes.extend(mcp_app.routes)
 
     ui = opts.ui_dir or find_ui_dir()
     if ui is not None:
@@ -657,8 +687,31 @@ def _router(state: ServerState) -> APIRouter:
                 "upload": True,
                 "autopilot": state.autopilot is not None,
                 "accounts": False,
+                "mcp_http": state.opts.mcp_http,
                 **state.opts.features,
             },
+        }
+
+    @r.get("/agents")
+    def agents(request: Request, _owner: OwnerDep) -> dict[str, Any]:
+        """How an AI agent (Claude Code, Cursor, …) connects to this buckclips over MCP.
+
+        The stdio command is this very Python, so it's right for a checkout and for
+        the desktop app's bundled engine alike; it gets the same projects folder and
+        tools (ffmpeg) through the environment.
+        """
+        import os
+        import sys
+
+        if not state.opts.allow_local_paths:
+            raise HTTPException(404, "MCP for the hosted edition is set up in your account")
+        env = {k: v for k, v in os.environ.items() if k.startswith("BUCKCLIPS_PATHS__")}
+        env["BUCKCLIPS_PATHS__WORKSPACE_ROOT"] = str(state.workspace_root)
+        base = str(request.base_url).rstrip("/")
+        stdio = {"command": sys.executable, "args": ["-m", "buckclips_cli", "mcp"], "env": env}
+        return {
+            "stdio": stdio,
+            "http": {"enabled": state.opts.mcp_http, "url": f"{base}/mcp"},
         }
 
     @r.get("/settings")

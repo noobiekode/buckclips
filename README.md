@@ -130,7 +130,7 @@ For Claude Desktop and Cursor, add this server entry (Claude Desktop: Settings â
 }
 ```
 
-Tools: `make_clips` (a URL or a local file; `clip_length`, `preset` for the game type, `long_cuts`, `language`, `caption_style`; waits and reports progress, or `wait: false` to return at once), `list_projects`, `get_clips` (files, titles, post text, scores and why each was picked), `edit_clip` (new start and end, title, caption, hashtags or caption style, then re-render), `list_caption_styles`, `job_status` and `cancel_job`. A prompt like *"clip the best moments of this stream and make the second clip start 3 seconds earlier"* is a one-liner in your agent.
+Tools: `make_clips` (a URL or a local file; `clip_length`, `preset` for the game type, `long_cuts`, `language`, `caption_style`; waits and reports progress, or `wait: false` to return at once), `list_projects`, `get_clips` (files, titles, post text, scores and why each was picked), `edit_clip` (new start and end, title, caption, hashtags or caption style, then re-render), `export_clip` (copy a clip's files to a folder), `check_setup`, `list_caption_styles`, `job_status`, `cancel_job` and `delete_project`. The easiest setup is **Settings â†’ AI agents (MCP)** in the app: it shows the command and config for this computer with copy buttons. `buckclips serve --mcp` also serves MCP over HTTP at `/mcp`. A prompt like *"clip the best moments of this stream and make the second clip start 3 seconds earlier"* is a one-liner in your agent.
 
 claude.ai and ChatGPT can only reach a server on the internet; a hosted MCP URL with sign-in comes with buckclips Cloud.
 
