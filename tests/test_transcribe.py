@@ -13,6 +13,7 @@ import numpy as np
 import pytest
 
 from buckclips.config import Settings, TranscribeSettings, load_settings
+from buckclips.media import find_tools
 from buckclips.models import MediaFiles, Segment, Transcript, Word
 from buckclips.pipeline import Workspace, read_model, run_pipeline, write_model
 from buckclips.transcribe import TRANSCRIBE, ChunkResult
@@ -167,8 +168,9 @@ def test_mlx_whisper_real_speech(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     subprocess.run(["say", "-o", str(aiff), "No way! That was an insane clutch."], check=True)
     ws = Workspace.open_or_create(tmp_path / "p")
     ws.path("media").mkdir()
+    # The ffmpeg buckclips itself would use, not whichever is first on PATH.
     subprocess.run(
-        ["ffmpeg", "-v", "error", "-i", str(aiff), "-ac", "1", "-ar", "16000",
+        [str(find_tools().ffmpeg), "-v", "error", "-i", str(aiff), "-ac", "1", "-ar", "16000",
          "-c:a", "pcm_s16le", str(ws.path("media/audio.wav"))],
         check=True,
     )  # fmt: skip

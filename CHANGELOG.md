@@ -109,6 +109,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- `buckclips doctor`: with no AI key, the hint now says where to add one (Settings → API keys or `.env`) and offers the free local AI option instead.
 - **Windows:** project files stored paths with backslashes, which broke the clip gallery's video links and staged downloads there; paths are now always written with `/`. ffprobe is found next to `ffmpeg.exe`, and the "ffmpeg not found" message gives the Windows install command. CI now runs the tests on Windows.
 - Hashtags in Hindi and other scripts kept their letters but lost vowel signs ("गेमिंग" became "गमग"); accented Latin letters are now plain ("pokémon" → "pokemon").
 - Long VODs: the full-quality clip ranges are fetched in one yt-dlp call instead of one per clip. Eighteen back-to-back calls made YouTube ask "confirm you're not a bot" after a 50-minute run; now YouTube sees one request.

@@ -56,3 +56,18 @@ def test_old_ytdlp_is_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
     assert doctor.check_ytdlp(date(2026, 11, 20)).status is doctor.CheckStatus.OK
     old = doctor.check_ytdlp(date(2026, 12, 16))
     assert old.status is doctor.CheckStatus.WARN and "51 days old" in old.detail
+
+
+def test_missing_key_hint_offers_free_local_ai() -> None:
+    from buckclips.config import load_settings
+    from buckclips.doctor import check_api_keys
+
+    settings = load_settings(
+        overrides={"models": {"bulk": "anthropic/claude-haiku-5-5"}},
+        user_config=Path("/nonexistent"),
+        environ={},
+        load_dotenv_file=False,
+    )
+    missing = [c for c in check_api_keys(settings, environ={}) if c.name == "API key (anthropic)"]
+    assert missing and missing[0].fix is not None
+    assert "Settings → API keys" in missing[0].fix and "Free local AI" in missing[0].fix
