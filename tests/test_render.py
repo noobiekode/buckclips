@@ -590,6 +590,10 @@ def test_captions_are_burned_in(tmp_path: Path, settings: Settings) -> None:
     assert clip.captions_burned and ws.path("clips/c/captions.ass").exists()
     out = ws.path(clip.path)
     tools = find_tools()
+    # Where the captions really are: the safe zone (ADR 0033) can move them from
+    # captions.short_position, so read the position from the burned ASS file.
+    ass = ws.path("clips/c/captions.ass").read_text(encoding="utf-8")
+    y = int(re.findall(r"\\pos\(\d+,(\d+)\)", ass)[-1])
 
     def caption_band(at: float) -> int:
         raw = subprocess.run(
@@ -598,11 +602,12 @@ def test_captions_are_burned_in(tmp_path: Path, settings: Settings) -> None:
             capture_output=True, check=True,
         ).stdout  # fmt: skip
         frame = np.frombuffer(raw, dtype=np.uint8).reshape(clip.height, clip.width)
-        y = int(clip.height * 0.70)
         band = frame[y - 20 : y + 20]
-        return int(((band > 230).sum(axis=1) > 0).sum() + (band < 25).sum() // 50)
+        # Black pixels: the captions' outline. The test video is grey with a white
+        # square, which can cross the band once the safe zone moves the captions.
+        return int((band < 25).sum())
 
-    assert caption_band(1.6) > 5  # white text with a black outline on the grey frame
+    assert caption_band(1.6) > 200  # white text with a black outline on the grey frame
     assert caption_band(3.9) == 0  # after the last word lingers out: nothing there
 
 
