@@ -28,7 +28,15 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
 
 import buckclips
-from buckclips.autopilot import Video, Watch, WatchStore, feed_urls, new_watch_id
+from buckclips.autopilot import (
+    LiveNow,
+    Video,
+    Watch,
+    WatchStore,
+    feed_urls,
+    live_url,
+    new_watch_id,
+)
 from buckclips.config import CaptionStyleName, Settings, load_settings
 from buckclips.ingest.errors import IngestError
 from buckclips.pipeline import Workspace
@@ -177,12 +185,14 @@ class WatchCreate(BaseModel):
     options: WatchOptions = Field(default_factory=WatchOptions)
     every_min: int = Field(30, ge=10, le=24 * 60, description="Minutes between checks.")
     backfill: int = Field(0, ge=0, le=3, description="Also clip this many of the newest now.")
+    live: bool = Field(False, description="Start a live session when the channel goes live.")
 
 
 class WatchUpdate(BaseModel):
     enabled: bool | None = None
     every_min: int | None = Field(None, ge=10, le=24 * 60)
     options: WatchOptions | None = None
+    live: bool | None = None
 
 
 class PlanEdit(BaseModel):
@@ -333,7 +343,12 @@ class ServerState:
         self.autopilot: AutopilotScheduler | None = None
         if opts.allow_autopilot:
             watches = WatchStore(self.workspace_root / ".buckclips" / "autopilot.json")
-            self.autopilot = AutopilotScheduler(watches, self.settings, self._autopilot_run)
+            self.autopilot = AutopilotScheduler(
+                watches,
+                self.settings,
+                self._autopilot_run,
+                start_live=self._autopilot_live if opts.allow_live else None,
+            )
 
     def _autopilot_run(self, watch: Watch, video: Video) -> tuple[str | None, str | None]:
         """Queue a run for a new video of a watched channel: (project id, job id)."""
@@ -343,6 +358,17 @@ class ServerState:
         except HTTPException as exc:
             raise RuntimeError(str(exc.detail)) from exc
         return out.get("project"), out.get("id")
+
+    def _autopilot_live(self, watch: Watch, stream: LiveNow) -> tuple[str | None, str | None]:
+        """Start a live session for a watched channel that just went live: (None, job id).
+
+        The session's project is made by the job once recording starts.
+        """
+        active = self.store.list_jobs(20, None, watch.owner, active_only=True)
+        if any(j.kind == "live" for j in active):
+            raise RuntimeError("another live session is already recording")
+        job = self.jobs.submit("live", LiveRequest(url=stream.url).model_dump(), None, watch.owner)
+        return None, job.id
 
     @property
     def store(self) -> JobStore:
@@ -906,6 +932,14 @@ def _router(state: ServerState) -> APIRouter:
             raise HTTPException(404, "no such watch")
         return watch
 
+    def _check_live_ok(url: str) -> None:
+        if not _pilot().live_enabled:
+            raise HTTPException(403, "Live sessions aren't available here.")
+        if live_url(url) is None:
+            raise HTTPException(
+                422, "Only YouTube and Twitch channels can start live sessions by themselves."
+            )
+
     def _check_options(options: WatchOptions) -> dict[str, Any]:
         if options.preset is not None:
             from buckclips.actions import detect_presets
@@ -931,6 +965,8 @@ def _router(state: ServerState) -> APIRouter:
         for existing in pilot.store.list(owner):
             if feed_urls(existing.url) == feeds:
                 raise HTTPException(409, "You're already watching this channel.")
+        if body.live:
+            _check_live_ok(url)
         watch = Watch(
             id=new_watch_id(),
             owner=owner,
@@ -938,6 +974,7 @@ def _router(state: ServerState) -> APIRouter:
             options=_check_options(body.options),
             every_min=body.every_min,
             backfill=body.backfill,
+            live=body.live,
             created_at=time.strftime("%Y-%m-%dT%H:%M:%S+00:00", time.gmtime()),
         )
         pilot.store.add(watch)
@@ -947,8 +984,10 @@ def _router(state: ServerState) -> APIRouter:
 
     @r.put("/autopilot/{watch_id}")
     def update_watch(watch_id: str, body: WatchUpdate, owner: OwnerDep) -> dict[str, Any]:
-        _watch(owner, watch_id)
+        current = _watch(owner, watch_id)
         options = _check_options(body.options) if body.options is not None else None
+        if body.live:
+            _check_live_ok(current.url)
 
         def change(w: Watch) -> None:
             if body.enabled is not None:
@@ -957,6 +996,9 @@ def _router(state: ServerState) -> APIRouter:
                 w.every_min = body.every_min
             if options is not None:
                 w.options = options
+            if body.live is not None:
+                w.live = body.live
+                w.live_error = None
 
         updated = _pilot().store.update(owner, watch_id, change)
         if updated is None:

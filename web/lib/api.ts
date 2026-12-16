@@ -313,9 +313,9 @@ export const api = {
   live: (body: LiveOptions) => post<Job>("/live", body),
   cancel: (jobId: string) => post<Job>(`/jobs/${jobId}/cancel`),
   watches: () => request<{ watches: Watch[] }>("/autopilot"),
-  addWatch: (body: { url: string; options?: WatchOptions; every_min?: number; backfill?: number }) =>
+  addWatch: (body: { url: string; options?: WatchOptions; every_min?: number; backfill?: number; live?: boolean }) =>
     post<Watch>("/autopilot", body),
-  updateWatch: (id: string, body: { enabled?: boolean; every_min?: number; options?: WatchOptions }) =>
+  updateWatch: (id: string, body: { enabled?: boolean; every_min?: number; options?: WatchOptions; live?: boolean }) =>
     request<Watch>(`/autopilot/${id}`, { method: "PUT", body: JSON.stringify(body) }),
   deleteWatch: (id: string) => request<{ deleted: string }>(`/autopilot/${id}`, { method: "DELETE" }),
   checkWatch: (id: string) => post<Watch>(`/autopilot/${id}/check`),
@@ -415,6 +415,8 @@ export interface Clipped {
   at: string;
   project: string | null;
   job: string | null;
+  /** "live" when Autopilot started a live session for this stream. */
+  kind?: "video" | "live";
 }
 
 /** A channel Autopilot watches (newest clipped video first in `history`). */
@@ -433,6 +435,10 @@ export interface Watch {
   last_hint: string | null;
   next_check_at: string | null;
   history: Clipped[];
+  /** Start a live session by itself when the channel goes live. */
+  live: boolean;
+  live_checked_at: string | null;
+  live_error: string | null;
 }
 
 export interface LiveOptions {
