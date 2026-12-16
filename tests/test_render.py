@@ -34,7 +34,14 @@ from buckclips.models import (
 from buckclips.pipeline import read_model, run_pipeline, write_model
 from buckclips.project import open_project
 from buckclips.render import PLAN, RENDER, motion_track, render_plan
-from buckclips.render.captions import STYLES, TimedWord, build_ass, output_words, paginate
+from buckclips.render.captions import (
+    SAFE_ZONES,
+    STYLES,
+    TimedWord,
+    build_ass,
+    output_words,
+    paginate,
+)
 from buckclips.render.graph import (
     SourceFacts,
     output_spec,
@@ -418,7 +425,7 @@ def test_paginate_breaks_on_size_pause_and_sentence() -> None:
 
 
 def test_ass_highlights_each_word_without_gaps() -> None:
-    cs = _captions(short_max_chars=30, long_max_chars=40)
+    cs = _captions(short_max_chars=30, long_max_chars=40, safe_zone="none")
     plan = _caption_plan(
         _words(["what", "was", "that", "{\\b1}hack"]), [TimeRange(start=9, end=13)]
     )
@@ -466,7 +473,7 @@ def test_every_caption_style_builds(name: str) -> None:
 
 
 def test_word_box_sits_on_a_layer_above_the_page() -> None:
-    cs = _captions(style="punch")
+    cs = _captions(style="punch", safe_zone="none")
     plan = _caption_plan(_words(["no", "way", "bro"]), [TimeRange(start=9, end=12)])
     ass = build_ass(plan, 1080, 1920, cs)
     assert ass is not None and "Style: WordBox," in ass
@@ -486,6 +493,83 @@ def test_neon_glows_and_recolours_the_active_outline() -> None:
     plan = _caption_plan(_words(["no", "way"]), [TimeRange(start=9, end=12)])
     ass = build_ass(plan, 1080, 1920, cs)
     assert ass is not None and "\\blur" in ass and "\\3c&H00FF00D6" in ass
+
+
+def _pos(line: str) -> tuple[int, int]:
+    m = re.search(r"\\pos\((\d+),(\d+)\)", line)
+    assert m is not None, line
+    return int(m.group(1)), int(m.group(2))
+
+
+def _style_margins(ass: str, name: str) -> tuple[int, int]:
+    """MarginL and MarginR of an ASS style line."""
+    fields = next(ln for ln in ass.splitlines() if ln.startswith(f"Style: {name},")).split(",")
+    return int(fields[19]), int(fields[20])
+
+
+def test_all_safe_zone_covers_every_platform() -> None:
+    every = SAFE_ZONES["all"]
+    for name, zone in SAFE_ZONES.items():
+        for edge in ("top", "bottom", "left", "right"):
+            assert 0 <= getattr(zone, edge) <= getattr(every, edge) < 0.5, (name, edge)
+    from typing import get_args
+
+    field = CaptionSettings.model_fields["safe_zone"].annotation
+    assert set(get_args(field)) == set(SAFE_ZONES)
+
+
+@pytest.mark.parametrize("zone_name", ["all", "tiktok", "shorts", "reels"])
+@pytest.mark.parametrize("wanted", [0.12, 0.70, 0.95])
+def test_short_captions_stay_inside_the_safe_zone(zone_name: str, wanted: float) -> None:
+    w, h = 1080, 1920
+    zone = SAFE_ZONES[zone_name]
+    cs = _captions(safe_zone=zone_name, short_position=wanted)
+    ass = build_ass(
+        _caption_plan(_words(["no", "way", "bro"]), [TimeRange(start=9, end=12)]), w, h, cs
+    )
+    assert ass is not None
+    x, y = _pos(next(ln for ln in ass.splitlines() if ln.startswith("Dialogue: 0,")))
+    size = round(STYLES["bold"].size * h)
+    # The whole block (up to two lines) fits between the covered top and bottom.
+    assert zone.top * h <= y - size * 1.2 and y + size * 1.2 <= (1 - zone.bottom) * h
+    # Wrapping stops short of the buttons on the right; the text is centred between.
+    left, right = _style_margins(ass, "Main")
+    assert left >= zone.left * w - 1 and right >= zone.right * w - 1
+    assert x == (left + w - right) // 2
+
+
+def test_position_inside_the_zone_is_kept() -> None:
+    cs = _captions(safe_zone="tiktok", short_position=0.6)
+    ass = build_ass(_caption_plan(_words(["gg"]), [TimeRange(start=9, end=12)]), 1080, 1920, cs)
+    assert ass is not None and _pos(ass.splitlines()[-1])[1] == round(1920 * 0.6)
+
+
+def test_no_safe_zone_keeps_the_old_placement() -> None:
+    cs = _captions(safe_zone="none")
+    ass = build_ass(_caption_plan(_words(["gg"]), [TimeRange(start=9, end=12)]), 1080, 1920, cs)
+    assert ass is not None and "\\pos(540,1344)" in ass
+
+
+def test_hook_stays_below_the_apps_header() -> None:
+    cs = _captions(safe_zone="all")
+    plan = _caption_plan(_words(["gg"]), [TimeRange(start=9, end=12)]).model_copy(
+        update={"hook": "Watch this"}
+    )
+    ass = build_ass(plan, 1080, 1920, cs)
+    assert ass is not None
+    hook = next(ln for ln in ass.splitlines() if ",Hook," in ln)
+    x, y = _pos(hook)
+    assert y >= SAFE_ZONES["all"].top * 1920
+    left, right = _style_margins(ass, "Hook")
+    assert right >= SAFE_ZONES["all"].right * 1080 - 1 and x == (left + 1080 - right) // 2
+
+
+def test_long_clips_ignore_the_safe_zone() -> None:
+    cs = _captions(safe_zone="all")
+    plan = _caption_plan(_words(["gg"]), [TimeRange(start=9, end=12)], fmt=ClipFormat.LONG_16X9)
+    ass = build_ass(plan, 1920, 1080, cs)
+    assert ass is not None and _style_margins(ass, "Main") == (115, 115)
+    assert "\\pos(" not in ass.split("[Events]")[1]
 
 
 def test_no_words_means_no_caption_file() -> None:

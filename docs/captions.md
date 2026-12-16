@@ -33,7 +33,28 @@ The previews in the app are real frames from the caption renderer. After changin
 | `captions.short_max_words` / `short_max_chars` | 3 / 14 | Most words / characters on screen at once in shorts |
 | `captions.long_max_words` / `long_max_chars` | 7 / 36 | The same for long clips |
 | `captions.pause_break_s` | 0.6 | A pause this long starts a new caption page |
-| `captions.short_position` | 0.70 | Vertical centre of captions on shorts (0 = top, 1 = bottom) |
+| `captions.short_position` | 0.70 | Vertical centre of captions on shorts (0 = top, 1 = bottom); moved into the safe zone when outside it |
+| `captions.safe_zone` | `all` | Keep shorts' captions and hook clear of an app's buttons and text: `all`, `tiktok`, `shorts`, `reels` or `none` (see below) |
+
+## Safe zones
+
+TikTok, YouTube Shorts and Instagram Reels draw their own buttons, channel name and description over a short. Text under them can't be read. `captions.safe_zone` keeps the captions and the hook line out of those parts ([ADR 0033](decisions/0033-caption-safe-zones.md)):
+
+| Value | Covered top / bottom / left / right (of a 1080×1920 frame) | Source |
+|---|---|---|
+| `all` (default) | 15 % / 35 % / 6 % / 18 % | The largest of the three below |
+| `tiktok` | 108 / 320 / 60 / 120 px | Third-party templates (TikTok publishes none) |
+| `shorts` | 288 / 672 / 48 / 192 px | Google's Shorts safe zone |
+| `reels` | 14 % / 35 % / 6 % / 6 % | Meta's Reels guidance |
+| `none` | nothing | Captions where `short_position` says, centred |
+
+What it changes, on shorts only:
+
+- **Height:** a caption block (up to two lines) is moved up or down until it fits between the covered top and bottom. With `all`, the default `short_position` of 0.70 lands at about 0.58. A position already inside the zone isn't touched.
+- **Sides:** lines wrap before the right-hand buttons, and the text is centred between the margins, so it sits slightly left of the frame's centre.
+- **Hook:** never above the covered top.
+
+Google's and Meta's figures are drawn for ads, whose buttons are a little larger, so they err on the safe side. If you only post to TikTok, `safe_zone = "tiktok"` keeps captions lower (0.70 fits there). Long 16:9 clips are not affected.
 
 ## Hindi and Hinglish (script)
 

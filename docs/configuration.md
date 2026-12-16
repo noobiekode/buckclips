@@ -167,7 +167,8 @@ max_usd_per_run = 0.50
 | `long_max_words` | `7` | `BUCKCLIPS_CAPTIONS__LONG_MAX_WORDS` | Most words on screen at once (long clips). |
 | `long_max_chars` | `36` | `BUCKCLIPS_CAPTIONS__LONG_MAX_CHARS` | Most characters at once (long clips). |
 | `pause_break_s` | `0.6` | `BUCKCLIPS_CAPTIONS__PAUSE_BREAK_S` | A pause this long starts a new page. |
-| `short_position` | `0.7` | `BUCKCLIPS_CAPTIONS__SHORT_POSITION` | Vertical centre of captions on shorts (fraction). |
+| `short_position` | `0.7` | `BUCKCLIPS_CAPTIONS__SHORT_POSITION` | Vertical centre of captions on shorts (fraction); moved into the safe zone if it falls outside. |
+| `safe_zone` | `"all"` | `BUCKCLIPS_CAPTIONS__SAFE_ZONE` | Keep captions and the hook clear of this platform's buttons and text on shorts (all = clear of every one). |
 | `hook_s` | `3.0` | `BUCKCLIPS_CAPTIONS__HOOK_S` | Show the clip's hook line at the top of shorts for this many seconds (0 = off). |
 
 ## `[package]`
