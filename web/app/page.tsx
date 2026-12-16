@@ -5,14 +5,15 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { api, CAPTION_STYLES, PRESET_LABELS, RunOptions, uploadFile } from "@/lib/api";
 import { CaptionStyles } from "@/components/CaptionStyles";
-import { useLoad } from "@/lib/hooks";
+import { useJobs, useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
+import { ProjectCard } from "@/components/ProjectCard";
 import { Toast, useToast } from "@/components/Toast";
 
-const STEPS = ["Video", "Clips", "Captions", "Review"] as const;
+type Length = NonNullable<RunOptions["clip_length"]>;
 
-const LENGTHS: { id: RunOptions["clip_length"]; label: string; hint: string }[] = [
+const LENGTHS: { id: Length; label: string; hint: string }[] = [
   { id: "auto", label: "Auto", hint: "Whatever the moment needs" },
   { id: "short", label: "Short", hint: "Under 35 s" },
   { id: "medium", label: "Medium", hint: "30–60 s" },
@@ -31,19 +32,69 @@ const LANGUAGES: [string, string][] = [
   ["ko", "Korean"],
 ];
 
-/** Create: a short wizard from a long video to a queued clipping run. */
+/** The moments each stream type is tuned to catch, in one line. */
+const KIND_HINTS: Record<string, string> = {
+  default: "Clutches, screams and chat going off",
+  fps: "Kills, clutches and fast fights",
+  moba: "Team fights, steals and comebacks",
+  horror: "Jump scares and screams",
+  chatting: "Funny lines and hot takes",
+};
+
+/** Short names for the stream-type tabs; the strip under the box shows the full name. */
+const TAB_LABELS: Record<string, string> = {
+  default: "Any game",
+  fps: "Shooter",
+  moba: "MOBA",
+  horror: "Horror",
+  chatting: "Just chatting",
+};
+
+/** The detection signals the meter shows, in order: key, short label, what it is. */
+const SIGNALS: [string, string, string][] = [
+  ["audio.loudness", "Loud", "Loud moments"],
+  ["audio.onset", "Bangs", "Sudden sounds: gunfire, hits, jump scares"],
+  ["audio.voice", "Voice", "Excited voices: shouts and screams"],
+  ["video.motion", "Motion", "Fast movement on screen"],
+  ["video.cuts", "Cuts", "Scene changes: kill-cams and replays"],
+  ["transcript.cues", "Words", "What is said: reactions and punchlines"],
+  ["chat.velocity", "Chat", "Chat speeding up"],
+  ["chat.hype", "Hype", "Emotes and reactions in chat"],
+  ["external.viewer_clips", "Fans", "Moments viewers already clipped"],
+  ["external.heatmap", "Replay", "YouTube's most replayed parts"],
+];
+/** The heaviest weight a built-in stream type gives a signal; full height on the meter. */
+const WEIGHT_MAX = 1.5;
+
+const PRESET_ORDER = ["default", "fps", "moba", "horror", "chatting"];
+
+/** Known stream types in a fixed order (games first), then any custom ones. */
+function orderPresets(presets: string[]): string[] {
+  const rank = (p: string) => (PRESET_ORDER.includes(p) ? PRESET_ORDER.indexOf(p) : PRESET_ORDER.length);
+  return [...presets].sort((a, b) => rank(a) - rank(b));
+}
+
+function greeting(): string {
+  const h = new Date().getHours();
+  return h < 5 ? "Up late?" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
+}
+
+type Cat = "length" | "captions" | "extras" | "language";
+
+/** Create: pick a stream type on the tabs, paste a long video, generate. Options live in one popover. */
 export default function Create() {
   const router = useRouter();
-  const { health } = useSession();
+  const { health, me } = useSession();
   const settings = useLoad(() => api.settings(), []);
+  const projects = useLoad(() => api.projects(), []);
+  const jobs = useJobs();
   const s = settings.data;
   const [toast, showToast] = useToast();
-  const [step, setStep] = useState(0);
   const [source, setSource] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [upload, setUpload] = useState<{ pct: number; abort: () => void } | null>(null);
   const [over, setOver] = useState(false);
-  const [length, setLength] = useState<RunOptions["clip_length"]>("auto");
+  const [length, setLength] = useState<Length>("auto");
   const [preset, setPreset] = useState("default");
   const [style, setStyle] = useState("");
   const [captions, setCaptions] = useState(true);
@@ -51,14 +102,33 @@ export default function Create() {
   const [llm, setLlm] = useState(true);
   const [language, setLanguage] = useState("");
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState<Cat | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const composer = useRef<HTMLDivElement>(null);
   const localPaths = health?.features.local_paths ?? true;
   const hasVideo = !!file || !!source.trim();
+  const [hello, setHello] = useState("Hello");
 
+  useEffect(() => setHello(greeting()), []);
   useEffect(() => {
     if (s?.detect.preset) setPreset(s.detect.preset);
     if (s?.captions.style) setStyle((v) => v || s.captions.style);
   }, [s?.detect.preset, s?.captions.style]);
+
+  // Close the options popover on a click outside the composer or on Escape.
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (composer.current && !composer.current.contains(e.target as Node)) setOpen(null);
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null);
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
 
   function pickFile(f: File | undefined | null) {
     if (!f) return;
@@ -71,8 +141,9 @@ export default function Create() {
   }
 
   async function generate() {
-    if (!hasVideo) return;
+    if (!hasVideo || busy) return;
     setBusy(true);
+    setOpen(null);
     try {
       let src = source.trim();
       if (file) {
@@ -100,48 +171,44 @@ export default function Create() {
     }
   }
 
-  // ⌘↵ / Ctrl+↵ generates from any step once there is a video.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && hasVideo && !busy) generate();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
+  const styleName = captions ? (CAPTION_STYLES.find((c) => c.id === style)?.name ?? "Default") : "No";
+  const summary = [
+    `${LENGTHS.find((l) => l.id === length)?.label} length`,
+    `${styleName} captions`,
+    longCuts ? "Long cuts" : null,
+    language ? LANGUAGES.find(([v]) => v === language)?.[1] : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  // What the chosen stream type listens for (its real detection weights).
+  const weights = s?.preset_weights?.[preset];
+  const meter = weights ? SIGNALS.filter(([key]) => key in weights) : [];
+  const recent = (projects.data?.projects ?? []).slice(0, 4);
+  const active = jobs.filter((j) => j.status === "running" || j.status === "queued");
+  const name = me?.name?.split(" ")[0];
 
-  const next = () => (step < STEPS.length - 1 ? setStep(step + 1) : generate());
+  const cats: { id: Cat; label: string; value: string; icon: (p: { className?: string }) => React.ReactElement }[] = [
+    { id: "length", label: "Clip length", value: LENGTHS.find((l) => l.id === length)?.label ?? "Auto", icon: Icon.Clock },
+    { id: "captions", label: "Captions", value: styleName, icon: Icon.Captions },
+    { id: "extras", label: "Extras", value: [longCuts && "Long cuts", llm && "AI"].filter(Boolean).join(", ") || "Off", icon: Icon.Wand },
+    { id: "language", label: "Language", value: LANGUAGES.find(([v]) => v === language)?.[1] ?? "Auto", icon: Icon.Globe },
+  ];
 
   return (
-    <div style={{ maxWidth: 820, margin: "0 auto" }}>
-      <div className="page-head">
-        <div className="grow">
-          <div className="eyebrow">Studio</div>
-          <h1>Create clips</h1>
-          <p className="desc">
-            Pick a long video and a few options. buckclips listens to the audio, reads the chat and watches the action to find
-            the moments worth posting, then cuts captioned 9:16 Shorts and long cuts.
-          </p>
+    <div className="create-page">
+      <div className="hero">
+        <div className="eyebrow">
+          {hello}
+          {name ? `, ${name}` : ""} · free, local, no limits
         </div>
-      </div>
-
-      <div className="stepper">
-        {STEPS.map((name, i) => (
-          <span key={name} style={{ display: "contents" }}>
-            {i > 0 && <span className="line" />}
-            <button
-              className={`step ${i === step ? "on" : i < step ? "done" : ""}`}
-              disabled={i > 0 && !hasVideo}
-              onClick={() => setStep(i)}
-            >
-              <span className="n">{i < step ? "✓" : i + 1}</span>
-              {name}
-            </button>
-          </span>
-        ))}
+        <h1>
+          Turn long streams into <span className="mark">clips people share.</span>
+        </h1>
+        <p>Drop in a stream or video. buckclips finds the moments, frames them and writes the captions.</p>
       </div>
 
       {s && !s.llm_ready && !health?.features.accounts && (
-        <div className="notice warn row" style={{ marginBottom: 12 }}>
+        <div className="notice warn row" style={{ marginBottom: 14 }}>
           <span className="grow">
             <b>No AI key yet.</b> Clips are still found from audio, video and chat, with simpler titles.
           </span>
@@ -151,8 +218,26 @@ export default function Create() {
         </div>
       )}
 
+      <div className="kind-tabs" role="radiogroup" aria-label="What are you clipping?">
+        {orderPresets(s?.presets ?? PRESET_ORDER).map((p) => (
+          <button
+            key={p}
+            role="radio"
+            aria-checked={preset === p}
+            data-kind={p}
+            className={`kind-tab ${preset === p ? "on" : ""}`}
+            title={`${PRESET_LABELS[p] ?? p}: ${(KIND_HINTS[p] ?? "its own mix of signals").toLowerCase()}`}
+            onClick={() => setPreset(p)}
+          >
+            <i aria-hidden />
+            <span className="ellipsis">{TAB_LABELS[p] ?? PRESET_LABELS[p] ?? p}</span>
+          </button>
+        ))}
+      </div>
       <div
-        className="panel create"
+        ref={composer}
+        className={`composer ${over ? "over" : ""}`}
+        data-kind={preset}
         onDragOver={(e) => {
           e.preventDefault();
           setOver(true);
@@ -162,192 +247,123 @@ export default function Create() {
           e.preventDefault();
           setOver(false);
           pickFile(e.dataTransfer.files?.[0]);
-          setStep(0);
         }}
       >
-        {step === 0 && (
-          <>
-            <div className="panel-head">
-              <div className="grow">
-                <h3>Choose a video</h3>
-                <p>
-                  A YouTube, Twitch or Kick link{localPaths ? ", a file on this computer" : ""}, or upload one. Streams of several
-                  hours are fine.
-                </p>
-              </div>
-            </div>
-            <div className={`tile dropzone ${over ? "on" : ""}`}>
-              <span className="icon-tile">
-                <Icon.Upload />
-              </span>
-              <div className="grow">
-                <b>{file ? file.name : "Add a long video"}</b>
-                <div className="small faint">
-                  {file ? `${(file.size / 1024 ** 2).toFixed(0)} MB, uploads when you generate` : "Drop a video file here, or paste a link below."}
-                </div>
-                {!file && (
-                  <div className="source-chips">
-                    <span className="chip">YouTube</span>
-                    <span className="chip">Twitch VODs</span>
-                    <span className="chip">Kick</span>
-                    <span className="chip">MP4 · MKV · MOV</span>
-                  </div>
-                )}
-              </div>
-              {file && (
-                <button className="btn small ghost" onClick={() => setFile(null)}>
-                  Remove
+        {open && (
+          <div className="popover" role="dialog" aria-label="Clip options">
+            <div className="cats">
+              {cats.map((c) => (
+                <button key={c.id} className={open === c.id ? "on" : ""} onClick={() => setOpen(c.id)}>
+                  <c.icon />
+                  <span>
+                    <b>{c.label}</b>
+                    <span>{c.value}</span>
+                  </span>
                 </button>
+              ))}
+            </div>
+            <div className="pane">
+              {open === "length" && (
+                <>
+                  <h4>Clip length</h4>
+                  <p className="sub">How long each vertical Short should be.</p>
+                  <div className="options" role="radiogroup">
+                    {LENGTHS.map((l) => (
+                      <button
+                        key={l.id}
+                        role="radio"
+                        aria-checked={length === l.id}
+                        className={`tile hover option ${length === l.id ? "on" : ""}`}
+                        onClick={() => setLength(l.id)}
+                      >
+                        <b>{l.label}</b>
+                        <span>{l.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                </>
+              )}
+              {open === "captions" && (
+                <>
+                  <div className="row nowrap" style={{ marginBottom: 12 }}>
+                    <div className="grow">
+                      <h4>Captions</h4>
+                      <p className="sub" style={{ margin: 0 }}>
+                        Word-by-word captions burned into every Short. You can change them per clip later.
+                      </p>
+                    </div>
+                    <button className={`toggle ${captions ? "on" : ""}`} role="switch" aria-checked={captions} aria-label="Captions" onClick={() => setCaptions((v) => !v)} />
+                  </div>
+                  <div style={{ opacity: captions ? 1 : 0.4, pointerEvents: captions ? undefined : "none" }}>
+                    <CaptionStyles value={style} onChange={setStyle} />
+                  </div>
+                </>
+              )}
+              {open === "extras" && (
+                <>
+                  <h4>Extras</h4>
+                  <p className="sub">What else buckclips makes and uses.</p>
+                  <div className="setting-row tile">
+                    <div className="grow">
+                      <b>Long cuts</b>
+                      <span>Also make 5–10 minute 16:9 highlights for YouTube.</span>
+                    </div>
+                    <button className={`toggle ${longCuts ? "on" : ""}`} role="switch" aria-checked={longCuts} aria-label="Long cuts" onClick={() => setLongCuts((v) => !v)} />
+                  </div>
+                  <div className="setting-row tile">
+                    <div className="grow">
+                      <b>AI ranking</b>
+                      <span>
+                        {s?.llm_ready
+                          ? `${s.models.rank.model.split("/").pop()} compares the moments, picks the best and writes titles (cap $${s.cost.max_usd_per_run.toFixed(2)} a run).`
+                          : "Needs an AI key in Settings; without one, signals alone pick the clips."}
+                      </span>
+                    </div>
+                    <button className={`toggle ${llm ? "on" : ""}`} role="switch" aria-checked={llm} aria-label="AI ranking" onClick={() => setLlm((v) => !v)} />
+                  </div>
+                </>
+              )}
+              {open === "language" && (
+                <>
+                  <h4>Spoken language</h4>
+                  <p className="sub">Set it if detection gets it wrong, for example Hinglish.</p>
+                  <select className="input" style={{ maxWidth: 280 }} value={language} onChange={(e) => setLanguage(e.target.value)}>
+                    {LANGUAGES.map(([v, l]) => (
+                      <option key={v} value={v}>
+                        {l}
+                      </option>
+                    ))}
+                  </select>
+                </>
               )}
             </div>
-            {!file && (
-              <div className="drop">
-                <span className="ico">
-                  <Icon.Link />
-                </span>
-                <input
-                  className="link"
-                  autoFocus
-                  placeholder={localPaths ? "YouTube, Twitch or Kick link, or a file path" : "YouTube, Twitch or Kick link"}
-                  value={source}
-                  onChange={(e) => setSource(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && !e.metaKey && !e.ctrlKey && source.trim()) setStep(1);
-                  }}
-                />
-                <input ref={fileInput} type="file" accept="video/*" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
-                <button className="btn" onClick={() => fileInput.current?.click()}>
-                  <Icon.Upload className="" /> Browse
-                </button>
-              </div>
-            )}
-            <div className="setting-row tile" style={{ marginTop: 12 }}>
-              <div className="grow">
-                <b>Spoken language</b>
-                <span>Set it if detection gets it wrong (e.g. Hinglish).</span>
-              </div>
-              <select className="input" style={{ width: 200 }} value={language} onChange={(e) => setLanguage(e.target.value)}>
-                {LANGUAGES.map(([v, l]) => (
-                  <option key={v} value={v}>
-                    {l}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
+          </div>
         )}
 
-        {step === 1 && (
-          <>
-            <div className="panel-head">
-              <div className="grow">
-                <h3>Clips</h3>
-                <p>How long each Short should be, and what kind of stream this is.</p>
-              </div>
+        <div className="line-in">
+          <span className="ico">
+            <Icon.Link />
+          </span>
+          {file ? (
+            <div className="file">
+              <span className="ellipsis grow">{file.name}</span>
+              <span className="small faint">{(file.size / 1024 ** 2).toFixed(0)} MB</span>
+              <button className="btn small ghost" onClick={() => setFile(null)}>
+                Remove
+              </button>
             </div>
-            <span className="pref-label">Clip length</span>
-            <div className="options" role="radiogroup">
-              {LENGTHS.map((l) => (
-                <button
-                  key={l.id}
-                  role="radio"
-                  aria-checked={length === l.id}
-                  className={`tile hover option ${length === l.id ? "on" : ""}`}
-                  onClick={() => setLength(l.id)}
-                >
-                  <b>{l.label}</b>
-                  <span>{l.hint}</span>
-                </button>
-              ))}
-            </div>
-            <span className="pref-label" style={{ marginTop: 18 }}>
-              Stream type
-            </span>
-            <div className="options" role="radiogroup">
-              {(s?.presets ?? ["default"]).map((p) => (
-                <button
-                  key={p}
-                  role="radio"
-                  aria-checked={preset === p}
-                  className={`tile hover option ${preset === p ? "on" : ""}`}
-                  onClick={() => setPreset(p)}
-                >
-                  <b>{PRESET_LABELS[p] ?? p}</b>
-                </button>
-              ))}
-            </div>
-            <div style={{ marginTop: 18 }}>
-              <div className="setting-row tile">
-                <div className="grow">
-                  <b>Long cuts</b>
-                  <span>Also make 5–10 minute 16:9 highlights for YouTube.</span>
-                </div>
-                <button className={`toggle ${longCuts ? "on" : ""}`} role="switch" aria-checked={longCuts} onClick={() => setLongCuts((v) => !v)} />
-              </div>
-              <div className="setting-row tile">
-                <div className="grow">
-                  <b>AI ranking</b>
-                  <span>
-                    {s?.llm_ready
-                      ? "An AI model compares the candidates, picks the best and writes titles."
-                      : "Needs an AI key in Settings; without one, signals alone pick the clips."}
-                  </span>
-                </div>
-                <button className={`toggle ${llm ? "on" : ""}`} role="switch" aria-checked={llm} onClick={() => setLlm((v) => !v)} />
-              </div>
-            </div>
-          </>
-        )}
-
-        {step === 2 && (
-          <>
-            <div className="panel-head">
-              <div className="grow">
-                <h3>Captions</h3>
-                <p>Word-by-word captions burned into every Short. You can change the style per clip later.</p>
-              </div>
-              <button className={`toggle ${captions ? "on" : ""}`} role="switch" aria-checked={captions} onClick={() => setCaptions((v) => !v)} />
-            </div>
-            <div style={{ opacity: captions ? 1 : 0.4, pointerEvents: captions ? undefined : "none" }}>
-              <CaptionStyles value={style} onChange={setStyle} />
-            </div>
-          </>
-        )}
-
-        {step === 3 && (
-          <>
-            <div className="panel-head">
-              <div className="grow">
-                <h3>Review</h3>
-                <p>Generate starts the run; you can follow it in Jobs and leave this page.</p>
-              </div>
-            </div>
-            <dl className="review-list">
-              <dt>Video</dt>
-              <dd className="ellipsis">{file ? file.name : source.trim()}</dd>
-              <dt>Clip length</dt>
-              <dd>{LENGTHS.find((l) => l.id === length)?.label}</dd>
-              <dt>Stream type</dt>
-              <dd>{PRESET_LABELS[preset] ?? preset}</dd>
-              <dt>Captions</dt>
-              <dd>{captions ? (CAPTION_STYLES.find((c) => c.id === style)?.name ?? "Default") : "Off"}</dd>
-              <dt>Long cuts</dt>
-              <dd>{longCuts ? "Yes" : "No"}</dd>
-              <dt>AI</dt>
-              <dd>
-                {llm && s?.llm_ready ? (
-                  <>
-                    {s.models.rank.model.split("/").pop()}
-                    <span className="faint"> · cap ${s.cost.max_usd_per_run.toFixed(2)} a run</span>
-                  </>
-                ) : (
-                  "Off (signals only)"
-                )}
-              </dd>
-            </dl>
-          </>
-        )}
-
+          ) : (
+            <input
+              className="link"
+              autoFocus
+              aria-label="Video link"
+              placeholder={localPaths ? "Paste a YouTube, Twitch or Kick link, or a file path" : "Paste a YouTube, Twitch or Kick link"}
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && generate()}
+            />
+          )}
+        </div>
         {upload && (
           <div className="upload-bar">
             <div className="bar grow">
@@ -359,21 +375,78 @@ export default function Create() {
             </button>
           </div>
         )}
+        <div className="bar-row">
+          <input ref={fileInput} type="file" accept="video/*" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
+          <button className="pill" onClick={() => fileInput.current?.click()}>
+            <Icon.Upload /> Upload
+          </button>
+          <button className={`pill ${open ? "on" : ""}`} onClick={() => setOpen(open ? null : "length")} aria-expanded={!!open}>
+            <Icon.Sliders />
+            <span className="ellipsis">{summary}</span>
+          </button>
+          <span className="grow" />
+          <button className="send" disabled={!hasVideo || busy} onClick={generate} aria-label="Generate clips" title="Generate clips (Enter)">
+            {busy ? <span className="dot pulse" /> : <Icon.Send />}
+          </button>
+        </div>
+        <div className="tuned">
+          <div className="tuned-text">
+            <small>Tuned for</small>
+            <b>{PRESET_LABELS[preset] ?? preset}</b>
+            <span>{KIND_HINTS[preset] ?? "Its own mix of signals"}</span>
+          </div>
+          {weights && (
+            <div
+              className="eq"
+              role="img"
+              aria-label={`How much each signal counts: ${meter.map(([key, , long]) => `${long} ${weights[key]}`).join(", ")}`}
+            >
+              {meter.map(([key, short, long]) => (
+                <div key={key} className="eq-col" title={`${long} (weight ${weights[key]})`}>
+                  <div className="eq-bar">
+                    <i style={{ height: `${Math.min(100, (weights[key] / WEIGHT_MAX) * 100)}%` }} />
+                  </div>
+                  <span>{short}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="composer-foot">
+        {busy ? (upload ? "Uploading…" : "Starting…") : "Streams of several hours are fine. Only clip videos you own or may use."}
       </div>
 
-      <div className="wizard-foot">
-        {step > 0 && (
-          <button className="btn ghost" onClick={() => setStep(step - 1)}>
-            ← Back
-          </button>
+      <div className="recent-head">
+        <h2>Recent</h2>
+        {recent.length > 0 && (
+          <Link href="/library/" className="link small">
+            See all
+          </Link>
         )}
-        <span className="grow small faint" style={{ textAlign: "right" }}>
-          {!hasVideo ? "Add a video to continue." : "⌘↵ generates from any step"}
-        </span>
-        <button className="btn primary" disabled={!hasVideo || busy} onClick={next}>
-          {busy ? (upload ? "Uploading…" : "Starting…") : step === STEPS.length - 1 ? "Generate clips" : `Next: ${STEPS[step + 1]} →`}
-        </button>
       </div>
+      {projects.data && recent.length === 0 ? (
+        <div className="recent-empty">Your clips will show up here. Paste a link above to make your first batch.</div>
+      ) : (
+        <div className="grid projects">
+          {recent.map((p) => (
+            <ProjectCard
+              key={p.id}
+              p={p}
+              job={active.find((j) => j.project === p.id)}
+              onDelete={async () => {
+                if (!window.confirm(`Delete “${p.title}” and all its clips? This can't be undone.`)) return;
+                try {
+                  await api.deleteProject(p.id);
+                  projects.reload();
+                } catch (e) {
+                  showToast(e instanceof Error ? e.message : String(e), true);
+                }
+              }}
+            />
+          ))}
+        </div>
+      )}
       <Toast toast={toast} />
     </div>
   );

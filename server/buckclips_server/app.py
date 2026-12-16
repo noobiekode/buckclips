@@ -494,7 +494,7 @@ def _router(state: ServerState) -> APIRouter:
     @r.get("/settings")
     def settings_view(owner: OwnerDep) -> dict[str, Any]:
         """The settings the UI shows, and whether each model role has a key."""
-        from buckclips.actions import detect_presets
+        from buckclips.actions import detect_presets, preset_weights
         from buckclips.providers.llm import provider_ready
 
         s = state.settings()
@@ -526,6 +526,10 @@ def _router(state: ServerState) -> APIRouter:
             },
             "transcribe": {"backend": s.transcribe.backend, "language": s.transcribe.language},
             "presets": detect_presets(),
+            # What each stream type listens for, with the user's own weight overrides.
+            "preset_weights": {
+                name: {**weights, **s.detect.weights} for name, weights in preset_weights().items()
+            },
             "detect": {
                 "preset": s.detect.preset,
                 "short_min_s": s.detect.short.min_s,

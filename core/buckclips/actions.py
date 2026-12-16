@@ -60,6 +60,22 @@ def detect_presets() -> list[str]:
                   if p.name.endswith(".toml"))  # fmt: skip
 
 
+def preset_weights() -> dict[str, dict[str, float]]:
+    """Signal weights of every built-in detection preset: ``{preset: {signal: weight}}``.
+
+    Front-ends show these so people can see what a stream type listens for.
+    """
+    import tomllib
+    from importlib import resources
+
+    folder = resources.files("buckclips.detect").joinpath("presets")
+    out: dict[str, dict[str, float]] = {}
+    for name in detect_presets():
+        data = tomllib.loads(folder.joinpath(f"{name}.toml").read_text(encoding="utf-8"))
+        out[name] = {str(k): float(v) for k, v in data.get("weights", {}).items()}
+    return out
+
+
 def run_overrides(
     *,
     max_cost: float | None = None,

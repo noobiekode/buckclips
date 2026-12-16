@@ -188,6 +188,8 @@ export interface SettingsView {
   keychain: boolean;
   workspace_root: string | null;
   presets: string[];
+  /** Signal weights per stream type, e.g. `{ fps: { "audio.onset": 0.9, … } }`. */
+  preset_weights?: Record<string, Record<string, number>>;
   detect: { preset: string; short_min_s: number; short_max_s: number };
   models: Record<string, RoleInfo>;
   llm_ready: boolean;

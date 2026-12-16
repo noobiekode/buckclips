@@ -60,6 +60,58 @@ export const Icon = {
       <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
     </svg>
   ),
+  Sun: (p: P) => (
+    <svg {...base} {...p}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4" />
+    </svg>
+  ),
+  Moon: (p: P) => (
+    <svg {...base} {...p}>
+      <path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5Z" />
+    </svg>
+  ),
+  Plus: (p: P) => (
+    <svg {...base} {...p}>
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  ),
+  Send: (p: P) => (
+    <svg {...base} {...p} strokeWidth={2.2}>
+      <path d="M12 19V5M6 11l6-6 6 6" />
+    </svg>
+  ),
+  Sliders: (p: P) => (
+    <svg {...base} {...p}>
+      <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0" />
+      <circle cx="16" cy="6" r="2" />
+      <circle cx="10" cy="12" r="2" />
+      <circle cx="18" cy="18" r="2" />
+    </svg>
+  ),
+  Clock: (p: P) => (
+    <svg {...base} {...p}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5V12l3 2" />
+    </svg>
+  ),
+  Captions: (p: P) => (
+    <svg {...base} {...p}>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M7 15h4M13 15h4M7 11h10" />
+    </svg>
+  ),
+  Wand: (p: P) => (
+    <svg {...base} {...p}>
+      <path d="m4 20 11-11M14 4l1 2 2 1-2 1-1 2-1-2-2-1 2-1zM19 11l.6 1.4L21 13l-1.4.6L19 15l-.6-1.4L17 13l1.4-.6z" />
+    </svg>
+  ),
+  Globe: (p: P) => (
+    <svg {...base} {...p}>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" />
+    </svg>
+  ),
   Upload: (p: P) => (
     <svg {...base} {...p}>
       <path d="M12 16V4M7 9l5-5 5 5M5 20h14" />

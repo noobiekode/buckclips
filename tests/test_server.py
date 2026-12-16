@@ -406,3 +406,13 @@ def test_cors_only_for_listed_dev_origins(root: Path) -> None:
         "access-control-allow-origin"
         not in _client(root).get("/api/v1/projects", headers={"origin": dev}).headers
     )
+
+
+def test_settings_list_what_each_stream_type_listens_for(root: Path) -> None:
+    """The Create page draws these as a meter, so every preset needs its weights."""
+    with _client(root) as c:
+        body = c.get("/api/v1/settings").json()
+    assert set(body["preset_weights"]) == set(body["presets"])
+    fps, chatting = body["preset_weights"]["fps"], body["preset_weights"]["chatting"]
+    assert fps["audio.onset"] > chatting["audio.onset"]  # gunfire matters in shooters
+    assert chatting["transcript.cues"] > fps["transcript.cues"]  # words matter in talk

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, SettingsView } from "@/lib/api";
 import { useJobs } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
+import { useTheme } from "@/lib/theme";
 import { Icon } from "@/components/Icons";
 import { jobTitle, stageProgress } from "@/components/JobProgress";
 
@@ -30,6 +31,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname() ?? "/";
   const { health, me, signOut, ready } = useSession();
   const [menu, setMenu] = useState(false);
+  const [theme, toggleTheme] = useTheme();
   const [settings, setSettings] = useState<SettingsView | null>(null);
   const bare = path.startsWith("/login");
   const signedIn = !health?.features.accounts || !!me;
@@ -74,7 +76,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </span>
           {hosted && <span className="brand-tag">cloud</span>}
         </Link>
-        <div className="nav-group">Studio</div>
+        <Link href="/" className="new-btn">
+          <Icon.Plus />
+          New clips
+        </Link>
         <nav className="side-nav">{studio.map(link)}</nav>
         <div className="nav-group">Workspace</div>
         <nav className="side-nav">{workspace.map(link)}</nav>
@@ -85,7 +90,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               return (
                 <div key={j.id} className="stack" style={{ gap: 5 }}>
                   <div className="row nowrap">
-                    <span className="dot pulse" style={{ color: "var(--accent-hover)" }} />
+                    <span className="dot pulse" style={{ color: "var(--ok)" }} />
                     <span className="grow ellipsis" style={{ color: "var(--ink)" }}>
                       {jobTitle(j)}
                     </span>
@@ -103,6 +108,10 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </Link>
         )}
         <div className="side-foot">
+          <button className="theme-btn" onClick={toggleTheme} aria-label={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}>
+            {theme === "dark" ? <Icon.Sun /> : <Icon.Moon />}
+            {theme === "dark" ? "Light mode" : "Dark mode"}
+          </button>
           {usage && (
             <div className="usage">
               <div className="row small" style={{ justifyContent: "space-between" }}>
