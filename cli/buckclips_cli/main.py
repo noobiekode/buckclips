@@ -772,7 +772,16 @@ def best_of(
 
 @app.command()
 def serve(
-    port: Annotated[int, typer.Option("--port", "-p", help="Port on 127.0.0.1.")] = 8765,
+    port: Annotated[
+        int, typer.Option("--port", "-p", help="Port on 127.0.0.1 (0 = any free port).")
+    ] = 8765,
+    announce: Annotated[
+        bool,
+        typer.Option(
+            "--announce",
+            help="Print one JSON line with the port once listening (for the desktop app).",
+        ),
+    ] = False,
     open_page: Annotated[
         bool, typer.Option("--open/--no-open", help="Open the UI in your web browser.")
     ] = True,
@@ -806,8 +815,13 @@ def serve(
 ) -> None:
     """Start the local web app: paste links, watch progress, browse and edit clips.
 
-    It listens on 127.0.0.1 only; nothing on your network can reach it.
+    It listens on 127.0.0.1 only; nothing on your network can reach it. When the
+    environment has BUCKCLIPS_LAUNCH_TOKEN (the desktop app sets it), every request
+    must carry that token.
     """
+    import json
+    import os
+    import socket
     import threading
     import webbrowser
 
@@ -828,25 +842,45 @@ def serve(
     from buckclips_server.app import LOCAL_HOSTS
 
     hosts = LOCAL_HOSTS | {h.strip().lower() for h in allow_host or () if h.strip()}
+    # Taken out of the environment so job processes and FFmpeg never inherit it.
+    token = os.environ.pop("BUCKCLIPS_LAUNCH_TOKEN", None) or None
+    # Bind here rather than in uvicorn, so the real port is known when --port is 0.
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if os.name != "nt":
+            # Windows' SO_REUSEADDR would let two servers share a port.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((host, port))
+    except OSError as exc:
+        sock.close()
+        err_console.print(f"[red]Error:[/] can't listen on port {port}: {exc}. Try --port.")
+        raise typer.Exit(1) from exc
+    port = sock.getsockname()[1]
     app_ = create_app(
         _State.config_path,
         extra_origins=tuple(dev_origin or ()),
         hosts=hosts,
         app_url=f"http://127.0.0.1:{port}",
+        launch_token=token,
     )
     url = f"http://127.0.0.1:{port}/"
     console.print(
         f"buckclips is running at [bold][link={url}]{url}[/][/]  [dim](Ctrl+C to stop)[/]"
     )
     console.print(f"[dim]Projects: {settings.paths.workspace_root.expanduser().resolve()}[/]")
-    if open_page:
+    if announce:
+        # The socket is bound, so connections queue until uvicorn accepts them.
+        print(json.dumps({"event": "listening", "port": port}), flush=True)
+    if open_page and token is None:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    try:
+    config = uvicorn.Config(
         # Open pages keep event streams (SSE) open forever: don't wait for them on exit.
-        uvicorn.run(app_, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
-    except OSError as exc:
-        err_console.print(f"[red]Error:[/] can't listen on port {port}: {exc}. Try --port.")
-        raise typer.Exit(1) from exc
+        app_,
+        log_level="warning",
+        timeout_graceful_shutdown=3,
+    )
+    uvicorn.Server(config).run(sockets=[sock])
 
 
 @app.command()
