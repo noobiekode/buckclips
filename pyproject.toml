@@ -52,7 +52,11 @@ warn_unused_ignores = true
 plugins = ["pydantic.mypy"]
 
 [[tool.mypy.overrides]]
-module = ["yt_dlp.*", "litellm.*", "cv2.*", "mlx_whisper.*", "faster_whisper.*", "silero_vad.*"]
+# mlx, mlx_whisper, silero_vad and torch are installed on Apple Silicon only.
+module = [
+    "yt_dlp.*", "litellm.*", "cv2.*", "mlx.*", "mlx_whisper.*", "faster_whisper.*",
+    "silero_vad.*", "torch.*",
+]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

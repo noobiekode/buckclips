@@ -15,7 +15,7 @@ from buckclips.live.chat import CHAT_RAW, ChatSink
 from buckclips.live.clipper import CLIPS_JSON, REQUESTS_DIR, LiveClipper
 from buckclips.live.fastpath import SpikeDetector
 from buckclips.media import find_tools, probe_media
-from buckclips.models import LiveClips, LiveSession, Manifest, Transcript
+from buckclips.models import LiveClip, LiveClips, LiveSession, Manifest, Transcript
 from buckclips.pipeline import Workspace, read_model
 from buckclips.testing.synth import SynthSpec, make_stream
 from buckclips.transcribe.backends import ChunkResult
@@ -224,3 +224,23 @@ def test_window_transcripts_are_stitched_without_duplicates(tmp_path: Path) -> N
     # A hole no window covered: transcribe normally instead.
     gappy = Stretch(project=best.project, file=best.file, offset=0, end=200, pieces=((0, 0, 200),))
     assert stitch_transcript(window_projects(session), gappy) is None
+
+
+def test_a_draft_finished_after_its_window_is_still_settled(
+    tmp_path: Path, settings: Settings
+) -> None:
+    # The window worker can review a stretch while a draft in it is still rendering
+    # (seen on a slow CI runner). The draft must not stay "ready" forever.
+    ws = Workspace.open_or_create(tmp_path / "session", source="https://twitch.tv/x")
+    clipper = LiveClipper(ws, settings, find_tools())
+    clipper._reviewed.append((0.0, 80.0, [(60.0, 90.0)]))
+
+    def draft(cid: str, start: float, end: float) -> LiveClip:
+        return LiveClip(id=cid, kind="draft", start=start, end=end, trigger="audio",
+                        project="p", video="v.mp4", title="t", status="ready")  # fmt: skip
+
+    clipper._add(draft("d001", 40.0, 75.0))  # overlaps the kept final: confirmed
+    clipper._add(draft("d002", 5.0, 40.0))  # inside the window, not kept: dropped
+    clipper._add(draft("d003", 70.0, 110.0))  # not inside a reviewed window yet
+    saved = {c.id: c.status for c in read_model(ws.path(CLIPS_JSON), LiveClips).clips}
+    assert saved == {"d001": "confirmed", "d002": "dropped", "d003": "ready"}

@@ -86,6 +86,14 @@ def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
     return max(0.0, min(a1, b1) - max(a0, b0))
 
 
+def _settle(draft: LiveClip, kept: list[tuple[float, float]]) -> None:
+    """Confirm a draft that a reviewed window's final overlaps, otherwise drop it."""
+    hit = any(_overlap(draft.start, draft.end, s, e) > 0.3 * (draft.end - draft.start)
+              for s, e in kept)  # fmt: skip
+    draft.status = "confirmed" if hit else "dropped"
+    draft.note = None if hit else "the AI review of this stretch didn't pick it"
+
+
 class LiveClipper:
     """Makes clips from a live session while it records.
 
@@ -115,6 +123,9 @@ class LiveClipper:
         self._windows_q: queue.Queue[_Job] = queue.Queue()
         self._seq = itertools.count()
         self._pending: list[Moment] = []  # moments waiting for their "after" seconds
+        # Windows already reviewed: (start, end, spans of the finals it kept). A draft
+        # that finishes rendering after its window was reviewed is settled from these.
+        self._reviewed: list[tuple[float, float, list[tuple[float, float]]]] = []
         self._requests: list[float] = []  # "clip that!" lengths, from any thread
         self._manual = sum(1 for c in self.clips.clips if c.kind == "manual")
         self._drafts = sum(1 for c in self.clips.clips if c.kind == "draft")
@@ -136,6 +147,12 @@ class LiveClipper:
     def _add(self, clip: LiveClip) -> None:
         with self._lock:
             self.clips.clips.append(clip)
+            if clip.kind == "draft":
+                # Its window may have been reviewed while it was still rendering.
+                for start, end, kept in self._reviewed:
+                    if start <= clip.start and clip.end <= end:
+                        _settle(clip, kept)
+                        break
         self._save()
         self.on_clip(clip)
 
@@ -343,17 +360,16 @@ class LiveClipper:
             self._add(clip)
         # Drafts whose moment this window covered: confirmed by an overlapping final,
         # otherwise the AI review passed on them.
+        kept = [(f.start, f.end) for f in finals if f.status == "ready"]
         changed = []
         with self._lock:
+            self._reviewed.append((job.start, job.end, kept))
             for d in self.clips.clips:
                 if d.kind != "draft" or d.status != "ready":
                     continue
                 if not (job.start <= d.start and d.end <= job.end):
                     continue
-                hit = any(_overlap(d.start, d.end, f.start, f.end) > 0.3 * (d.end - d.start)
-                          for f in finals if f.status == "ready")  # fmt: skip
-                d.status = "confirmed" if hit else "dropped"
-                d.note = None if hit else "the AI review of this stretch didn't pick it"
+                _settle(d, kept)
                 changed.append(d)
         self._save()
         for d in changed:
