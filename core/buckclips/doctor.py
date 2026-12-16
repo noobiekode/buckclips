@@ -235,11 +235,29 @@ def check_api_keys(settings: Settings, environ: dict[str, str] | None = None) ->
     env = dict(os.environ) if environ is None else environ
     results: list[Check] = []
     seen: set[str] = set()
+    from buckclips.providers import local
+
     for role, model in settings.models.model_dump().items():
         provider = model.split("/", 1)[0] if "/" in model else "openai"
         if provider in seen:
             continue
         seen.add(provider)
+        kind = local.kind_of(model)
+        if kind is not None:
+            base = local.base_url(kind, settings)
+            trouble = local.problem(kind, base)
+            label = f"Local AI ({provider})"
+            if trouble is None:
+                results.append(Check(label, CheckStatus.OK, f"free, on this computer ({base})"))
+            else:
+                start = (
+                    "Start Ollama (the app, or `ollama serve`)"
+                    if kind == "ollama"
+                    else "Start your model server"
+                )
+                fix = f"{start}, or set local.api_base to where it runs."
+                results.append(Check(label, CheckStatus.WARN, f"{trouble} (role '{role}')", fix))
+            continue
         var = _PROVIDER_KEYS.get(provider, f"{provider.upper()}_API_KEY")
         label = f"API key ({provider})"
         if var is None:

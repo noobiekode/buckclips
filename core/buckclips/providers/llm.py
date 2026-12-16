@@ -63,8 +63,18 @@ class Image:
         return f"data:{self.media_type};base64,{base64.b64encode(self.path.read_bytes()).decode()}"
 
 
-def provider_ready(model: str) -> tuple[bool, list[str]]:
-    """Whether LiteLLM finds credentials for ``model``. Returns ``(ok, missing_vars)``."""
+def provider_ready(model: str, settings: Settings | None = None) -> tuple[bool, list[str]]:
+    """Whether ``model`` can be called. Returns ``(ok, missing)``.
+
+    Hosted models need their key (``missing`` names the variables); local models
+    (Ollama, LM Studio, …) need their server to answer (``missing`` says which).
+    """
+    from buckclips.providers import local
+
+    kind = local.kind_of(model)
+    if kind is not None:
+        trouble = local.problem(kind, local.base_url(kind, settings))
+        return trouble is None, [trouble] if trouble else []
     # LiteLLM counts a variable that exists but is empty as a key. Every new user's
     # .env starts with `ANTHROPIC_API_KEY=` from .env.example, so empty values are
     # hidden while checking; otherwise a keyless run tries (and fails) real calls.
@@ -80,6 +90,18 @@ def provider_ready(model: str) -> tuple[bool, list[str]]:
     finally:
         os.environ.update(empty)
     return bool(info.get("keys_in_environment")), list(info.get("missing_keys") or [])
+
+
+def provider_configured(model: str, settings: Settings | None = None) -> bool:
+    """Whether ``model`` is set up, for cache keys: not whether it answers right now.
+
+    A hosted model is set up when its key is present. A local model always is: its
+    server being stopped must not invalidate finished work (plans, titles, renders).
+    A stage that had to do without it asks to be retried (``ctx.retry_next_run()``).
+    """
+    from buckclips.providers import local
+
+    return True if local.is_local(model) else provider_ready(model, settings)[0]
 
 
 def _looks_like_secret(name: str) -> bool:
@@ -117,8 +139,15 @@ class LLM:
     def available(self, role: Role) -> tuple[bool, str]:
         """``(usable, reason)`` for a role: checks credentials, never makes a call."""
         model = self.model_for(role)
-        ok, missing = provider_ready(model)
+        ok, missing = provider_ready(model, self.settings)
         return ok, "ok" if ok else f"{model}: missing {', '.join(missing)}"
+
+    def may_return(self, role: Role) -> bool:
+        """Whether an unavailable role can come back without a settings change: a local
+        model whose server just isn't running. Worth another try on the next run."""
+        from buckclips.providers import local
+
+        return local.is_local(self.model_for(role))
 
     def _estimate_input(self, model: str, messages: list[dict[str, Any]], images: int) -> int:
         text_only = [
@@ -160,6 +189,8 @@ class LLM:
         """
         import litellm
 
+        from buckclips.providers import local
+
         # Keeps LiteLLM from printing its own debug banners (which can include request
         # details) on errors; our redacted error is what the user sees.
         litellm.suppress_debug_info = True
@@ -168,7 +199,8 @@ class LLM:
         if not ok:
             raise ProviderUnavailableError(reason)
 
-        schema_text = json.dumps(schema.model_json_schema(), separators=(",", ":"))
+        schema_json = schema.model_json_schema()
+        schema_text = json.dumps(schema_json, separators=(",", ":"))
         system_full = (
             f"{system}\n\nReply with ONE JSON object only, no prose, matching this JSON "
             f"Schema:\n{schema_text}"
@@ -206,7 +238,7 @@ class LLM:
                     max_tokens=max_tokens,
                     num_retries=2,
                     drop_params=True,
-                    timeout=600,
+                    **{"timeout": 600, **local.call_options(model, self.settings, schema_json)},
                 )
             except Exception as exc:
                 # Provider errors can quote the key back; redact before truncating so a

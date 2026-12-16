@@ -30,6 +30,7 @@ class StageContext:
     _progress: ProgressCallback
     warnings: list[str] = field(default_factory=list)
     partial_reason: str | None = None
+    retry: bool = False
     resources: dict[str, Any] = field(default_factory=dict)
     """Run-scoped shared objects (e.g. the LLM cost meter), set by the caller."""
 
@@ -58,6 +59,14 @@ class StageContext:
         """Declare that the stage finished with degraded output (e.g. budget hit)."""
         self.partial_reason = redact(reason)
         self.warn(reason)
+
+    def retry_next_run(self) -> None:
+        """Ask for this stage to run again on the next run, although it finished.
+
+        For output that had to do without something temporary, such as a local model
+        server that wasn't running: usable now, and improved once it is back.
+        """
+        self.retry = True
 
 
 @dataclass(frozen=True)

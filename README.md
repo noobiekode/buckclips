@@ -230,7 +230,7 @@ buckclips is free. You provide the computer, and you pay only for the AI you cho
 
 | Service | Free option | Paid cost | Used for |
 |---|---|---|---|
-| **Local models** (Whisper on your machine, Ollama) | **Free, your hardware** | $0 | Transcription; ranking and titles with a local model |
+| **Local models** (Whisper; Ollama, LM Studio or any OpenAI-compatible server) | **Free, your hardware** | $0 | Transcription; ranking and titles with a local model ([how](docs/providers.md#free-local-ai)) |
 | **Anthropic Claude** (default) | No | A few cents per stream | Ranking moments, frame review, hooks, titles |
 | **Google Gemini, OpenAI, OpenRouter** | Gemini has a free tier | Pay per use | The same, with the provider you already have |
 | **Groq** | Free tier available | About $0.04 per hour of video | Fast hosted transcription (optional) |

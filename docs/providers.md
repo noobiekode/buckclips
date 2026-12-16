@@ -23,7 +23,55 @@ vision = "anthropic/claude-sonnet-5-5"   # must support images
 package = "anthropic/claude-haiku-5-5"
 ```
 
-You can also set them in `.env` with `BUCKCLIPS_MODELS__RANK=...`. Any [LiteLLM model string](https://docs.litellm.ai/docs/providers) works: OpenAI, Gemini, Groq, OpenRouter, or a local Ollama model (`ollama_chat/<model>`). Mixing providers is fine, for example a local model for `bulk` and Claude for `rank`.
+You can also set them in `.env` with `BUCKCLIPS_MODELS__RANK=...`. Any [LiteLLM model string](https://docs.litellm.ai/docs/providers) works: OpenAI, Gemini, Groq, OpenRouter, or a local model (see below). Mixing providers is fine, for example a local model for `bulk` and Claude for `rank`.
+
+### Free local AI
+
+buckclips can pick and title clips with a model running on your own computer: no key, no cost, and nothing leaves your machine. It works with [Ollama](https://ollama.com), [LM Studio](https://lmstudio.ai), and any server that speaks the OpenAI API (vLLM, llama.cpp's `llama-server`, LocalAI, …).
+
+**Quickest way, with Ollama:**
+
+1. Install Ollama from [ollama.com/download](https://ollama.com/download) and start it.
+2. Get a model for text and one that can see pictures (for the frame review):
+
+   ```bash
+   ollama pull qwen3:8b      # text: scoring, ranking, titles (about 5 GB)
+   ollama pull gemma3:4b     # vision: checks frames for menus and lobbies (about 3 GB)
+   ```
+
+3. In the web app, open **Settings → Free local AI**. It finds your models; pick a text model and a vision model, press **Test** to see that it answers, then **Use these models**.
+
+Or in `buckclips.toml`:
+
+```toml
+[models]
+bulk = "ollama_chat/qwen3:8b"
+rank = "ollama_chat/qwen3:8b"
+package = "ollama_chat/qwen3:8b"
+vision = "ollama_chat/gemma3:4b"
+```
+
+| Server | Model string | Usual address |
+|---|---|---|
+| Ollama | `ollama_chat/<model>` | `http://localhost:11434` |
+| LM Studio | `lm_studio/<model>` | `http://localhost:1234/v1` |
+| Any OpenAI-compatible server | `hosted_vllm/<model>` | set `local.api_base` |
+
+Settings (`[local]`):
+
+- `api_base`: the server's address when it isn't the usual one (another computer on your network, a different port). `OLLAMA_API_BASE` works too.
+- `api_base_kind`: which kind of server `api_base` is (`ollama`, or `openai` for LM Studio and other OpenAI-compatible servers), so it doesn't redirect the other kind. The Settings page saves it for you; empty means `api_base` applies to any local server.
+- `context_tokens` (default 16384): the context window asked of Ollama models. Ollama's own default is only a few thousand tokens and would cut buckclips' prompts off silently.
+- `timeout_s` (default 900): the longest wait for one reply. Local models on a laptop can take minutes.
+- A server that checks an API key reads it from `LOCAL_LLM_API_KEY`.
+
+Good to know:
+
+- **Free.** Local models count as $0 in the cost estimate and the spend cap, and Settings shows "Free" for an hour of video.
+- **Ready** means the server answers; `buckclips doctor` checks it. If the server isn't running, clips are still found from signals, as without a key, and buckclips asks the model again on the next run of that video. Stopping the server later never redoes clips that are already finished.
+- **Answers in the right shape.** Ollama is held to each reply's JSON Schema with every field required, so even small models return usable scores, hooks and reasons instead of `{}` or empty fields.
+- **Quality and speed.** Tested with `gemma3:4b` on an Apple Silicon Mac: ranking a 10-minute video (scoring, comparing, frame review) took about 1–2 minutes, at $0. Small models pick clips noticeably less well than Claude or Gemini and sometimes rank only a few of the candidates; an hour-long stream takes several minutes. Bigger models (14B–32B) close much of the gap if your computer has the memory. You can mix: a local model for `bulk` and `package` (most of the calls), and a hosted model for `rank`.
+- **Vision** needs a model that can see pictures (gemma3, qwen2.5vl, llava, llama3.2-vision, minicpm-v). Without one, keep a hosted model for `vision`, or turn the frame review off with `detect.rank.vision = false`.
 
 **No key at all?** buckclips still runs. Clips are ranked by signals only, and the run notes say so.
 

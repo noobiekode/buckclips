@@ -39,7 +39,7 @@ from buckclips.providers import (
     ProviderError,
     ProviderUnavailableError,
     meter_from,
-    provider_ready,
+    provider_configured,
 )
 from buckclips.render import romanize
 from buckclips.render.graph import cam_aspect, game_aspect
@@ -387,7 +387,7 @@ def _plan_settings(settings: Settings) -> object:
     return {
         "caption_script": settings.captions.script,
         "package_model": settings.models.package,
-        "package_ready": provider_ready(settings.models.package)[0],
+        "package_ready": provider_configured(settings.models.package, settings),
         "short_crop": r.short_crop,
         "short_layout": r.short_layout,
         "cam_share": r.cam_share,
