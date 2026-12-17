@@ -175,6 +175,8 @@ Useful flags for `buckclips run`:
 | `--max-height 720` | Highest resolution downloaded and rendered (default 1080). |
 | `--facecam 0.75,0,0.25,0.3` | Set the facecam rectangle (fractions or pixels); `none` disables facecam layouts. Normally detected for you. |
 | `--language hi` | Spoken language (default: detected). Use `hi` for Hindi/Hinglish streams. |
+| `--from 1:20:00 --to 2:05:00` | Only clip that part of the video. Only it is downloaded (long videos), transcribed and analysed, so it's faster and the AI costs less. |
+| `--find "when I clutch the 1v4"` | Look for a moment you describe; clips that show it come first. |
 
 Clips land in `buckclips-projects/<project>/clips/<id>/`: `video.mp4`, `thumbnail.jpg` and `metadata.json` (title, description, hashtags). To watch them all in your browser, with copy buttons for each post's text:
 
@@ -196,6 +198,7 @@ uv run buckclips render buckclips-projects/<project>
 - **Free local AI.** Pick and title clips with Ollama, LM Studio or any OpenAI-compatible server on your own computer: no key, no cost, nothing leaves your machine. Settings → Free local AI finds your models and tests them.
 - **Multi-signal highlight detection.** Every second is scored from audio loudness and screams, chat velocity and emotes, motion and scene changes, transcript cues, and crowd signals such as Twitch viewer clips and YouTube "most replayed". Genre presets (FPS, MOBA, horror, just chatting) tune the weights; just chatting suits podcasts and talk.
 - **AI clip ranking.** Any LLM through LiteLLM (Claude, Gemini, GPT, OpenRouter or a local Ollama model) ranks the candidates, and a vision model checks their frames and rejects menus, lobbies and BRB screens. No key? Clips are still found from the signals.
+- **Clip just part of a stream.** Give a start and end (1:20:00 to 2:05:00), and only that part is downloaded, transcribed and analysed: a 45-minute part of a 6-hour stream costs what a 45-minute video does.
 - **Find a moment you describe.** Type what you're looking for, like "when I clutch the 1v4" or "the part about Lord Byron", and clips that show it come first. It works from the words that are said even without an AI key, and with AI it also finds moments described in other words.
 - **Scores you can read.** Every clip gets a score and a record of **why** it was chosen, so you can see which signals fired.
 - **Smart 9:16 layouts.** Your facecam stacked over the gameplay (detected automatically), gameplay with a facecam inset, or a crop that follows the action.

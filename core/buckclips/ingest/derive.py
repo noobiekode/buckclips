@@ -6,14 +6,23 @@ import sys
 from pathlib import Path
 
 from buckclips.media import FFmpegTools, run_ffmpeg
-from buckclips.models import MediaInfo
+from buckclips.models import MediaInfo, TimeRange
 
 ANALYSIS_SAMPLE_RATE = 16_000  # what Whisper-family models expect; plenty for loudness
 PROXY_MAX_FPS = 30  # motion/scene analysis doesn't need 60 fps; halves decode cost
 
 
-def extract_audio(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo) -> None:
-    """Write the main audio track as 16 kHz mono 16-bit WAV.
+def cut_args(part: TimeRange | None) -> list[str]:
+    """Input options that read only ``part`` of a file (frame-accurate when transcoding)."""
+    if part is None:
+        return []
+    return ["-ss", f"{part.start:.3f}", "-t", f"{part.duration:.3f}"]
+
+
+def extract_audio(
+    tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo, part: TimeRange | None = None
+) -> None:
+    """Write the main audio track (or just ``part`` of it) as 16 kHz mono 16-bit WAV.
 
     WAV (not FLAC/AAC) so signal analysis can memory-map it without a decoder. A 6 h
     stream is ~690 MB, which is acceptable for a working file.
@@ -27,6 +36,7 @@ def extract_audio(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo) -> 
     run_ffmpeg(
         tools,
         [
+            *cut_args(part),
             "-i", str(src),
             "-map", f"0:{stream.index}",  # explicit track: never a commentary/dub track
             "-vn", "-ac", "1", "-ar", str(ANALYSIS_SAMPLE_RATE),
@@ -51,8 +61,16 @@ def proxy_video_args(tools: FFmpegTools) -> list[str]:
     return ["-c:v", "mpeg4", "-q:v", "6", "-pix_fmt", "yuv420p"]
 
 
-def make_proxy(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo, *, height: int) -> None:
-    """Transcode a small, silent analysis proxy (≤ ``height`` px, ≤ 30 fps).
+def make_proxy(
+    tools: FFmpegTools,
+    src: Path,
+    dst: Path,
+    info: MediaInfo,
+    *,
+    height: int,
+    part: TimeRange | None = None,
+) -> None:
+    """Transcode a small, silent analysis proxy (≤ ``height`` px, ≤ 30 fps), of ``part``.
 
     Speed matters more than quality here: ultrafast x264 at CRF 30 keeps a 6 h 480p
     proxy around 1–2 GB and decodes quickly for every later analysis pass.
@@ -67,6 +85,7 @@ def make_proxy(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo, *, hei
         # this step; ffmpeg falls back to software decode if VideoToolbox can't.
         args += ["-hwaccel", "videotoolbox"]
     args += [
+        *cut_args(part),
         "-i", str(src),
         "-map", f"0:{info.video.index}", "-an", "-sn", "-dn",
         # scale=-2 keeps aspect ratio with an even width (required by yuv420p)

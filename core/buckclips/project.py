@@ -12,7 +12,8 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from buckclips.config import Settings
-from buckclips.ingest import import_chat_file, is_local_source
+from buckclips.ingest import clip_range, import_chat_file, is_local_source
+from buckclips.ingest.clip_range import clock
 from buckclips.models import StageRecord
 from buckclips.pipeline import Workspace, make_project_id, write_json_atomic
 from buckclips.providers import CostMeter
@@ -39,11 +40,19 @@ def _url_label(url: str) -> str:
     return "-".join([site, *tail]) if tail else site
 
 
-def project_id_for(source: str) -> str:
-    """The project id :func:`open_project` uses for ``source`` (nothing is created)."""
+def project_id_for(source: str, part: tuple[float, float | None] | None = None) -> str:
+    """The project id :func:`open_project` uses for ``source`` (nothing is created).
+
+    Clipping only part of a video (``part`` = from, to in seconds) is its own project,
+    so clips of 1:20:00-2:05:00 don't replace those of another part.
+    """
     normalised = normalise_source(source)
     title = Path(normalised).stem if is_local_source(normalised) else _url_label(normalised)
-    return make_project_id(normalised, title)
+    if part is None:
+        return make_project_id(normalised, title)
+    a, b = part
+    span = f"{clock(a)}-{clock(b) if b else 'end'}"
+    return make_project_id(f"{normalised}#t={a:g}-{b or 0:g}", f"{title} {span.replace(':', '.')}")
 
 
 def open_project(
@@ -64,7 +73,7 @@ def open_project(
     Returns:
         The workspace.
     """
-    pid = project_id or project_id_for(source)
+    pid = project_id or project_id_for(source, clip_range.wanted(settings))
     root = settings.paths.workspace_root.expanduser() / pid
     ws = Workspace.open_or_create(root, source=normalise_source(source))
     if chat_file is not None:

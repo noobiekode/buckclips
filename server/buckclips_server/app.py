@@ -171,6 +171,10 @@ class RunRequest(BaseModel):
         max_length=300,
         description='A moment to look for first, in your words ("when I clutch the 1v4").',
     )
+    from_time: str | None = Field(
+        None, max_length=16, description="Only clip from here on: 1:20:00, 80:00 or seconds."
+    )
+    to_time: str | None = Field(None, max_length=16, description="Only clip up to here.")
 
 
 class LiveRequest(BaseModel):
@@ -1537,7 +1541,13 @@ def queue_run(state: ServerState, owner: str, body: RunRequest) -> dict[str, Any
             stages_until(body.until)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
-    pid = project_id_for(source)
+    from buckclips.actions import clip_part
+
+    try:
+        part = clip_part(body.from_time, body.to_time)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    pid = project_id_for(source, part)
     busy = _busy(state, owner, pid)
     if busy is not None:
         return busy
