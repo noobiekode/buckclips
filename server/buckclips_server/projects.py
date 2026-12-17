@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from buckclips.detect.breakdown import breakdown
 from buckclips.models import (
     ClipPackage,
     EditPlan,
@@ -151,6 +152,7 @@ def _why(cand: Candidate | None) -> dict[str, Any] | None:
         "signal_score": cand.signal_score,
         "notes": cand.why.boundary_notes,
         "vision": cand.why.vision,
+        "breakdown": breakdown(cand.why),
     }
 
 
