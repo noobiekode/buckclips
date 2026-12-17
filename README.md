@@ -207,6 +207,7 @@ uv run buckclips render buckclips-projects/<project>
 - **Fast on a laptop.** Hardware encoding with VideoToolbox, NVENC or x264. Runs well on Apple Silicon; no NVIDIA GPU needed.
 - **Real-time progress.** Every pipeline step streams to the browser while your video processes.
 - **Edit plans.** Every clip is a JSON edit plan. Tweak it and re-render without running detection again.
+- **Free tools.** Caption any video (`buckclips caption`, 9:16 or 16:9) and export SRT or WebVTT subtitles (`buckclips subtitles`), see [docs/tools.md](docs/tools.md).
 
 ## What works without API keys
 
