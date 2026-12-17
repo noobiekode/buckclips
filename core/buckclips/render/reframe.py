@@ -16,7 +16,7 @@ frame-to-frame change, and turns that noisy target into a calm camera path:
    change points. The renderer pans linearly between them, so only change points
    reach FFmpeg (``sendcmd``), never per-frame values.
 
-Facecam-aware layouts (stacked, inset) come with milestone A9.
+Following the speaker instead (podcasts, interviews) is ``speakers.py`` (ADR 0037).
 """
 
 from __future__ import annotations

@@ -194,7 +194,10 @@ class RenderSettings(_Section):
     max_fps: float = Field(gt=0, description="Source frame rate is kept up to this cap.")
     encoder: str = Field(description='"auto" or an ffmpeg encoder name such as "libx264".')
     quality: Literal["high", "draft"] = Field(description="Encoder quality preset.")
-    short_crop: Literal["motion", "center"] = Field(description="9:16 crop tracking for shorts.")
+    short_crop: Literal["auto", "speaker", "motion", "center"] = Field(
+        description="9:16 crop for shorts: auto (speaker with people on camera, "
+        "else motion), speaker, motion or center."
+    )
     short_layout: Literal["auto", "stacked", "inset", "crop", "blur"] = Field(
         description="Shorts layout when there's a facecam (auto = stacked if found); "
         "blur = whole frame over a blurred copy."
