@@ -41,6 +41,7 @@ from buckclips.autopilot import (
 )
 from buckclips.config import CaptionStyleName, SafeZoneName, Settings, load_settings
 from buckclips.ingest.errors import IngestError
+from buckclips.models import CaptionLook
 from buckclips.pipeline import Workspace
 from buckclips.render.captions import SAFE_ZONES
 from buckclips_server import projects
@@ -234,7 +235,17 @@ class PlanEdit(BaseModel):
     hashtags: list[str] | None = Field(None, max_length=40)
     hook: str | None = Field(None, max_length=120, description="Line shown at the top.")
     caption_style: CaptionStyleName | Literal["default"] | None = None
+    caption_look: CaptionLook | None = Field(
+        None, description="Your font, colours and size on top of the style; {} clears them."
+    )
     layout: Literal["fit", "crop", "stacked", "inset"] | None = None
+
+
+class CaptionsForAll(BaseModel):
+    """One caption style and look for every clip of a project."""
+
+    caption_style: CaptionStyleName | Literal["default"] | None = None
+    caption_look: CaptionLook | None = None
 
 
 # --- options ------------------------------------------------------------------------
@@ -1127,6 +1138,27 @@ def _router(state: ServerState) -> APIRouter:
         ws = _sub(state.project(owner, project_id), sub)
         return apply_edit(_plan_path(ws, clip_id), edit)
 
+    @r.put("/projects/{project_id}/captions")
+    def captions_for_all(
+        project_id: str, body: CaptionsForAll, owner: OwnerDep, sub: str = ""
+    ) -> dict[str, Any]:
+        """Give every clip the same caption style and look. Re-render to see it."""
+        from buckclips.models import PlanIndex
+        from buckclips.pipeline import read_model
+
+        ws = _sub(state.project(owner, project_id), sub)
+        index_path = ws.path("plans/index.json")
+        if not index_path.exists():
+            raise HTTPException(409, "this project has no edit plans yet; run it first")
+        edit = PlanEdit(caption_style=body.caption_style, caption_look=body.caption_look)
+        changed = 0
+        for entry in read_model(index_path, PlanIndex).plans:
+            path = ws.path(entry.path)
+            if path.exists():
+                apply_edit(path, edit)
+                changed += 1
+        return {"changed": changed}
+
     @r.post("/projects/{project_id}/render", status_code=202)
     def render(
         project_id: str, body: RenderRequest, owner: OwnerDep, sub: str = ""
@@ -1570,6 +1602,9 @@ def apply_edit(path: Path, edit: PlanEdit) -> dict[str, Any]:
         data["hook"] = edit.hook.strip() or None
     if edit.caption_style is not None and data.get("captions"):
         data["captions"]["style"] = edit.caption_style
+    if edit.caption_look is not None and data.get("captions"):
+        look = edit.caption_look
+        data["captions"]["look"] = None if look.is_empty() else look.model_dump(exclude_none=True)
     if edit.layout is not None and edit.layout != plan.layout.kind:
         data["layout"] = _switch_layout(path, data, edit.layout)
     try:

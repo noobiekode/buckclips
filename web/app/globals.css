@@ -513,6 +513,12 @@ details.why p { margin: 6px 0 0; }
 .phone-overlay .zone-label { position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 700; color: #141414; background: var(--accent); border: 1px solid #141414; border-radius: 99px; padding: 1px 8px; }
 .overlay-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .style-card .meta { padding: 7px 9px 9px; }
+.look { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px 14px; margin-top: 14px; }
+.look label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 650; }
+.look select { height: 32px; }
+.look .swatch { display: flex; align-items: center; gap: 8px; }
+.look input[type="color"] { width: 38px; height: 28px; padding: 0; border: var(--bw) solid var(--edge); border-radius: 8px; background: var(--surface); cursor: pointer; }
+label.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; font-weight: 650; cursor: pointer; }
 .layouts { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 12px; }
 .layout-card { border: var(--bw) solid var(--edge); border-radius: 12px; background: var(--surface); padding: 10px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; box-shadow: var(--hard-sm); }
 .layout-card:hover { transform: translate(-1px, -1px); }

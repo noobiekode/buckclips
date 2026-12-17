@@ -14,12 +14,13 @@ to libass with ``fontsdir``, so captions look the same on every machine.
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from importlib import resources
 from pathlib import Path
 
 from buckclips.config import CaptionSettings
-from buckclips.models import ClipFormat, EditPlan, TimeRange, Word
+from buckclips.models import CaptionLook, ClipFormat, EditPlan, TimeRange, Word
 
 # Sentence-final punctuation, including the Devanagari danda.
 _SENTENCE_END = (".", "?", "!", "।", "॥")
@@ -116,6 +117,28 @@ STYLES: dict[str, CaptionStyle] = {
         word_box="2BE36B", uppercase=True,
     ),
 }  # fmt: skip
+
+
+def apply_look(style: CaptionStyle, look: CaptionLook | None) -> CaptionStyle:
+    """``style`` with a plan's own font, colours and size on top."""
+    if look is None:
+        return style
+    changes: dict[str, object] = {}
+    if look.font:
+        changes["font"] = look.font
+    if look.text:
+        changes["text"] = look.text.upper()
+    if look.outline:
+        changes["outline_colour"] = look.outline.upper()
+    if look.accent:
+        # Styles that box the active word take the colour for the box; the rest for
+        # the word itself (which turns a style without a highlight into one with it).
+        changes["word_box" if style.word_box is not None else "highlight"] = look.accent.upper()
+    if look.size is not None:
+        changes["size"] = round(style.size * look.size, 4)
+    if look.uppercase is not None:
+        changes["uppercase"] = look.uppercase
+    return dataclasses.replace(style, **changes)  # type: ignore[arg-type]
 
 
 def fonts_dir() -> Path:
@@ -299,7 +322,8 @@ def build_ass(
     if not timed and not hook:
         return None
     name = plan.captions.style if plan.captions and plan.captions.style in STYLES else None
-    style = STYLES[name or settings.style]
+    look = plan.captions.look if plan.captions else None
+    style = apply_look(STYLES[name or settings.style], look)
     pages = paginate(
         timed,
         settings.short_max_words if short else settings.long_max_words,

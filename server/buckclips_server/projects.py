@@ -199,6 +199,11 @@ def _clip_view(
             "segments": [s.model_dump() for s in plan.segments],
             "layout": plan.layout.kind,
             "caption_style": plan.captions.style if plan.captions else None,
+            "caption_look": (
+                plan.captions.look.model_dump(exclude_none=True)
+                if plan.captions and plan.captions.look
+                else None
+            ),
             "hook": plan.hook,
         }
     return view
