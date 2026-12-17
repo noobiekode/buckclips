@@ -11,6 +11,7 @@
 | `robust_z(x, window_bins)` | Rolling median/MAD z-score with a sparse-signal floor. |
 | `short_candidates(...)` / `long_candidates(...)` | Peak-based shorts and episode-based long cuts. |
 | `pick_peaks(h, min_gap, limit)` | Greedy non-maximum suppression. |
+| `breakdown(why) -> dict[str, int]` | 0-100 sub-scores (energy, chat, crowd, talk, ai) read from a `WhyRecord`; parts with no available signal are left out. |
 
 ## Files
 
@@ -18,6 +19,7 @@
 |---|---|
 | `fusion.py` | All scoring maths, documented step by step in the module docstring |
 | `candidates.py` | Short and long candidate construction, de-duplication, automatic counts |
+| `breakdown.py` | Sub-scores behind a clip's score, for the app, the API and MCP |
 | `snap.py` | Boundary snapping to cuts, pauses and sentences; never inside a word |
 | `timeline_html.py` | Self-contained HTML plot (no network), used for tuning |
 | `presets/*.toml` | Weight presets per genre |
