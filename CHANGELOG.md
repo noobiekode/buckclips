@@ -5,6 +5,7 @@ All notable changes to this project are documented here. The format follows [Kee
 ## [Unreleased]
 
 ### Added
+- **Speaker tracking for podcasts and interviews** (docs/layouts.md, ADR 0037): shorts of people on camera frame whoever is talking and cut to the other person when they answer, on single-camera and edited multi-camera videos (each camera shot is framed on its own and the crop changes on the exact frame of the cut). It reads mouth movement with head motion taken out, during transcript words. New shots need a clear lead and last at least 1.5 s, and people who fit in the window together are framed together. `render.short_crop = "auto"` (the new default) uses it when someone is on camera and follows the action otherwise. The clip editor has a **Follow speaker** card (`crop_follow` on `PUT …/plans/{id}`), and the MCP tool `edit_clip` takes `follow`.
 - **Score breakdown**: each clip's score now comes with 0–100 sub-scores, **energy** (loudness, screams, motion, cuts), **chat**, **crowd** (viewer clips, most replayed), **talk** and **ai**, shown as bars under "Why this clip" and in the score badge's tooltip, returned by the API (`why.breakdown`) and MCP (`score_breakdown`). A part is left out when its signals weren't available. Read from the existing `why` record, so older projects get it too.
 - **More layouts for shorts** (docs/layouts.md): the facecam band at the bottom, a cam inset in the top-left or top-right corner, a round cam, and `blur` (the whole frame over a blurred copy of itself instead of black bars). Pick them per clip in the editor, or by default with `render.short_layout`, `render.cam_position` and `render.cam_shape`. A cam box is now cut to the shape of its spot instead of stretched.
 - **Your own caption look** (docs/captions.md): on top of any style, pick the font, the colours of the words, the active word and the outline, the size (60–160 %) and capitals, per clip in the editor, and tick **Use these captions on every clip** to apply one style and look to the whole project (`PUT /projects/{id}/captions`). Stored in the plan as `captions.look`.
@@ -103,6 +104,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - ADR 0029 (open core: what is open source and what the hosted product adds).
 
 ### Changed
+- `render.short_crop` defaults to `auto` (speaker tracking when people are on camera, the motion crop otherwise). Short plans are made again once on the next run, which replaces hand edits to them.
 - **Clip text fits the video, and reads less like AI.** Ranking and packaging prompts no longer assume every video is a gaming livestream: they use the detection preset (chatting = talk, game presets = gaming) or work the kind out from the title and transcript. Titles and captions avoid narration and stock AI phrases ("Mid-stream", "dive into", "game-changer"), don't invent first person or guess who is speaking, skip filler and swearing, and hashtags follow the topic (no #gaming or #livestream on a podcast). On-screen hooks get the same "say it like a person" rule. Existing projects pick up the new text on their next render (package stage v7).
 - Transcription sends Whisper only the speech the voice detector found (merged across gaps under 8 s, padded by 1 s, and packed into 30 s windows so it never decodes more than before), and skips chunks with under 2 s of speech. Whisper had been decoding muted stretches too: a 10-minute video with no dialogue took 13 minutes and produced only hallucinated "Thank you." lines; now it takes 5 seconds and returns nothing.
 - mlx-whisper is now installed automatically on Apple Silicon (no `--extra mac`); `uv run` no longer drops it.
@@ -116,6 +118,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- A podcast close-up (a camera picture as tall as the frame) was taken for a facecam overlay, which gave the clip the gameplay "cam on top" layout.
 - **Windows consoles:** commands crashed with UnicodeEncodeError when printing "→", Hindi or emoji (the console's cp1252 code page); the CLI now writes UTF-8 and replaces what the console can't show.
 - **FFmpeg without x264** (the LGPL build the desktop app bundles, or any build without GPL parts): making the analysis proxy failed with "Unrecognized option 'preset'". The proxy now uses x264, VideoToolbox, OpenH264 or MPEG-4, whichever the build has, and the render encoder also knows AMD AMF, Windows Media Foundation and OpenH264, falling back only to a software encoder the build actually has.
 - Autopilot showed a Twitch channel as "name - Past Broadcasts sorted by date"; it now shows the channel's name.

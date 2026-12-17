@@ -245,6 +245,7 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
         caption: str | None = None,
         hashtags: list[str] | None = None,
         caption_style: CaptionStyleName | None = None,
+        follow: Literal["speaker", "action"] | None = None,
         wait: bool = True,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
@@ -259,6 +260,8 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
             caption: New description.
             hashtags: New hashtags (without #).
             caption_style: New caption look (list_caption_styles).
+            follow: Shorts only. "speaker" frames whoever is talking and cuts between
+                people (podcasts, interviews); "action" follows the motion.
             wait: Wait for the re-render.
         """
         ws = clipper.project(project)
@@ -266,8 +269,9 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
         if not plan.is_file():
             raise ValueError(f"no clip {clip_id!r} in {project}")
         edit = PlanEdit(start=start, end=end, title=title, caption=caption, hashtags=hashtags,
-                        caption_style=caption_style)  # fmt: skip
-        apply_edit(plan, edit)
+                        caption_style=caption_style, crop_follow=follow,
+                        layout="crop" if follow == "speaker" else None)  # fmt: skip
+        apply_edit(plan, edit, load_settings(clipper.config_path))
         job = clipper.jobs.submit("render", {}, project, LOCAL_OWNER)
         if not wait:
             return {"job": job.id, "status": job.status}

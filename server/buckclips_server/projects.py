@@ -202,6 +202,7 @@ def _clip_view(
             "layout": plan.layout.kind,
             "cam_position": plan.layout.cam_position,
             "cam_shape": plan.layout.cam_shape,
+            "tracking": plan.layout.tracking,
             "caption_style": plan.captions.style if plan.captions else None,
             "caption_look": (
                 plan.captions.look.model_dump(exclude_none=True)

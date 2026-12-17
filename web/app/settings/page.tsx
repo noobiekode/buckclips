@@ -892,7 +892,7 @@ function AlertRow({ c, enabled, onSaved, onToast }: { c: AlertChannel; enabled: 
 function OutputPanel({ s }: { s: SettingsView }) {
   const rows: [string, React.ReactNode][] = [
     ["Resolution", `up to ${s.render.max_height}p, ${s.render.quality} quality`],
-    ["Shorts layout", s.render.short_layout === "auto" ? "facecam on top when there is one, else follow the action" : s.render.short_layout],
+    ["Shorts layout", s.render.short_layout === "auto" ? "facecam on top when there is one, else follow the speaker (people on camera) or the action" : s.render.short_layout],
     ["Captions", s.captions.enabled ? `${s.captions.style} style, ${s.captions.script} script` : "off"],
     ["Transcription", `${s.transcribe.backend}, language ${s.transcribe.language}`],
     ["Live", `“Clip that!” saves the last ${s.live.manual_clip_s} s · OBS port ${s.live.rtmp_port}`],

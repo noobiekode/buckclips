@@ -154,13 +154,23 @@ def crop_size(fmt: ClipFormat, src: SourceFacts, layout: Layout | None = None) -
     return min(src.width, _even(src.height * aspect)), src.height
 
 
-def x_at(track: list[CropKey], t: float) -> float:
-    """Crop centre (0..1) at source time ``t``: linear between keys, held outside."""
-    if t <= track[0].t:
+def x_at(track: list[CropKey], t: float, *, before: bool = False) -> float:
+    """Crop centre (0..1) at source time ``t``: linear between keys, held outside.
+
+    Two keys at the same time are a hard cut. At that moment the window is at the
+    second key's position, or at the first one's with ``before`` (the value just
+    before the cut).
+    """
+    if t < track[0].t:
         return track[0].x
+    if t > track[-1].t:
+        return track[-1].x
+    same = [k for k in track if k.t == t]
+    if same:
+        return (same[0] if before else same[-1]).x
     for a, b in itertools.pairwise(track):
-        if t <= b.t:
-            return a.x + (b.x - a.x) * (t - a.t) / (b.t - a.t) if b.t > a.t else b.x
+        if a.t < t < b.t:
+            return a.x + (b.x - a.x) * (t - a.t) / (b.t - a.t)
     return track[-1].x
 
 
@@ -178,17 +188,19 @@ def sendcmd_script(
         move during the segment. Times in the script are segment-relative (the
         segment's frames are re-timed to start at 0 before ``sendcmd``).
     """
-    points = [seg.start, *[k.t for k in track if seg.start < k.t < seg.end], seg.end]
-    lefts = [_left_px(x_at(track, t), src_w, crop_w) for t in points]
-    initial = lefts[0]
-    if max(lefts) - min(lefts) < 0.5:
+    points = sorted({seg.start, *[k.t for k in track if seg.start < k.t < seg.end], seg.end})
+    # Each stretch runs from the position just after its start to the one just
+    # before its end, so a hard cut (two keys at one time) never becomes a pan.
+    starts = [_left_px(x_at(track, t), src_w, crop_w) for t in points]
+    ends = [_left_px(x_at(track, t, before=True), src_w, crop_w) for t in points]
+    initial = starts[0]
+    seen = starts[:-1] + ends[1:]  # positions inside the segment
+    if max(seen) - min(seen) < 0.5:
         return initial, None
     lines = []
     for j in range(len(points) - 1):
-        ta, tb, xa, xb = points[j], points[j + 1], lefts[j], lefts[j + 1]
+        ta, tb, xa, xb = points[j], points[j + 1], starts[j], ends[j + 1]
         rel_a, dur = ta - seg.start, tb - ta
-        if dur <= 0:
-            continue
         if abs(xb - xa) < 0.5:
             expr = f"{xa:.2f}"
         else:
