@@ -24,6 +24,22 @@ One clip can use a different style: pick it in the clip's Style tab, or edit its
 
 The previews in the app are real frames from the caption renderer. After changing a style in `core/buckclips/render/captions.py`, render them again with `uv run python scripts/caption_previews.py` (needs FFmpeg with libass; `--ffmpeg PATH` to pick one).
 
+## Your own font, colours and size
+
+On top of any style, a clip can have its own **font**, **colours** (the words, the active word, the outline), **size** (60–160 % of the style's) and **capitals** (all caps or as spoken). In the app: open a clip's editor, **Style** tab, below the styles. Tick **Use these captions on every clip of this project** to give every clip the same style and look, then **Save & re-render**.
+
+The bundled fonts (Poppins ExtraBold and SemiBold) work everywhere. In a plan file, `captions.look.font` can name any font installed on the computer that renders.
+
+```json
+"captions": {
+  "style": "bold",
+  "look": { "font": "Poppins SemiBold", "accent": "FF2D2D", "size": 1.3 },
+  "words": [ ... ]
+}
+```
+
+Colours are RGB hex without `#`. In styles that put a box behind the active word (`punch`, `highlighter`), `accent` colours the box. Leave a field out to keep the style's own. Through the API: `PUT /api/v1/projects/{id}/plans/{clip}` with `caption_look` for one clip, or `PUT /api/v1/projects/{id}/captions` with `caption_style` and `caption_look` for all of them (`{}` clears the look).
+
 ## Settings
 
 | Setting | Default | Meaning |

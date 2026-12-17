@@ -96,6 +96,7 @@ export interface Clip {
     cam_position?: string;
     cam_shape?: string;
     caption_style: string | null;
+    caption_look?: CaptionLook | null;
     hook: string | null;
   } | null;
 }
@@ -387,6 +388,12 @@ export const api = {
       `/projects/${encodeURIComponent(project)}/plans/${clipId}${subQuery(sub)}`,
       { method: "PUT", body: JSON.stringify(edit) },
     ),
+  /** The same caption style and look for every clip of a project. */
+  captionsForAll: (project: string, body: { caption_style?: string; caption_look?: CaptionLook }, sub = "") =>
+    request<{ changed: number }>(`/projects/${encodeURIComponent(project)}/captions${subQuery(sub)}`, {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
 };
 
 function subQuery(sub: string): string {
@@ -513,10 +520,24 @@ export interface PlanEdit {
   caption?: string;
   hashtags?: string[];
   caption_style?: string;
+  caption_look?: CaptionLook;
   layout?: string;
   cam_position?: string;
   cam_shape?: string;
 }
+
+/** Your font, colours (RGB hex, no #) and size on top of a caption style. */
+export interface CaptionLook {
+  font?: string;
+  text?: string;
+  accent?: string;
+  outline?: string;
+  size?: number;
+  uppercase?: boolean;
+}
+
+// Fonts every buckclips install can draw (bundled in core/buckclips/assets/fonts).
+export const CAPTION_FONTS = ["Poppins ExtraBold", "Poppins SemiBold"];
 
 /** How an AI agent connects over MCP (GET /agents). */
 export interface AgentsView {

@@ -38,6 +38,7 @@ from buckclips.render.captions import (
     SAFE_ZONES,
     STYLES,
     TimedWord,
+    ass_colour,
     build_ass,
     output_words,
     paginate,
@@ -636,3 +637,41 @@ def test_hook_is_drawn_at_the_top_of_shorts_even_without_words() -> None:
     long_plan = plan.model_copy(update={"format": ClipFormat.LONG_16X9})
     caps.hook_s = 3
     assert build_ass(long_plan, 1920, 1080, caps) is None  # hooks are for shorts
+
+
+# --- your own caption look: font, colours, size ----------------------------------------
+
+
+def test_a_caption_look_overrides_the_style() -> None:
+    from buckclips.models import CaptionLook
+    from buckclips.render.captions import apply_look
+
+    bold = STYLES["bold"]
+    mine = apply_look(bold, CaptionLook(font="Poppins SemiBold", text="00ff88", accent="ff0000",
+                                        outline="222222", size=1.5, uppercase=False))  # fmt: skip
+    assert (mine.font, mine.text, mine.highlight, mine.outline_colour) == (
+        "Poppins SemiBold", "00FF88", "FF0000", "222222")  # fmt: skip
+    assert mine.size == pytest.approx(bold.size * 1.5) and not mine.uppercase
+    assert apply_look(bold, None) is bold and apply_look(bold, CaptionLook()) == bold
+    # Styles that box the active word take the accent for the box.
+    assert apply_look(STYLES["punch"], CaptionLook(accent="0000FF")).word_box == "0000FF"
+    # A style without a highlight gets one.
+    assert apply_look(STYLES["clean"], CaptionLook(accent="00FF00")).highlight == "00FF00"
+
+    plan = _caption_plan(_words(["no", "way"]), [TimeRange(start=9, end=12)])
+    assert plan.captions is not None
+    plan.captions.look = CaptionLook(font="Poppins SemiBold", text="00FF88", accent="FF0000")
+    ass = build_ass(plan, 1080, 1920, _captions())
+    assert ass is not None
+    assert "Style: Main,Poppins SemiBold," in ass and f",{ass_colour('00FF88')}," in ass
+    assert f"\\c{ass_colour('FF0000')}" in ass
+
+
+@pytest.mark.parametrize("bad", [{"font": "Evil,Font"}, {"text": "red"}, {"size": 3}])
+def test_a_caption_look_refuses_what_could_break_the_file(bad: dict[str, object]) -> None:
+    from pydantic import ValidationError
+
+    from buckclips.models import CaptionLook
+
+    with pytest.raises(ValidationError):
+        CaptionLook.model_validate(bad)
