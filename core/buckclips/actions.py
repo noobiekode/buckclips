@@ -86,14 +86,19 @@ def run_overrides(
     long_cuts: bool | None = None,
     caption_style: str | None = None,
     safe_zone: str | None = None,
+    find: str | None = None,
 ) -> dict[str, Any]:
     """Settings overrides for the common ``run`` options (CLI flags, API fields).
 
     Raises:
-        ValueError: An unknown preset or clip length.
+        ValueError: An unknown preset or clip length, or a description over 300 characters.
     """
     overrides: dict[str, Any] = {}
     detect: dict[str, Any] = {}
+    if find is not None and find.strip():
+        if len(find.strip()) > 300:
+            raise ValueError("describe the moment in at most 300 characters")
+        detect["find"] = " ".join(find.split())
     if preset:
         if preset not in detect_presets():
             raise ValueError(f"unknown preset {preset!r}; choose from {detect_presets()}")

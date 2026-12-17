@@ -52,6 +52,8 @@ export interface Why {
   notes: string[];
   /** 0-100 sub-scores; a part is missing when none of its signals was available. */
   breakdown?: Partial<Record<BreakdownPart, number>>;
+  /** How well the clip shows the moment asked for (0-100), when one was asked for. */
+  match?: { score: number; text: string | null; reason?: string | null } | null;
 }
 
 export type BreakdownPart = "energy" | "chat" | "crowd" | "talk" | "ai";
@@ -459,6 +461,8 @@ export interface RunOptions {
   max_height?: number | null;
   facecam?: string | null;
   force?: boolean;
+  /** A moment to look for first, in plain words; clips that show it rank first. */
+  find?: string | null;
 }
 
 export interface WatchOptions {
@@ -469,6 +473,7 @@ export interface WatchOptions {
   max_cost?: number | null;
   language?: string | null;
   long_cuts?: boolean | null;
+  find?: string | null;
 }
 
 export interface Clipped {

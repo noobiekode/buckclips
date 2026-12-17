@@ -58,6 +58,11 @@ disabled = []
 [detect]
 # Weight preset from core/buckclips/detect/presets/<name>.toml.
 preset = "default"
+# Describe a moment to look for first, in your own words ("when I clutch the 1v4",
+# "the boss fight", "when he talks about Lord Byron"). Clips are made where it is
+# found in the transcript (by matching words, and by the AI when one is set up) and
+# clips that show it rank first. Empty: just the best moments.
+find = ""
 # Per-signal overrides, e.g. weights = { "chat.velocity" = 2.0 }
 weights = {}
 baseline_window_s = 600

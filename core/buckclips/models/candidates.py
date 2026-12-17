@@ -41,6 +41,11 @@ class WhyRecord(BaseModel):
     boundary_notes: list[str] = Field(default_factory=list)
     llm: dict[str, object] | None = Field(None, description="Filled by the LLM rerank stage.")
     vision: dict[str, object] | None = Field(None, description="Filled by vision review.")
+    find: dict[str, object] | None = Field(
+        None,
+        description="How well the clip shows the moment asked for in detect.find: "
+        "match (0..1), source (text or ai) and the words it was found in.",
+    )
 
 
 class Candidate(BaseModel):

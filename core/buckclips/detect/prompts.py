@@ -102,6 +102,33 @@ from the moment, not like an ad: never "Watch as", "You won't believe", "Wait fo
 "Game-changer" or "Mind-blowing", and no swear words (platforms limit their reach). \
 null if the moment needs no text."""
 
+
+def find_note(query: str) -> str:
+    """What the user is looking for, added to scoring and ranking prompts."""
+    return (
+        f'The person making clips is looking for this moment: "{query}". For every '
+        "candidate also give match from 0 to 100: how clearly the clip shows that moment "
+        "(0 = not at all, 100 = exactly it). Judge it from the transcript lines and the "
+        "measured signals; never guess from the title alone."
+    )
+
+
+def find_rank_note(query: str) -> str:
+    """Rerank guidance when the user described a moment."""
+    return (
+        f'The person making clips asked for: "{query}". A clip that shows it ranks above '
+        "a stronger clip that doesn't; among clips that show it, rank by quality."
+    )
+
+
+FIND_SEARCH_TASK = """The person making clips is looking for this moment: "{query}".
+Below is part of the video's transcript, one line per id (L12 [m:ss] text).
+List every place where that moment happens or is talked about: the first and last line \
+id of each, and relevance from 0 to 100 (100 = exactly what they asked for). Use ONLY \
+line ids shown. Give at most {limit} places, best first; an empty list if it isn't here.
+Keep reasons under 20 words."""
+
+
 VISION_TASK = """The image is a grid of {n} frames from one candidate clip, in time \
 order left-to-right then top-to-bottom (tile 1 = {first}, tile {n} = {last}).
 Answer only what you can see:
@@ -116,6 +143,7 @@ class ItemScore(BaseModel):
 
     id: str
     score: int = Field(ge=0, le=100)
+    match: int | None = Field(None, ge=0, le=100)
     category: Category
     keep: bool
     reason: str = ""
@@ -156,6 +184,21 @@ Scene = Literal[
 ]
 
 REJECT_SCENES: frozenset[str] = frozenset({"menu_loading_or_lobby", "brb_or_offline"})
+
+
+class FoundMoment(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    start_line: str
+    end_line: str
+    relevance: int = Field(ge=0, le=100)
+    reason: str = ""
+
+
+class FoundMoments(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    moments: list[FoundMoment] = Field(default_factory=list)
 
 
 class VisionVerdict(BaseModel):

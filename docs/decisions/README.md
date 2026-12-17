@@ -41,3 +41,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0035](0035-alerts.md) | Alerts: Discord, Telegram and a signed webhook when clips are ready |
 | [0036](0036-no-desktop-app.md) | No desktop app: the open-source edition runs in the browser |
 | [0037](0037-speaker-tracking.md) | Speaker tracking: a 9:16 crop that follows whoever is talking |
+| [0038](0038-find-a-moment.md) | Find a moment: clips of what the user describes |

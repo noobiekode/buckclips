@@ -152,6 +152,7 @@ def _run(
         long_cuts=params.get("long_cuts"),
         caption_style=params.get("caption_style"),
         safe_zone=params.get("safe_zone"),
+        find=params.get("find"),
     )
     # Set by the server itself (plan limits in the hosted product), never by a request.
     overrides = deep_merge(overrides, params.get("settings_overrides") or {})
