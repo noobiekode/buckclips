@@ -1,0 +1,17 @@
+buckclips
+Copyright (c) 2026 buckclips contributors
+Licensed under the MIT License (see LICENSE).
+
+All buckclips code is original. It bundles or depends on the third-party
+works below, under their own licences.
+
+- Poppins fonts (SIL Open Font License 1.1), Copyright 2020 The Poppins Project
+  Authors (https://github.com/itfoundry/Poppins). Bundled in
+  core/buckclips/assets/fonts/ for captions; the licence is next to the fonts.
+
+- YuNet face detection model (MIT), Copyright (c) 2020 Shiqi Yu, from OpenCV Zoo
+  (https://github.com/opencv/opencv_zoo). Bundled in
+  core/buckclips/assets/models/; the licence is next to the model.
+
+- yt-dlp (Unlicense) - https://github.com/yt-dlp/yt-dlp
+  Used as a runtime dependency for downloading.
