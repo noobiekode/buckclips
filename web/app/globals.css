@@ -443,6 +443,12 @@ video { width: 100%; display: block; background: #000; }
 details.why { font-size: 13px; color: var(--ink-muted); }
 details.why summary { cursor: pointer; user-select: none; font-weight: 650; }
 details.why p { margin: 6px 0 0; }
+.breakdown { display: grid; gap: 4px; margin-top: 8px; }
+.brow { display: grid; grid-template-columns: 52px 1fr 26px; align-items: center; gap: 8px; font-size: 12px; }
+.bname { font-weight: 650; color: var(--ink); }
+.bbar { height: 8px; border: 1.5px solid var(--edge); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.bbar > span { display: block; height: 100%; background: var(--accent); }
+.bval { text-align: right; font-variant-numeric: tabular-nums; }
 .missing { display: grid; place-items: center; text-align: center; padding: 20px; color: var(--ink-muted); background: var(--sunk); font-size: 13px; }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 32px 0 16px; }
 .toolbar h2 { margin: 0; }

@@ -97,6 +97,7 @@ class Clipper:
                     "source_start_s": c["plan"]["start"] if c["plan"] else None,
                     "source_end_s": c["plan"]["end"] if c["plan"] else None,
                     "why": (c["why"] or {}).get("reason"),
+                    "score_breakdown": (c["why"] or {}).get("breakdown") or {},
                     "missing": c["missing"],
                 }
             )
