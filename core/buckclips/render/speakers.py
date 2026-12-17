@@ -29,6 +29,7 @@ When no one is on camera, the caller falls back to the motion crop.
 
 from __future__ import annotations
 
+import math
 import re
 import subprocess
 import tempfile
@@ -54,6 +55,10 @@ MIN_FACE_H = 0.08  # a speaker's face is at least this share of the frame height
 MIN_PRESENCE = 0.25  # a track must be in this share of a scene's frames to count
 PEOPLE_PRESENCE = 0.5  # someone must be on camera this much for a "people" clip
 MIN_SHOT_S = 1.5  # shortest shot between two speaker switches
+SPLIT_TOGETHER = 0.6  # a split needs both people on screen together this much
+_SPLIT_FACES = 3.0  # a split band is this many face heights tall
+_SPLIT_APART = 0.15  # the two people's faces are at least this far apart (width)
+_SPLIT_FACE_DOWN = 0.42  # a face sits this far down its band
 _LINK_DIST = 0.08  # a face this close (fraction of width) to a track continues it
 _LINK_GAP_S = 3.0  # ... if the track was seen this recently
 _SMOOTH_S = 1.2  # mouth movement is averaged over this window
@@ -83,6 +88,7 @@ class FaceTrack:
 
     frames: list[int] = field(default_factory=list)
     cx: list[float] = field(default_factory=list)  # fraction of width
+    cy: list[float] = field(default_factory=list)  # fraction of height
     left: list[float] = field(default_factory=list)
     right: list[float] = field(default_factory=list)
     height: list[float] = field(default_factory=list)  # fraction of height
@@ -182,6 +188,7 @@ def link_faces(
             tr = tracks[best]
             tr.frames.append(i)
             tr.cx.append(cx)
+            tr.cy.append(face.cy / height)
             tr.left.append(face.x / width)
             tr.right.append((face.x + face.w) / width)
             tr.height.append(face.h / height)
@@ -510,3 +517,69 @@ def speaker_track(
     keys = track_speakers(times, detections, cuts, w, h, half_width=half_width, words=words,
                           exclude=exclude)  # fmt: skip
     return keys or None
+
+
+def person_box(track: FaceTrack, width: int, height: int, aspect: float) -> Box:
+    """The part of the frame a split band shows for one person: face and shoulders.
+
+    ``width``/``height`` are the analysed frame's size, ``aspect`` the band's
+    width/height, so the box has the band's shape and nothing is stretched.
+    """
+    h = min(float(height), _SPLIT_FACES * float(np.median(track.height)) * height)
+    w = h * aspect
+    if w > width:
+        w, h = float(width), width / aspect
+    cx, cy = track.centre() * width, float(np.median(track.cy)) * height
+    x = min(max(cx - w / 2, 0.0), width - w)
+    y = min(max(cy - _SPLIT_FACE_DOWN * h, 0.0), height - h)
+
+    # Rounded down, so the box never pokes past the frame's edge.
+    def frac(v: float, of: int) -> float:
+        return math.floor(v / of * 10000) / 10000
+
+    return Box(x=frac(x, width), y=frac(y, height), w=frac(w, width), h=frac(h, height))
+
+
+def two_people(
+    detections: Detections,
+    width: int,
+    height: int,
+    aspect: float,
+    exclude: Box | None = None,
+) -> list[Box] | None:
+    """The two people on screen together for most of the clip, left first, for a split.
+
+    None when there aren't two: one person, an edited multi-camera video that mostly
+    shows close-ups, or faces too close together to give each a band.
+    """
+    n = max(1, len(detections))
+    tracks = sorted(
+        (t for t in link_faces(detections, width, height, exclude=exclude)
+         if len(t.frames) >= SPLIT_TOGETHER * n),
+        key=lambda t: -len(t.frames),
+    )[:2]  # fmt: skip
+    if len(tracks) < 2:
+        return None
+    tracks.sort(key=lambda t: t.centre())
+    if tracks[1].centre() - tracks[0].centre() < _SPLIT_APART:
+        return None
+    if len(set(tracks[0].frames) & set(tracks[1].frames)) < SPLIT_TOGETHER * n:
+        return None
+    return [person_box(t, width, height, aspect) for t in tracks]
+
+
+def split_people(
+    tools: FFmpegTools,
+    proxy: Path,
+    start: float,
+    end: float,
+    src_w: int,
+    src_h: int,
+    *,
+    aspect: float,
+    detector: FaceDetector,
+    exclude: Box | None = None,
+) -> list[Box] | None:
+    """Boxes for a split layout of ``[start, end)``, or None if two people aren't on screen."""
+    _, detections, _, w, h = decode_and_detect(tools, proxy, start, end, src_w, src_h, detector)
+    return two_people(detections, w, h, aspect, exclude)

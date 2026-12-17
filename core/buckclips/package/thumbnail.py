@@ -17,6 +17,7 @@ from buckclips.config import Settings
 from buckclips.layout.facecam import read_frames
 from buckclips.media import FFmpegTools, find_tools, run_ffmpeg
 from buckclips.models import ClipFormat, EditPlan, MediaFiles, RangeFile, TimeRange
+from buckclips.models.edit_plan import UNTRACKED
 from buckclips.pipeline import Workspace
 from buckclips.pipeline.io import write_text_atomic
 from buckclips.render.captions import ass_colour, clean_text, fonts_dir
@@ -110,7 +111,7 @@ def render_thumbnail(
     seg = TimeRange(start=at, end=at + 0.2)
     single = plan.model_copy(update={"segments": [seg], "captions": None})
     left = 0.0
-    if plan.layout.kind not in ("fit", "blur"):
+    if plan.layout.kind not in UNTRACKED:
         cw, _ = crop_size(plan.format, src, plan.layout)
         left, _ = sendcmd_script(plan.layout.crop_track, seg, "crop@c0", src.width, cw)
     ass = None

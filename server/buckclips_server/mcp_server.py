@@ -264,7 +264,7 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
         caption: str | None = None,
         hashtags: list[str] | None = None,
         caption_style: CaptionStyleName | None = None,
-        follow: Literal["speaker", "action"] | None = None,
+        follow: Literal["speaker", "action", "split"] | None = None,
         wait: bool = True,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
@@ -280,7 +280,8 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
             hashtags: New hashtags (without #).
             caption_style: New caption look (list_caption_styles).
             follow: Shorts only. "speaker" frames whoever is talking and cuts between
-                people (podcasts, interviews); "action" follows the motion.
+                people (podcasts, interviews); "action" follows the motion; "split"
+                shows two people on screen together in two stacked bands.
             wait: Wait for the re-render.
         """
         ws = clipper.project(project)
@@ -295,8 +296,9 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
         start = None if start is None else max(0.0, start - shift)
         end = None if end is None else max(0.0, end - shift)
         edit = PlanEdit(start=start, end=end, title=title, caption=caption, hashtags=hashtags,
-                        caption_style=caption_style, crop_follow=follow,
-                        layout="crop" if follow == "speaker" else None)  # fmt: skip
+                        caption_style=caption_style,
+                        crop_follow=follow if follow != "split" else None,
+                        layout={"speaker": "crop", "split": "split"}.get(follow or ""))  # fmt: skip
         apply_edit(plan, edit, load_settings(clipper.config_path))
         job = clipper.jobs.submit("render", {}, project, LOCAL_OWNER)
         if not wait:
