@@ -1,6 +1,6 @@
-# buckclips: open-source AI clipping for Twitch, YouTube and Kick streams
+# buckclips: open-source AI clipping for streams, podcasts and long videos
 
-**Free, open-source stream clipper: turn gaming VODs and live streams into TikTok, YouTube Shorts and Instagram Reels clips. A self-hosted OpusClip alternative built for streamers.**
+**Free, open-source AI clipper: turn gaming streams, podcasts, interviews and any long video into TikTok, YouTube Shorts and Instagram Reels clips. A self-hosted OpusClip alternative, built first for streamers.**
 
 | | buckclips | Opus Clip | Klap | Vizard |
 |---|---|---|---|---|
@@ -17,10 +17,10 @@
 [![GitHub stars](https://img.shields.io/github/stars/noobiekode/buckclips?style=social)](https://github.com/noobiekode/buckclips)
 [![Last commit](https://img.shields.io/github/last-commit/noobiekode/buckclips)](https://github.com/noobiekode/buckclips/commits/main)
 
-**An open-source AI clipper for gaming streams and VODs.** Paste a Twitch, YouTube or Kick link, or a local file. buckclips finds the best moments and exports:
+**An open-source AI clipper for streams, podcasts and long videos.** Paste a Twitch, YouTube or Kick link, or a local file. buckclips finds the best moments and exports:
 
 - **Shorts** (15–90 s, 9:16) for TikTok, Reels and YouTube Shorts, with your facecam stacked over the gameplay and burned-in captions.
-- **Long cuts** (5–10 min, 16:9): a whole match, round, boss fight or story arc, with clean starts and ends.
+- **Long cuts** (5–10 min, 16:9): a whole match, round or boss fight, or a full podcast segment, with clean starts and ends.
 
 Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine, with your own AI key, a free model on your computer, or no AI at all. It runs on macOS, Windows and Linux (all three tested in CI), and well on Apple Silicon; no NVIDIA GPU is needed.
 
@@ -40,21 +40,23 @@ Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs
 
 ## Why buckclips?
 
-Most AI clippers pick moments by reading the transcript. In gaming, the best moments are often a clutch play, a scream or chat exploding in `KEKW`, with few words spoken. buckclips scores every second of the stream from **multiple signals**:
+Most AI clippers pick moments by reading the transcript alone. That works for talk, but in gaming the best moments are often a clutch play, a scream or chat exploding in `KEKW`, with few words spoken. buckclips scores every second of the video from **multiple signals**, so it finds both:
 
 - audio loudness and screams
 - chat message velocity and emotes (when chat is available)
 - motion and scene changes
-- what the streamer says (transcript cues)
+- what is said (transcript cues): the story, the punchline, the hot take
 - crowd signals such as Twitch viewer clips and YouTube "most replayed"
 
-An LLM then ranks the best candidates and reviews their frames. Every clip records **why** it was chosen. See [docs/highlight-detection.md](docs/highlight-detection.md).
+An LLM then ranks the best candidates and reviews their frames. On a podcast or interview, where the words carry the moment, the transcript and the LLM do most of the work; on a stream, the audio, chat and motion signals catch what words miss. Every clip records **why** it was chosen. See [docs/highlight-detection.md](docs/highlight-detection.md).
 
 ## Who is this for?
 
 - **Streamers**: turn every VOD into shorts and long cuts, clip while you're still live, or let Autopilot clip every new stream.
 - **Clip editors and channel managers**: get ranked candidates with the reason each was picked, then fix times, text and layout and re-render just that clip.
 - **Gaming YouTubers**: long cuts of whole matches, rounds and boss fights, plus shorts from the same video.
+- **Podcasters and interview shows**: shorts of the best stories, answers and hot takes from each episode, with calm podcast-style captions.
+- **Anyone with long videos**: talks, lectures, vlogs and webinars, cut into shorts you can post.
 - **Hindi and Hinglish creators**: captions in Devanagari or romanized Hinglish, and language detection that isn't fooled by English game audio.
 - **Developers and AI-agent users**: a Python library, a CLI, a local REST API and an MCP server, all MIT.
 
@@ -192,7 +194,7 @@ uv run buckclips render buckclips-projects/<project>
 - **Autopilot.** Add a YouTube channel, Twitch channel or playlist, and buckclips clips every new video it posts with the settings you chose, while `buckclips serve` runs. Turn on "Record live streams too" and it starts a live clipping session by itself when the channel goes live.
 - **Alerts.** A Discord or Telegram message, or a signed webhook for n8n, Zapier or your own script, when clips are ready, a run fails or a live session ends (Settings → Alerts, [docs/alerts.md](docs/alerts.md)).
 - **Free local AI.** Pick and title clips with Ollama, LM Studio or any OpenAI-compatible server on your own computer: no key, no cost, nothing leaves your machine. Settings → Free local AI finds your models and tests them.
-- **Multi-signal highlight detection.** Every second is scored from audio loudness and screams, chat velocity and emotes, motion and scene changes, transcript cues, and crowd signals such as Twitch viewer clips and YouTube "most replayed". Genre presets (FPS, MOBA, horror, just chatting) tune the weights.
+- **Multi-signal highlight detection.** Every second is scored from audio loudness and screams, chat velocity and emotes, motion and scene changes, transcript cues, and crowd signals such as Twitch viewer clips and YouTube "most replayed". Genre presets (FPS, MOBA, horror, just chatting) tune the weights; just chatting suits podcasts and talk.
 - **AI clip ranking.** Any LLM through LiteLLM (Claude, Gemini, GPT, OpenRouter or a local Ollama model) ranks the candidates, and a vision model checks their frames and rejects menus, lobbies and BRB screens. No key? Clips are still found from the signals.
 - **Scores you can read.** Every clip gets a score and a record of **why** it was chosen, so you can see which signals fired.
 - **Smart 9:16 layouts.** Your facecam stacked over the gameplay (detected automatically), gameplay with a facecam inset, or a crop that follows the action.
@@ -276,7 +278,7 @@ Competitor cells come from their public pricing pages, checked December 2026; "�
 ## Where buckclips is different
 
 
-- **It's made for gaming streams, not talk.** It scores every second from loudness and screams, chat speed and emotes, motion and scene cuts, plus crowd signals (Twitch viewer clips and YouTube "most replayed"), so wordless clutch plays are found too.
+- **It hears more than the words.** Transcript-only clippers miss wordless moments. buckclips also scores loudness and screams, chat speed and emotes, motion and scene cuts, plus crowd signals (Twitch viewer clips and YouTube "most replayed"), so clutch plays are found as well as the best lines of a podcast.
 - **Picks you can check.** A vision model rejects menus, lobbies and BRB screens, and every clip records which signals chose it.
 - **Works with any AI, or none.** Any provider through LiteLLM, or a local model; with no key at all, clips still come from the signals. A cost cap stops each run ($1.00 by default).
 - **Hands-off.** Autopilot clips every new video on a channel and records its live streams, live clipping makes clips while you're still streaming, and alerts tell you on Discord or Telegram.
