@@ -41,7 +41,7 @@ from buckclips.autopilot import (
 )
 from buckclips.config import CaptionStyleName, SafeZoneName, Settings, load_settings
 from buckclips.ingest.errors import IngestError
-from buckclips.models import CaptionLook
+from buckclips.models import CaptionLook, CaptionPlan, EditPlan, Word
 from buckclips.pipeline import Workspace
 from buckclips.render.captions import SAFE_ZONES
 from buckclips_server import projects
@@ -1595,7 +1595,7 @@ def _public_source(source: str | None) -> str | None:
 
 def apply_edit(path: Path, edit: PlanEdit, settings: Settings | None = None) -> dict[str, Any]:
     """Apply an edit to the plan file at ``path`` and save it (raises HTTPException 422)."""
-    from buckclips.models import EditPlan, TimeRange
+    from buckclips.models import TimeRange
     from buckclips.pipeline import read_model, write_model
 
     plan = read_model(path, EditPlan)
@@ -1608,13 +1608,8 @@ def apply_edit(path: Path, edit: PlanEdit, settings: Settings | None = None) -> 
             raise HTTPException(422, "a clip must be at least 1 second long")
         # One continuous range: trimming replaces any jump cuts.
         data["segments"] = [TimeRange(start=start, end=end).model_dump()]
-        if plan.captions is not None:
-            kept = [i for i, w in enumerate(plan.captions.words) if w.end > start and w.start < end]
-            data["captions"]["words"] = [data["captions"]["words"][i] for i in kept]
-            display = data["captions"].get("display")
-            if display is not None:
-                # Display words line up one-to-one with words; keep them aligned.
-                data["captions"]["display"] = [display[i] for i in kept if i < len(display)]
+        captions = _captions_for_span(path, plan, start, end)
+        data["captions"] = None if captions is None else captions.model_dump(mode="json")
     meta = data.setdefault("metadata", {})
     if edit.title is not None:
         meta["title"] = edit.title.strip() or None
@@ -1657,6 +1652,63 @@ def apply_edit(path: Path, edit: PlanEdit, settings: Settings | None = None) -> 
         new = new.model_copy(update={"layout": layout})
     write_model(path, new)
     return dict(new.model_dump(mode="json"))
+
+
+def _captions_for_span(
+    plan_path: Path, plan: EditPlan, start: float, end: float
+) -> CaptionPlan | None:
+    """The plan's captions for a new ``start``–``end``, words from the transcript.
+
+    A clip moved past its old span needs the transcript's words for the new part.
+    Words the plan already has (same timing) are kept as they are, with any text
+    you edited and their ``display`` entry; new words get ``display`` the way the
+    plan stage writes it (romanized by the built-in rules when the plan has
+    romanized text). Without a transcript, only the plan's own words in the span
+    are kept.
+    """
+    from buckclips.models import TimeRange, Transcript
+    from buckclips.pipeline import read_model
+    from buckclips.render.plan import words_in
+    from buckclips.render.romanize import romanize_words
+
+    old = plan.captions
+    tpath = plan_path.parent.parent / "transcript.json"
+    transcript = read_model(tpath, Transcript) if tpath.exists() else None
+    if transcript is None:
+        if old is None:
+            return None
+        kept = [i for i, w in enumerate(old.words) if w.end > start and w.start < end]
+        shown = None if old.display is None else [old.display[i] for i in kept]
+        return old.model_copy(update={"words": [old.words[i] for i in kept], "display": shown})
+
+    words = words_in(transcript, TimeRange(start=start, end=end))
+    if not words:
+        return None if old is None else old.model_copy(update={"words": [], "display": None})
+    if old is None:
+        return CaptionPlan(words=words)
+
+    def key(w: Word) -> tuple[float, float]:
+        return round(w.start, 3), round(w.end, 3)
+
+    have = {key(w): i for i, w in enumerate(old.words)}
+    out: list[Word] = []
+    display: list[str] | None = None if old.display is None else []
+    added = False
+    for w in words:
+        i = have.get(key(w))
+        if i is not None:
+            out.append(old.words[i])
+            if display is not None and old.display is not None:
+                display.append(old.display[i])
+        else:
+            out.append(w)
+            added = True
+            if display is not None:
+                display += romanize_words([w])
+    source = old.display_source
+    if added and display is not None and source == "llm":
+        source = "mixed"
+    return old.model_copy(update={"words": out, "display": display, "display_source": source})
 
 
 def _switch_layout(plan_path: Path, data: dict[str, Any], kind: str) -> dict[str, Any]:
