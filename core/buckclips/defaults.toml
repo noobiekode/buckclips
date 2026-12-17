@@ -22,6 +22,11 @@ proxy_height = 480
 max_duration_min = 0
 # Extra seconds fetched around each selected range so boundaries can move.
 range_padding_s = 10.0
+# Clip only part of the video, in seconds of the original (ADR 0039): only that part
+# is downloaded (long videos), transcribed and analysed. 0 = from the start / to the
+# end. `buckclips run --from 1:20:00 --to 2:05:00` sets them.
+from_s = 0
+to_s = 0
 # cookies_from_browser = "chrome"
 # cookies_file = "cookies.txt"
 # Proxy for downloads only (hosted servers whose IPs YouTube blocks). Prefer the

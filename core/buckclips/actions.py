@@ -87,13 +87,17 @@ def run_overrides(
     caption_style: str | None = None,
     safe_zone: str | None = None,
     find: str | None = None,
+    from_time: str | float | None = None,
+    to_time: str | float | None = None,
 ) -> dict[str, Any]:
     """Settings overrides for the common ``run`` options (CLI flags, API fields).
 
     Raises:
-        ValueError: An unknown preset or clip length, or a description over 300 characters.
+        ValueError: An unknown preset or clip length, a description over 300 characters,
+            or a part of the video that isn't a time range.
     """
     overrides: dict[str, Any] = {}
+    part = clip_part(from_time, to_time)
     detect: dict[str, Any] = {}
     if find is not None and find.strip():
         if len(find.strip()) > 300:
@@ -127,10 +131,50 @@ def run_overrides(
         overrides["cost"] = {"max_usd_per_run": max_cost}
     if language:
         overrides["transcribe"] = {"language": language.strip().lower()}
+    ingest: dict[str, Any] = {}
     if max_height is not None:
-        overrides["ingest"] = {"max_height": max_height}
+        ingest["max_height"] = max_height
         overrides["render"] = {"max_height": max_height}
+    if part is not None:
+        ingest["from_s"], ingest["to_s"] = part[0], part[1] or 0.0
+    if ingest:
+        overrides["ingest"] = ingest
     return overrides
+
+
+def clip_part(
+    from_time: str | float | None, to_time: str | float | None
+) -> tuple[float, float | None] | None:
+    """The part of a video to clip, from ``--from``/``--to`` style values (None = all).
+
+    Times are seconds or clock times (``1:20:00``, ``80:00``, ``1h20m``).
+
+    Raises:
+        ValueError: Not a time, or the end isn't after the start.
+    """
+    from buckclips.ingest.clip_range import MIN_PART_S, clock, parse_time
+
+    def seconds(v: str | float | None, name: str) -> float | None:
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        try:
+            t = float(v) if isinstance(v, int | float) else parse_time(v)
+        except ValueError as exc:
+            raise ValueError(f"{name}: {exc}") from exc
+        if t < 0:
+            raise ValueError(f"{name} can't be negative")
+        return t
+
+    a = seconds(from_time, "from") or 0.0
+    b = seconds(to_time, "to")
+    if b is not None and b - a < MIN_PART_S:
+        raise ValueError(
+            f"the part to clip ({clock(a)} to {clock(b)}) must be at least "
+            f"{MIN_PART_S:.0f} seconds long"
+        )
+    if a <= 0 and b is None:
+        return None
+    return a, b
 
 
 def open_source(

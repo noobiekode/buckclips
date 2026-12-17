@@ -49,6 +49,8 @@ max_usd_per_run = 0.50
 | `proxy_height` | `480` | `BUCKCLIPS_INGEST__PROXY_HEIGHT` | Height of the low-res analysis proxy. |
 | `max_duration_min` | `0` | `BUCKCLIPS_INGEST__MAX_DURATION_MIN` | Refuse sources longer than this many minutes (0 = no limit). |
 | `range_padding_s` | `10.0` | `BUCKCLIPS_INGEST__RANGE_PADDING_S` | Padding around downloaded clip ranges. |
+| `from_s` | `0` | `BUCKCLIPS_INGEST__FROM_S` | Only clip the video from this second on (0 = from the start). |
+| `to_s` | `0` | `BUCKCLIPS_INGEST__TO_S` | Only clip the video up to this second (0 = the end). |
 | `cookies_from_browser` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER` | Browser to read cookies from (chrome, firefox, safari, …). |
 | `cookies_file` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FILE` | Netscape-format cookies.txt file. |
 | `proxy` | *(unset)* | `BUCKCLIPS_INGEST__PROXY` | Proxy for downloads only (yt-dlp), e.g. http://user:pass@host:port. Set it as BUCKCLIPS_INGEST__PROXY so the credentials stay out of files. |

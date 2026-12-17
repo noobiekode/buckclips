@@ -10,7 +10,7 @@ The sidebar groups the screens into **Create**, **Library**, **Jobs**, **Live**,
 
 A step-by-step wizard: **Video → Clips → Captions → Review**. Press ⌘↵ (Ctrl+Enter) to generate from any step.
 
-1. **Video.** Paste a YouTube, Twitch or Kick link, or drop a video file.
+1. **Video.** Paste a YouTube, Twitch or Kick link, or drop a video file. Optionally describe a moment to look for (**Looking for a moment?**) and, under the options, pick **Part of the video** (from and to, such as 1:20:00 to 2:05:00) to clip only that part: only it is downloaded and analysed. Each part is its own project, and clip times are shown in the original video's time.
 2. **Clips.** Clip length (auto, short, medium, long), game type (the weight preset: FPS, MOBA, horror, just chatting), and whether to also make 5–10 minute long cuts.
 3. **Captions.** Pick a look from the gallery of eleven caption styles (previews of the real thing), or none, and which apps' buttons the captions keep clear of ([safe zones](captions.md#safe-zones)).
 4. **Review.** Check the options and the cost cap, then generate.

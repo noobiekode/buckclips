@@ -380,6 +380,18 @@ def run(
     no_long: Annotated[
         bool, typer.Option("--no-long", help="Only make shorts (no 5-10 min long cuts).")
     ] = False,
+    from_time: Annotated[
+        str | None,
+        typer.Option(
+            "--from",
+            metavar="TIME",
+            help="Only clip the video from here on: 1:20:00, 80:00, 4800 or 1h20m.",
+        ),
+    ] = None,
+    to_time: Annotated[
+        str | None,
+        typer.Option("--to", metavar="TIME", help="Only clip the video up to here."),
+    ] = None,
     find: Annotated[
         str | None,
         typer.Option(
@@ -411,6 +423,8 @@ def run(
             long_cuts=False if no_long else None,
             safe_zone=safe_zone,
             find=find,
+            from_time=from_time,
+            to_time=to_time,
         )
     except ValueError as exc:
         err_console.print(f"[red]Error:[/] {exc}")
