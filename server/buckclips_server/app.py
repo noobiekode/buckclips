@@ -248,7 +248,7 @@ class PlanEdit(BaseModel):
     caption_look: CaptionLook | None = Field(
         None, description="Your font, colours and size on top of the style; {} clears them."
     )
-    layout: Literal["fit", "crop", "stacked", "inset", "blur"] | None = None
+    layout: Literal["fit", "crop", "stacked", "inset", "blur", "split"] | None = None
     cam_position: Literal["top", "bottom", "top_left", "top_right"] | None = Field(
         None, description="Stacked: top or bottom. Inset: top, top_left or top_right."
     )
@@ -1630,7 +1630,9 @@ def apply_edit(path: Path, edit: PlanEdit, settings: Settings | None = None) -> 
     if edit.caption_look is not None and data.get("captions"):
         look = edit.caption_look
         data["captions"]["look"] = None if look.is_empty() else look.model_dump(exclude_none=True)
-    if edit.layout is not None and edit.layout != plan.layout.kind:
+    # A split needs its two people found in the video, like a new speaker track.
+    want_split = edit.layout == "split"
+    if edit.layout is not None and edit.layout != plan.layout.kind and not want_split:
         data["layout"] = _switch_layout(path, data, edit.layout)
     if edit.cam_position is not None or edit.cam_shape is not None:
         from buckclips.render.plan import cam_options
@@ -1643,12 +1645,13 @@ def apply_edit(path: Path, edit: PlanEdit, settings: Settings | None = None) -> 
         new = EditPlan.model_validate(data)
     except ValidationError as exc:
         raise HTTPException(422, f"invalid plan: {exc.errors()[:3]}") from exc
-    if edit.crop_follow is not None and new.layout.kind not in ("fit", "blur"):
+    follow = "split" if want_split else edit.crop_follow
+    if follow is not None and (want_split or new.layout.kind not in ("fit", "blur", "split")):
         from buckclips.render.plan import retrack
 
         try:
             layout = retrack(path.parent.parent, settings or load_settings(), new,
-                             edit.crop_follow)  # fmt: skip
+                             follow)  # fmt: skip
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from exc
         new = new.model_copy(update={"layout": layout})

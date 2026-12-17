@@ -207,9 +207,9 @@ class RenderSettings(_Section):
         description="9:16 crop for shorts: auto (speaker with people on camera, "
         "else motion), speaker, motion or center."
     )
-    short_layout: Literal["auto", "stacked", "inset", "crop", "blur"] = Field(
+    short_layout: Literal["auto", "stacked", "inset", "crop", "blur", "split"] = Field(
         description="Shorts layout when there's a facecam (auto = stacked if found); "
-        "blur = whole frame over a blurred copy."
+        "blur = whole frame over a blurred copy; split = two people in two bands."
     )
     cam_share: float = Field(gt=0.1, lt=0.6, description="Stacked: output height share of cam.")
     cam_position: Literal["top", "bottom", "top_left", "top_right"] = Field(

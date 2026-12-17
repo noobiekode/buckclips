@@ -71,7 +71,9 @@ class Box(BaseModel):
         return x, y, w, h
 
 
-LayoutKind = Literal["fit", "crop", "stacked", "inset", "blur"]
+LayoutKind = Literal["fit", "crop", "stacked", "inset", "blur", "split"]
+#: Layouts drawn without a moving crop window.
+UNTRACKED = ("fit", "blur", "split")
 CamPosition = Literal["top", "bottom", "top_left", "top_right"]
 CamShape = Literal["rect", "circle"]
 
@@ -88,6 +90,8 @@ class Layout(BaseModel):
     ``inset`` (9:16): gameplay as in ``crop``, with the facecam overlaid at the top.
     ``blur``: the whole frame, fitted to the output width, over a blurred, zoomed
     copy of itself (nothing is cut off; no black bars).
+    ``split`` (9:16): two people in two stacked bands, each cut around one person
+    (``people``, top band first). For a podcast or a video call with both on screen.
 
     ``cam_position`` places the cam: ``top`` or ``bottom`` for stacked; ``top``,
     ``top_left`` or ``top_right`` for inset. ``cam_shape`` ``circle`` draws an
@@ -109,10 +113,14 @@ class Layout(BaseModel):
     )
     cam_position: CamPosition = Field("top", description="Where the cam goes (see above).")
     cam_shape: CamShape = Field("rect", description="Inset: a rectangle or a circle.")
+    people: list[Box] = Field(
+        default_factory=list,
+        description="Split: the part of the frame shown in each band, top band first.",
+    )
 
     @model_validator(mode="after")
     def _track_matches_kind(self) -> Self:
-        if self.kind not in ("fit", "blur") and not self.crop_track:
+        if self.kind not in UNTRACKED and not self.crop_track:
             raise ValueError(f"a {self.kind} layout needs at least one crop_track key")
         if self.kind in ("stacked", "inset") and self.facecam is None:
             raise ValueError(f"a {self.kind} layout needs a facecam box")
@@ -122,6 +130,8 @@ class Layout(BaseModel):
             raise ValueError("an inset cam goes at the top, top_left or top_right")
         if self.kind == "stacked" and self.cam_shape != "rect":
             raise ValueError("a stacked cam is a rectangle")
+        if self.kind == "split" and len(self.people) != 2:
+            raise ValueError("a split layout needs two people")
         times = [k.t for k in self.crop_track]
         if times != sorted(times):
             raise ValueError("crop_track keys must be in time order")
