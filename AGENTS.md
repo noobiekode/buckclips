@@ -4,7 +4,7 @@ This file is for AI coding agents (Claude Code, Codex, Cursor, …) working on b
 
 ## What this project is
 
-buckclips is an open-source, local-first AI clipper for gaming streams and VODs. Its core is a Python library (`core/buckclips`), with a Typer CLI (`cli/buckclips_cli`), a FastAPI server with a job queue (`server/buckclips_server`) and a Next.js static UI (`web/`) on top. A private hosted edition lives in `cloud/`, its own git repository, ignored here (ADR 0029): never add it to this repository or reference its code from open packages. The design rationale is in [`docs/ANALYSIS.md`](docs/ANALYSIS.md) and the ADRs in [`docs/decisions/`](docs/decisions/).
+buckclips is an open-source, local-first AI clipper for gaming streams, podcasts and other long videos (gaming first). Its core is a Python library (`core/buckclips`), with a Typer CLI (`cli/buckclips_cli`), a FastAPI server with a job queue (`server/buckclips_server`) and a Next.js static UI (`web/`) on top. A private hosted edition lives in `cloud/`, its own git repository, ignored here (ADR 0029): never add it to this repository or reference its code from open packages. The design rationale is in [`docs/ANALYSIS.md`](docs/ANALYSIS.md) and the ADRs in [`docs/decisions/`](docs/decisions/).
 
 ## Architecture in five rules
 
