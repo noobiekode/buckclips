@@ -82,6 +82,15 @@ function greeting(): string {
 
 type Cat = "length" | "captions" | "extras" | "language";
 
+// Examples in the "find a moment" box, by what is being clipped.
+const FIND_HINTS: Record<string, string> = {
+  default: "Looking for a moment? e.g. when I clutch the 1v4 (optional)",
+  fps: "Looking for a moment? e.g. the ace in the last round (optional)",
+  moba: "Looking for a moment? e.g. the baron steal (optional)",
+  horror: "Looking for a moment? e.g. the first jump scare (optional)",
+  chatting: "Looking for a moment? e.g. when they talk about their first job (optional)",
+};
+
 /** Create: pick a stream type on the tabs, paste a long video, generate. Options live in one popover. */
 export default function Create() {
   const router = useRouter();
@@ -103,6 +112,7 @@ export default function Create() {
   const [longCuts, setLongCuts] = useState(true);
   const [llm, setLlm] = useState(true);
   const [language, setLanguage] = useState("");
+  const [find, setFind] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Cat | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -164,6 +174,7 @@ export default function Create() {
         long_cuts: longCuts ? null : false,
         caption_style: captions ? style || null : "none",
         safe_zone: safeZone && safeZone !== s?.captions.safe_zone ? safeZone : null,
+        find: find.trim() || null,
       });
       if (job.project) router.push(`/project/?id=${encodeURIComponent(job.project)}`);
       else router.push("/jobs/");
@@ -372,6 +383,20 @@ export default function Create() {
               onKeyDown={(e) => e.key === "Enter" && generate()}
             />
           )}
+        </div>
+        <div className="line-in find-in">
+          <span className="ico">
+            <Icon.Search />
+          </span>
+          <input
+            className="link"
+            aria-label="A moment to look for (optional)"
+            placeholder={FIND_HINTS[preset] ?? FIND_HINTS.default}
+            maxLength={300}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && generate()}
+          />
         </div>
         {upload && (
           <div className="upload-bar">

@@ -153,6 +153,22 @@ def _why(cand: Candidate | None) -> dict[str, Any] | None:
         "notes": cand.why.boundary_notes,
         "vision": cand.why.vision,
         "breakdown": breakdown(cand.why),
+        "match": _match(cand),
+    }
+
+
+def _match(cand: Candidate) -> dict[str, Any] | None:
+    """How well a clip shows the moment asked for (``detect.find``), or None."""
+    from buckclips.detect.find import match_of
+
+    llm = cand.why.llm or {}
+    if cand.why.find is None and "match" not in llm:
+        return None
+    found = cand.why.find or {}
+    return {
+        "score": round(100 * match_of(cand)),
+        "text": found.get("text") or None,
+        "reason": found.get("reason") or None,
     }
 
 

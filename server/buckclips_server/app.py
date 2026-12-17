@@ -166,6 +166,11 @@ class RunRequest(BaseModel):
     safe_zone: SafeZoneName | None = Field(
         None, description="Keep captions clear of these apps' buttons (shorts)."
     )
+    find: str | None = Field(
+        None,
+        max_length=300,
+        description='A moment to look for first, in your words ("when I clutch the 1v4").',
+    )
 
 
 class LiveRequest(BaseModel):
@@ -206,6 +211,7 @@ class WatchOptions(BaseModel):
     max_cost: float | None = Field(None, ge=0)
     language: str | None = Field(None, max_length=12)
     long_cuts: bool | None = None
+    find: str | None = Field(None, max_length=300, description="A moment to look for first.")
 
 
 class WatchCreate(BaseModel):

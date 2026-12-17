@@ -122,15 +122,27 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
               {c}
             </span>
           ))}
+          {clip.why?.match && clip.why.match.score >= 50 && (
+            <span className="chip ok" title={`Shows the moment you looked for (${clip.why.match.score}% match)`}>
+              ✓ match
+            </span>
+          )}
           {clip.text_source === "fallback" && (
             <span className="chip warn" title="Written without an AI key">
               basic title
             </span>
           )}
         </div>
-        {clip.why && (clip.why.reason || clip.why.signals.length > 0) && (
+        {clip.why && (clip.why.reason || clip.why.signals.length > 0 || clip.why.match) && (
           <details className="why">
             <summary>Why this clip</summary>
+            {clip.why.match && (
+              <p className="match">
+                <b>Matches what you looked for: {clip.why.match.score}%</b>
+                {clip.why.match.text && <> · “{clip.why.match.text}”</>}
+              </p>
+            )}
+            {clip.why.match?.reason && <p>Found by the AI: {clip.why.match.reason}</p>}
             <Breakdown parts={clip.why.breakdown} />
             {clip.why.reason && <p>{clip.why.reason}</p>}
             {clip.why.hook && <p>Hook: “{clip.why.hook}”</p>}
