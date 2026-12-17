@@ -21,7 +21,7 @@ Without an AI key, the page says so and still works: clips are found from audio,
 
 Opening a run shows each pipeline step as it runs (download, transcription, signals, detection, ranking, render, packaging), then the clips sorted by score:
 
-- Each clip plays on hover, shows its score and **why** it was picked.
+- Each clip plays on hover, shows its score and **why** it was picked. "Why this clip" also breaks the score into parts: energy, chat, crowd, talk and, with an AI model, the AI's own score.
 - Copy buttons for the title and the post text (description and hashtags), or copy everything at once.
 - Download the video and thumbnail.
 - Adjust a clip's start and end, title, hook line, caption style or layout, and re-render just that clip.

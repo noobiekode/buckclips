@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Clip, fileUrl, fmtTime, scoreOf } from "@/lib/api";
+import { BREAKDOWN_PARTS, Clip, fileUrl, fmtTime, scoreOf, Why } from "@/lib/api";
 import { useCopy } from "@/lib/hooks";
 
 interface Props {
@@ -12,13 +12,37 @@ interface Props {
   onRender?: () => void;
 }
 
-export function ScoreBadge({ score }: { score: number | null }) {
+export function ScoreBadge({ score, breakdown }: { score: number | null; breakdown?: Why["breakdown"] }) {
   if (score == null) return null;
   const cls = score >= 75 ? "s-high" : score >= 50 ? "s-mid" : "s-low";
+  const parts = BREAKDOWN_PARTS.filter((p) => breakdown?.[p.id] != null).map((p) => `${p.name} ${breakdown?.[p.id]}`);
+  const title = "How strong this moment is (signals + AI review)" + (parts.length ? `\n${parts.join(" · ")}` : "");
   return (
-    <div className={`score ${cls}`} title="How strong this moment is (signals + AI review)">
+    <div className={`score ${cls}`} title={title}>
       {score}
       <small>SCORE</small>
+    </div>
+  );
+}
+
+/** Sub-scores as short bars: what kind of moment this is. */
+export function Breakdown({ parts }: { parts?: Why["breakdown"] }) {
+  const rows = BREAKDOWN_PARTS.filter((p) => parts?.[p.id] != null);
+  if (rows.length === 0) return null;
+  return (
+    <div className="breakdown">
+      {rows.map((p) => {
+        const v = parts?.[p.id] ?? 0;
+        return (
+          <div key={p.id} className="brow" title={p.hint}>
+            <span className="bname">{p.name}</span>
+            <span className="bbar">
+              <span style={{ width: `${v}%` }} />
+            </span>
+            <span className="bval">{v}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -47,7 +71,7 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
   return (
     <div className="card">
       <div className="clip-media" onMouseEnter={() => hoverPlay(true)} onMouseLeave={() => hoverPlay(false)}>
-        <ScoreBadge score={scoreOf(clip)} />
+        <ScoreBadge score={scoreOf(clip)} breakdown={clip.why?.breakdown} />
         {clip.missing ? (
           <div className="missing">
             <div className="stack" style={{ alignItems: "center" }}>
@@ -107,6 +131,7 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
         {clip.why && (clip.why.reason || clip.why.signals.length > 0) && (
           <details className="why">
             <summary>Why this clip</summary>
+            <Breakdown parts={clip.why.breakdown} />
             {clip.why.reason && <p>{clip.why.reason}</p>}
             {clip.why.hook && <p>Hook: “{clip.why.hook}”</p>}
             {clip.why.signals.length > 0 && <p>Signals that agreed: {clip.why.signals.join(", ")}</p>}
