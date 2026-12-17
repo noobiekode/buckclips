@@ -17,7 +17,7 @@ from pathlib import Path
 
 import numpy as np
 
-from buckclips.ingest import ytdlp
+from buckclips.ingest import clip_range, ytdlp
 from buckclips.ingest.errors import IngestError
 from buckclips.media import FFmpegTools, find_tools, probe_media
 from buckclips.models import (
@@ -152,9 +152,13 @@ def _run(ctx: StageContext) -> None:
     result = RenderSources.new()
 
     if media.render_source is not None:
-        duration = media.source_media.duration if media.source_media else source.duration
+        # Clipping only part of the file (ADR 0039): project time 0 is render_offset
+        # seconds into it, and the project ends where the part ends.
+        full = media.source_media.duration if media.source_media else source.duration
+        duration = min(source.duration, full - media.render_offset)
         for entry in index.plans:
-            result.clips[entry.id] = RangeFile(path=media.render_source, offset=0.0, start=0.0,
+            result.clips[entry.id] = RangeFile(path=media.render_source,
+                                               offset=-media.render_offset, start=0.0,
                                                end=duration)  # fmt: skip
         write_model(out_path, result)
         return
@@ -181,16 +185,18 @@ def _run(ctx: StageContext) -> None:
         # player, not once per clip. Per-clip calls (18 in a row) tripped YouTube's
         # "confirm you're not a bot" check in testing.
         ctx.progress(0.0, f"downloading {len(wanted)} clip ranges")
+        shift = clip_range.offset(source)
         files = ytdlp.download(
             source.input,
             settings,
             format_spec=ytdlp.video_format(settings.ingest.max_height),
             out_template=ranges_dir / "section-%(section_start)s.%(ext)s",
-            ranges=[(a, b) for _id, a, b in wanted],
+            # Asked for in the original video's time; aligned back to project time below.
+            ranges=[(a + shift, b + shift) for _id, a, b in wanted],
             progress=lambda f, m: ctx.progress(f, m),
             label=f"downloading {len(wanted)} clip ranges",
         )
-        by_clip = match_sections(files, wanted)
+        by_clip = match_sections(files, [(cid, a + shift, b + shift) for cid, a, b in wanted])
     total = max(1, len(wanted))
     for i, (clip_id, a, _b) in enumerate(wanted):
         ctx.progress(i / total, f"aligning {clip_id}")

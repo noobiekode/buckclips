@@ -328,6 +328,11 @@ label.check { display: inline-flex; gap: 9px; align-items: center; font-size: 13
 .composer .find-in { padding-top: 0; }
 .composer .find-in .ico { background: var(--butter); }
 .composer .find-in input.link { font-size: 14px; }
+.part-times { gap: 10px; align-items: flex-end; }
+.part-times label { display: flex; flex-direction: column; gap: 4px; }
+.part-times .input { width: 130px; }
+.part-times .input[aria-invalid="true"] { border-color: var(--warn); }
+.warn-text { color: var(--warn); }
 .composer input.link { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 16px; font-weight: 500; padding: 8px 0; text-decoration: none; }
 .composer input.link::placeholder { color: var(--ink-faint); }
 .composer .file { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; font-size: 15px; font-weight: 650; }

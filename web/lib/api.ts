@@ -98,6 +98,8 @@ export interface Clip {
     cam_position?: string;
     cam_shape?: string;
     tracking?: string | null;
+    /** Where the clipped part starts in the original video (seconds); 0 for all of it. */
+    offset?: number;
     caption_style: string | null;
     caption_look?: CaptionLook | null;
     hook: string | null;
@@ -463,6 +465,9 @@ export interface RunOptions {
   force?: boolean;
   /** A moment to look for first, in plain words; clips that show it rank first. */
   find?: string | null;
+  /** Only clip this part of the video: "1:20:00", "80:00" or seconds. */
+  from_time?: string | null;
+  to_time?: string | null;
 }
 
 export interface WatchOptions {

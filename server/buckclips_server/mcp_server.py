@@ -41,6 +41,11 @@ Only clip content the user owns or has permission to use."""
 _POLL_S = 2.0
 
 
+def _src(clip: dict[str, Any], key: str) -> float | None:
+    plan = clip.get("plan")
+    return round(plan[key] + plan.get("offset", 0.0), 3) if plan else None
+
+
 class Clipper:
     """The state the tools share: settings, the project folder and the jobs."""
 
@@ -94,8 +99,9 @@ class Clipper:
                     "post_text": c["post_text"],
                     "duration_s": round(c["duration"], 1),
                     "score": round(c["score"] * 100) if c["score"] is not None else None,
-                    "source_start_s": c["plan"]["start"] if c["plan"] else None,
-                    "source_end_s": c["plan"]["end"] if c["plan"] else None,
+                    # In the original video's time, also when only part of it is clipped.
+                    "source_start_s": _src(c, "start"),
+                    "source_end_s": _src(c, "end"),
                     "why": (c["why"] or {}).get("reason"),
                     "score_breakdown": (c["why"] or {}).get("breakdown") or {},
                     "missing": c["missing"],
@@ -164,6 +170,8 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
         caption_style: CaptionStyleName | Literal["none"] | None = None,
         safe_zone: SafeZoneName | None = None,
         find: str | None = None,
+        from_time: str | None = None,
+        to_time: str | None = None,
         wait: bool = True,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
@@ -181,6 +189,9 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
                 all, tiktok, shorts, reels or none; omit for the configured one.
             find: A moment to look for first, in plain words ("when I clutch the 1v4",
                 "the part about Lord Byron"); clips showing it rank first.
+            from_time: Only clip the video from here on, e.g. "1:20:00" (only that part
+                is downloaded and analysed: faster and cheaper on long streams).
+            to_time: Only clip the video up to here, e.g. "2:05:00".
             wait: Wait for the clips (minutes). False returns a job id at once.
         """
         from buckclips.actions import detect_presets
@@ -197,14 +208,18 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
             raise ValueError(f"not a link and no such file: {source}")
         if preset and preset not in detect_presets():
             raise ValueError(f"preset must be one of {detect_presets()}")
-        pid = project_id_for(source)
+        from buckclips.actions import clip_part
+
+        part = clip_part(from_time, to_time)
+        pid = project_id_for(source, part)
         running = clipper.jobs.store.list_jobs(5, pid, None, active_only=True)
         job = running[0] if running else clipper.jobs.submit(
             "run",
             {"source": source, "clip_length": clip_length, "preset": preset,
              "long_cuts": None if long_cuts else False, "language": language,
              "caption_style": caption_style, "safe_zone": safe_zone,
-             "find": find.strip()[:300] if find else None},
+             "find": find.strip()[:300] if find else None,
+             "from_time": from_time, "to_time": to_time},
             pid,
             LOCAL_OWNER,
         )  # fmt: skip
@@ -272,6 +287,13 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
         plan = ws.path(f"plans/{clip_id}.json")
         if not plan.is_file():
             raise ValueError(f"no clip {clip_id!r} in {project}")
+        from buckclips.models import SourceInfo
+        from buckclips.pipeline import read_model
+
+        source = read_model(ws.path("source.json"), SourceInfo)
+        shift = source.clip_range.start if source.clip_range else 0.0
+        start = None if start is None else max(0.0, start - shift)
+        end = None if end is None else max(0.0, end - shift)
         edit = PlanEdit(start=start, end=end, title=title, caption=caption, hashtags=hashtags,
                         caption_style=caption_style, crop_follow=follow,
                         layout="crop" if follow == "speaker" else None)  # fmt: skip

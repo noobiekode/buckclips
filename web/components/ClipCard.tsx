@@ -116,7 +116,7 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
         {tags && <div className="tags">{tags}</div>}
         <div className="chips">
           {badge}
-          {clip.plan && <span className="chip">at {fmtTime(clip.plan.start)}</span>}
+          {clip.plan && <span className="chip">at {fmtTime(clip.plan.start + (clip.plan.offset ?? 0))}</span>}
           {clip.categories.slice(0, 3).map((c) => (
             <span key={c} className="chip">
               {c}

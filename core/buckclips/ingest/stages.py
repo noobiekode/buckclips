@@ -9,7 +9,7 @@ import logging
 import shutil
 from pathlib import Path
 
-from buckclips.ingest import ytdlp
+from buckclips.ingest import clip_range, ytdlp
 from buckclips.ingest.chat import ChatParseError, load_plugins, parse_chat_file
 from buckclips.ingest.derive import extract_audio, make_proxy
 from buckclips.ingest.errors import IngestError
@@ -59,13 +59,15 @@ def _run_probe(ctx: StageContext) -> None:
             long = float(meta["duration"]) > settings.ingest.staged_threshold_min * 60
             mode = "staged" if long else "full"
         result = ytdlp.source_info_from_metadata(source, meta, mode)
+    result = clip_range.apply(result, clip_range.resolve(settings, result.duration))
     limit = settings.ingest.max_duration_min
     if limit and result.duration > limit * 60:
         # Checked before any download, so a too-long source costs nothing.
         raise IngestError(
             f"This video is {result.duration / 60:.0f} minutes long; the limit here is "
             f"{limit:g} minutes.",
-            hint="Trim it first, or raise `ingest.max_duration_min`.",
+            hint="Clip only part of it (--from/--to), trim it first, or raise "
+            "`ingest.max_duration_min`.",
         )
     write_model(ctx.workspace.path(SOURCE_JSON), result)
 
@@ -74,6 +76,7 @@ def _run_analysis(ctx: StageContext) -> None:
     settings = ctx.settings
     ws = ctx.workspace
     source = read_model(ws.path(SOURCE_JSON), SourceInfo)
+    part = source.clip_range  # only this part of the video, when set (ADR 0039)
     tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
     media_dir = ws.path("media")
     media_dir.mkdir(parents=True, exist_ok=True)
@@ -98,11 +101,12 @@ def _run_analysis(ctx: StageContext) -> None:
             render_source = full.relative_to(ws.root).as_posix()
         info = probe_media(tools, full)
         ctx.progress(0.75, "extracting audio")
-        extract_audio(tools, full, ws.path(AUDIO_WAV), info)
+        extract_audio(tools, full, ws.path(AUDIO_WAV), info, part)
         proxy_info = None
         if info.video is not None:
             ctx.progress(0.85, "making analysis proxy")
-            make_proxy(tools, full, ws.path(PROXY_MP4), info, height=settings.ingest.proxy_height)
+            make_proxy(tools, full, ws.path(PROXY_MP4), info,
+                       height=settings.ingest.proxy_height, part=part)  # fmt: skip
             proxy_info = probe_media(tools, ws.path(PROXY_MP4))
         media = MediaFiles.new(
             audio=AUDIO_WAV,
@@ -110,13 +114,18 @@ def _run_analysis(ctx: StageContext) -> None:
             render_source=render_source,
             source_media=info,
             proxy_media=proxy_info,
+            render_offset=part.start if part is not None else 0.0,
         )
     else:  # staged: audio + small video only; full-quality ranges come after detection
+        # Only the part being clipped is fetched. Both downloads are cut by FFmpeg at
+        # the same requested times, so audio and proxy share project time.
+        only = [(part.start, part.end)] if part is not None else None
         audio_files = ytdlp.download(
             source.input,
             settings,
             format_spec=ytdlp.AUDIO_FORMAT,
             out_template=media_dir / "audio_src.%(ext)s",
+            ranges=only,
             merge_format=None,
             progress=lambda f, m: dl_progress(f, m, 0.0, 0.4),
             label="downloading audio",
@@ -129,6 +138,7 @@ def _run_analysis(ctx: StageContext) -> None:
             settings,
             format_spec=ytdlp.proxy_format(settings.ingest.proxy_height),
             out_template=media_dir / "proxy_src.%(ext)s",
+            ranges=only,
             merge_format=None,
             progress=lambda f, m: dl_progress(f, m, 0.45, 0.95),
             label="downloading analysis video",
@@ -157,6 +167,7 @@ def _run_chat(ctx: StageContext) -> None:
             fmt, messages = parse_chat_file(imported)
         except (ChatParseError, ValueError) as exc:
             raise IngestError(f"Could not read the chat file: {exc}") from exc
+        messages = clip_range.shift_chat(messages, source.clip_range)
         write_model(out, ChatLog.new(available=bool(messages), source=f"file:{fmt}",
                                      messages=messages))  # fmt: skip
         return
@@ -172,6 +183,7 @@ def _run_chat(ctx: StageContext) -> None:
         except Exception as exc:  # isolation: chat is optional (ADR 0008)
             ctx.warn(f"chat source '{plugin.name}' failed: {exc}; continuing without chat")
             continue
+        messages = clip_range.shift_chat(messages, source.clip_range)
         if messages:
             note = "experimental fetcher" if plugin.experimental else None
             write_model(out, ChatLog.new(available=True, source=plugin.name, note=note,

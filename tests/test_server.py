@@ -277,6 +277,15 @@ def test_run_validates_sources(root: Path, tmp_path: Path) -> None:
     job = c.post("/api/v1/runs", json={"source": str(video), "find": "the boss fight"}).json()
     assert job["status"] == "queued" and job["kind"] == "run"
     assert job["params"]["find"] == "the boss fight"
+    bad = c.post("/api/v1/runs", json={"source": str(video), "from_time": "later"})
+    assert bad.status_code == 422 and "from" in bad.json()["detail"]
+    short = c.post("/api/v1/runs", json={"source": str(video), "from_time": "1:00",
+                                         "to_time": "1:10"})  # fmt: skip
+    assert short.status_code == 422 and "30 seconds" in short.json()["detail"]
+    part = c.post("/api/v1/runs", json={"source": str(video), "from_time": "1:00",
+                                        "to_time": "5:00"}).json()  # fmt: skip
+    # Another part of the same video is another project, queued on its own.
+    assert part["project"] != job["project"] and part.get("existing") is not True
     again = c.post("/api/v1/runs", json={"source": str(video)}).json()
     assert again["id"] == job["id"] and again["existing"] is True  # not queued twice
 
