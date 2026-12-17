@@ -272,8 +272,11 @@ def test_run_validates_sources(root: Path, tmp_path: Path) -> None:
     )
     video = tmp_path / "v.mp4"
     video.write_bytes(b"x")
-    job = c.post("/api/v1/runs", json={"source": str(video)}).json()
+    too_long = {"source": str(video), "find": "x" * 301}
+    assert c.post("/api/v1/runs", json=too_long).status_code == 422
+    job = c.post("/api/v1/runs", json={"source": str(video), "find": "the boss fight"}).json()
     assert job["status"] == "queued" and job["kind"] == "run"
+    assert job["params"]["find"] == "the boss fight"
     again = c.post("/api/v1/runs", json={"source": str(video)}).json()
     assert again["id"] == job["id"] and again["existing"] is True  # not queued twice
 

@@ -81,6 +81,7 @@ max_usd_per_run = 0.50
 | Key | Default | Env variable | Description |
 |---|---|---|---|
 | `preset` | `"default"` | `BUCKCLIPS_DETECT__PRESET` | Weight preset: default, fps, moba, horror, chatting, … |
+| `find` | `""` | `BUCKCLIPS_DETECT__FIND` | A moment to look for first, in your words ("when I clutch the 1v4"); empty = the best moments. |
 | `weights` | `{}` | `BUCKCLIPS_DETECT__WEIGHTS` | Per-signal weight overrides on top of the preset. |
 | `baseline_window_s` | `600` | `BUCKCLIPS_DETECT__BASELINE_WINDOW_S` | Rolling baseline for normalisation. |
 | `z_cap` | `6.0` | `BUCKCLIPS_DETECT__Z_CAP` | Robust z-score treated as full strength. |

@@ -325,6 +325,9 @@ label.check { display: inline-flex; gap: 9px; align-items: center; font-size: 13
 .composer .line-in { display: flex; align-items: center; gap: 10px; padding: 14px 16px 6px; }
 .composer .line-in .ico { width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; background: var(--sky); border: var(--bw) solid var(--edge); color: var(--ink); flex: none; }
 .composer .line-in .ico svg { width: 15px; height: 15px; }
+.composer .find-in { padding-top: 0; }
+.composer .find-in .ico { background: var(--butter); }
+.composer .find-in input.link { font-size: 14px; }
 .composer input.link { flex: 1; min-width: 0; background: transparent; border: 0; outline: none; font-size: 16px; font-weight: 500; padding: 8px 0; text-decoration: none; }
 .composer input.link::placeholder { color: var(--ink-faint); }
 .composer .file { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; font-size: 15px; font-weight: 650; }

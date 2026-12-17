@@ -47,7 +47,7 @@ _HISTORY_CAP = 50
 #: Clip options a watch may carry (the server's run request validates the values).
 OPTION_KEYS = (
     "preset", "clip_length", "caption_style", "safe_zone", "llm", "max_cost", "language",
-    "long_cuts",
+    "long_cuts", "find",
 )  # fmt: skip
 _SKIP_STATUS = ("is_live", "is_upcoming", "post_live")
 
