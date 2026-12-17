@@ -243,6 +243,11 @@ class PlanEdit(BaseModel):
         None, description="Stacked: top or bottom. Inset: top, top_left or top_right."
     )
     cam_shape: Literal["rect", "circle"] | None = Field(None, description="Inset cam shape.")
+    crop_follow: Literal["speaker", "action"] | None = Field(
+        None,
+        description="Track the crop again: follow whoever is talking (a full-frame crop "
+        "that cuts between people) or the action. Takes a few seconds.",
+    )
 
 
 class CaptionsForAll(BaseModel):
@@ -1140,7 +1145,7 @@ def _router(state: ServerState) -> APIRouter:
     ) -> dict[str, Any]:
         """Change a clip's times, text or layout. Re-render to see it (POST .../render)."""
         ws = _sub(state.project(owner, project_id), sub)
-        return apply_edit(_plan_path(ws, clip_id), edit)
+        return apply_edit(_plan_path(ws, clip_id), edit, state.settings())
 
     @r.put("/projects/{project_id}/captions")
     def captions_for_all(
@@ -1572,7 +1577,7 @@ def _public_source(source: str | None) -> str | None:
     return source
 
 
-def apply_edit(path: Path, edit: PlanEdit) -> dict[str, Any]:
+def apply_edit(path: Path, edit: PlanEdit, settings: Settings | None = None) -> dict[str, Any]:
     """Apply an edit to the plan file at ``path`` and save it (raises HTTPException 422)."""
     from buckclips.models import EditPlan, TimeRange
     from buckclips.pipeline import read_model, write_model
@@ -1622,6 +1627,15 @@ def apply_edit(path: Path, edit: PlanEdit) -> dict[str, Any]:
         new = EditPlan.model_validate(data)
     except ValidationError as exc:
         raise HTTPException(422, f"invalid plan: {exc.errors()[:3]}") from exc
+    if edit.crop_follow is not None and new.layout.kind not in ("fit", "blur"):
+        from buckclips.render.plan import retrack
+
+        try:
+            layout = retrack(path.parent.parent, settings or load_settings(), new,
+                             edit.crop_follow)  # fmt: skip
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        new = new.model_copy(update={"layout": layout})
     write_model(path, new)
     return dict(new.model_dump(mode="json"))
 

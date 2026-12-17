@@ -40,3 +40,4 @@ Each significant design decision gets a short record covering its context, the d
 | [0034](0034-live-autopilot.md) | Autopilot starts a live session when a watched channel goes live |
 | [0035](0035-alerts.md) | Alerts: Discord, Telegram and a signed webhook when clips are ready |
 | [0036](0036-no-desktop-app.md) | No desktop app: the open-source edition runs in the browser |
+| [0037](0037-speaker-tracking.md) | Speaker tracking: a 9:16 crop that follows whoever is talking |

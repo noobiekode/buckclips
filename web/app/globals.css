@@ -545,6 +545,8 @@ label.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; fo
 .lay.blur { justify-content: center; }
 .lay.blur .blurbg { position: absolute; inset: 0; background: #b9d3f5; filter: blur(2px); opacity: 0.55; }
 .lay.blur .game { flex: none; height: 24px; position: relative; }
+.lay.speaker .head { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 14px; height: 14px; border-radius: 50%; background: #ff8a4c; border: 1px solid #141414; z-index: 1; }
+.lay.speaker .body { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); width: 28px; height: 30px; border-radius: 14px 14px 0 0; background: #ff8a4c; border: 1px solid #141414; z-index: 1; }
 
 /* --- live ------------------------------------------------------------------- */
 .rec { display: inline-flex; align-items: center; gap: 8px; font: 800 13px var(--mono); color: var(--live); letter-spacing: 0.06em; }

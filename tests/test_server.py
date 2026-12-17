@@ -210,6 +210,35 @@ def test_layout_switch_fills_in_what_the_layout_needs(root: Path) -> None:
     assert stacked.json()["layout"]["facecam"]["x"] == 0.7
 
 
+def test_follow_speaker_retracks_the_crop(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from buckclips.models import CropKey, Layout
+    from buckclips.render import plan as plan_mod
+
+    _project(root)
+    c = _client(root)
+    asked: list[str] = []
+
+    def fake_retrack(root_: Path, settings: object, plan: EditPlan, follow: str) -> Layout:
+        asked.append(follow)
+        if follow == "speaker" and asked.count("speaker") > 1:
+            raise ValueError("No one is on camera in this clip")
+        keys = [CropKey(t=plan.span.start, x=0.3), CropKey(t=plan.span.start + 2, x=0.3),
+                CropKey(t=plan.span.start + 2, x=0.7)]  # fmt: skip
+        return Layout(kind="crop", crop_track=keys, tracking="speaker")
+
+    monkeypatch.setattr(plan_mod, "retrack", fake_retrack)
+    r = c.put("/api/v1/projects/demo-1234/plans/s01",
+              json={"layout": "crop", "crop_follow": "speaker"})  # fmt: skip
+    assert r.status_code == 200, r.text
+    assert r.json()["layout"]["tracking"] == "speaker" and asked == ["speaker"]
+    view = c.get("/api/v1/projects/demo-1234").json()["clips"][0]["plan"]
+    assert view["layout"] == "crop" and view["tracking"] == "speaker"
+    again = c.put("/api/v1/projects/demo-1234/plans/s01", json={"crop_follow": "speaker"})
+    assert again.status_code == 422 and "on camera" in again.json()["detail"]
+    bad = c.put("/api/v1/projects/demo-1234/plans/s01", json={"crop_follow": "faces"})
+    assert bad.status_code == 422
+
+
 def test_transcript_window(root: Path) -> None:
     from buckclips.models import Segment, Transcript
 
