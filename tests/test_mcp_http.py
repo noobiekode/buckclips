@@ -118,3 +118,16 @@ def test_export_and_delete_tools(root: Path, tmp_path: Path) -> None:
     assert (root / "demo-1234").is_dir()
     call("delete_project", {"project": "demo-1234", "confirm": True})
     assert not (root / "demo-1234").exists()
+
+
+def test_mcp_http_needs_the_launch_token_too(root: Path) -> None:
+    token = "k" * 40
+    app = create_app(
+        workspace_root=root, ui_dir=None, start_jobs=False, mcp_http=True, launch_token=token
+    )
+    with TestClient(app, base_url=BASE) as c:
+        assert c.post("/mcp", json={}, headers=MCP_HEADERS).status_code == 401
+        c.headers["authorization"] = f"Bearer {token}"
+        headers = _session(c)
+        tools, _ = _rpc(c, "tools/list", {}, 2, **headers)
+        assert any(t["name"] == "make_clips" for t in tools["result"]["tools"])

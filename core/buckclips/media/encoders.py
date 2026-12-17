@@ -17,10 +17,14 @@ from pathlib import Path
 
 from buckclips.media.tools import FFmpegTools
 
-# Hardware first, software last. VideoToolbox only exists on macOS, NVENC/QSV/VAAPI
-# elsewhere; the -encoders listing filters this list per build.
-_CANDIDATES_DARWIN = ("h264_videotoolbox", "libx264")
-_CANDIDATES_OTHER = ("h264_nvenc", "h264_qsv", "libx264")
+# Hardware first, software last. VideoToolbox only exists on macOS; NVENC (NVIDIA),
+# QSV (Intel), AMF (AMD) and Media Foundation (Windows' own) elsewhere. The
+# -encoders listing filters this list per build. The LGPL FFmpeg the desktop app
+# bundles has no x264 (GPL), so OpenH264 is the software fallback there (ADR 0031).
+_CANDIDATES_DARWIN = ("h264_videotoolbox", "libx264", "libopenh264")
+_CANDIDATES_OTHER = ("h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "libx264", "libopenh264")
+# Software encoders, best first: the choice when no hardware encoder works.
+SOFTWARE = ("libx264", "libopenh264", "mpeg4")
 _CACHE_TTL_S = 7 * 24 * 3600
 
 # Errors that mean "this machine can't use the encoder right now" but might next
@@ -55,6 +59,23 @@ class EncoderChoice:
         if self.name == "h264_qsv":
             return ["-c:v", self.name, "-global_quality", "21" if high else "27",
                     "-pix_fmt", "nv12"]  # fmt: skip
+        if self.name == "h264_amf":
+            # Constant QP (AMF has no CRF): about x264's CRF 19 / 24 at 1080p.
+            qp = "20" if high else "26"
+            return ["-c:v", self.name, "-quality", "quality" if high else "speed", "-rc", "cqp",
+                    "-qp_i", qp, "-qp_p", qp, "-qp_b", qp, "-pix_fmt", "yuv420p"]  # fmt: skip
+        if self.name == "h264_mf":
+            # Media Foundation's quality mode (0-100); hw_encoding uses the GPU when it can.
+            return ["-c:v", self.name, "-rate_control", "quality",
+                    "-quality", "75" if high else "55", "-hw_encoding", "1",
+                    "-pix_fmt", "nv12"]  # fmt: skip
+        if self.name == "libopenh264":
+            # Bitrate-driven only; these suit 1080p shorts (a 60 s short ≈ 60 MB at 8 Mb/s).
+            return ["-c:v", self.name, "-b:v", "8M" if high else "3M", "-maxrate", "12M",
+                    "-pix_fmt", "yuv420p"]  # fmt: skip
+        if self.name == "mpeg4":
+            return ["-c:v", self.name, "-q:v", "3" if high else "6",
+                    "-pix_fmt", "yuv420p"]  # fmt: skip
         return ["-c:v", "libx264", "-preset", "medium" if high else "veryfast",
                 "-crf", "19" if high else "24", "-pix_fmt", "yuv420p"]  # fmt: skip
 
@@ -109,10 +130,11 @@ def select_encoder(
         refresh: Ignore cached probe results.
 
     Returns:
-        The first working candidate; libx264 if nothing else works.
+        The first working candidate; otherwise the best software encoder this
+        ffmpeg has (libx264, then libopenh264, then mpeg4).
     """
     if requested != "auto":
-        return EncoderChoice(name=requested, hardware=requested != "libx264")
+        return EncoderChoice(name=requested, hardware=requested not in SOFTWARE)
 
     key = f"{tools.ffmpeg}|{tools.version}"
     cache = _load_cache(cache_dir)
@@ -124,9 +146,9 @@ def select_encoder(
         and isinstance(entry.get("name"), str)
     ):
         name = str(entry["name"])
-        return EncoderChoice(name=name, hardware=name != "libx264")
+        return EncoderChoice(name=name, hardware=name not in SOFTWARE)
 
-    chosen = "libx264"
+    chosen = software_fallback(tools)
     cacheable = True
     for name in _candidates():
         if name not in tools.encoders:
@@ -144,4 +166,9 @@ def select_encoder(
             _cache_path(cache_dir).write_text(json.dumps(cache, indent=2))
         except OSError:
             pass  # caching is an optimisation; never fail a render over it
-    return EncoderChoice(name=chosen, hardware=chosen != "libx264")
+    return EncoderChoice(name=chosen, hardware=chosen not in SOFTWARE)
+
+
+def software_fallback(tools: FFmpegTools) -> str:
+    """The best software H.264 encoder this ffmpeg has (``libx264`` if it lists none)."""
+    return next((name for name in SOFTWARE if name in tools.encoders), "libx264")

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from collections.abc import Callable
@@ -61,6 +62,24 @@ def _version_callback(value: bool) -> None:
     if value:
         typer.echo(f"buckclips {buckclips.__version__}")
         raise typer.Exit()
+
+
+def _utf8_console() -> None:
+    """Write UTF-8 on Windows, whose consoles default to a legacy code page (cp1252).
+
+    Otherwise printing "→", a Hindi title or an emoji crashes the command
+    (UnicodeEncodeError); characters the console can't show are replaced instead.
+    """
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(Exception):
+                reconfigure(encoding="utf-8", errors="replace")
+
+
+_utf8_console()
 
 
 @app.callback()
@@ -772,7 +791,16 @@ def best_of(
 
 @app.command()
 def serve(
-    port: Annotated[int, typer.Option("--port", "-p", help="Port on 127.0.0.1.")] = 8765,
+    port: Annotated[
+        int, typer.Option("--port", "-p", help="Port on 127.0.0.1 (0 = any free port).")
+    ] = 8765,
+    announce: Annotated[
+        bool,
+        typer.Option(
+            "--announce",
+            help="Print one JSON line with the port once listening (for the desktop app).",
+        ),
+    ] = False,
     open_page: Annotated[
         bool, typer.Option("--open/--no-open", help="Open the UI in your web browser.")
     ] = True,
@@ -814,8 +842,13 @@ def serve(
 ) -> None:
     """Start the local web app: paste links, watch progress, browse and edit clips.
 
-    It listens on 127.0.0.1 only; nothing on your network can reach it.
+    It listens on 127.0.0.1 only; nothing on your network can reach it. When the
+    environment has BUCKCLIPS_LAUNCH_TOKEN (the desktop app sets it), every request
+    must carry that token.
     """
+    import json
+    import os
+    import socket
     import threading
     import webbrowser
 
@@ -836,11 +869,27 @@ def serve(
     from buckclips_server.app import LOCAL_HOSTS
 
     hosts = LOCAL_HOSTS | {h.strip().lower() for h in allow_host or () if h.strip()}
+    # Taken out of the environment so job processes and FFmpeg never inherit it.
+    token = os.environ.pop("BUCKCLIPS_LAUNCH_TOKEN", None) or None
+    # Bind here rather than in uvicorn, so the real port is known when --port is 0.
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if os.name != "nt":
+            # Windows' SO_REUSEADDR would let two servers share a port.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((host, port))
+    except OSError as exc:
+        sock.close()
+        err_console.print(f"[red]Error:[/] can't listen on port {port}: {exc}. Try --port.")
+        raise typer.Exit(1) from exc
+    port = sock.getsockname()[1]
     app_ = create_app(
         _State.config_path,
         extra_origins=tuple(dev_origin or ()),
         hosts=hosts,
         app_url=f"http://127.0.0.1:{port}",
+        launch_token=token,
         mcp_http=mcp_http,
     )
     url = f"http://127.0.0.1:{port}/"
@@ -850,14 +899,18 @@ def serve(
     console.print(f"[dim]Projects: {settings.paths.workspace_root.expanduser().resolve()}[/]")
     if mcp_http:
         console.print(f"[dim]MCP for AI agents: {url}mcp[/]")
-    if open_page:
+    if announce:
+        # The socket is bound, so connections queue until uvicorn accepts them.
+        print(json.dumps({"event": "listening", "port": port}), flush=True)
+    if open_page and token is None:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    try:
+    config = uvicorn.Config(
         # Open pages keep event streams (SSE) open forever: don't wait for them on exit.
-        uvicorn.run(app_, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
-    except OSError as exc:
-        err_console.print(f"[red]Error:[/] can't listen on port {port}: {exc}. Try --port.")
-        raise typer.Exit(1) from exc
+        app_,
+        log_level="warning",
+        timeout_graceful_shutdown=3,
+    )
+    uvicorn.Server(config).run(sockets=[sock])
 
 
 @app.command()
