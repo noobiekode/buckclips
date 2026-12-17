@@ -39,6 +39,7 @@ UInt8Array = NDArray[np.uint8]
 MODEL_FILE = "face_detection_yunet_2023mar.onnx"
 _SCORE = 0.75  # YuNet confidence for a face
 _MAX_FACE_H = 0.35  # bigger faces are a full-screen camera, not an overlay
+_FULL_SPAN = 0.9  # a cam region this tall (or wide) is a camera shot, not an overlay
 _MIN_FACE_H = 0.03
 _STABLE_TOL = 0.05  # face centres within 5 % of the frame agree
 _MIN_STABLE_SHARE = 0.35  # the facecam face must be in this share of usable samples
@@ -360,11 +361,26 @@ def detect_facecam(
     # Confidence: how often the face is there, plus border and corner evidence.
     confidence = min(1.0, 0.5 * share + 0.1 * sides + (0.1 if corner else 0.0))
     box = Box.from_pixels(x0, y0, x1 - x0, y1 - y0, w, h)
-    if box.w * box.h > 0.5:
+    why_not = not_an_overlay(box)
+    if why_not is not None:
         return Detection(None, round(confidence, 2), face_box, sides, support, len(usable),
-                         "the camera covers most of the frame"), per_frame  # fmt: skip
+                         why_not), per_frame  # fmt: skip
     return Detection(box, round(confidence, 2), face_box, sides, support, len(usable),
                      "found"), per_frame  # fmt: skip
+
+
+def not_an_overlay(box: Box) -> str | None:
+    """Why a camera region can't be a facecam over a game, or None if it can be.
+
+    An overlay sits on top of the game, so it never covers most of the frame or
+    runs its full height. A region that does is a camera shot (a podcast or an
+    interview filmed in close-up), which the speaker crop frames instead.
+    """
+    if box.w * box.h > 0.5:
+        return "the camera covers most of the frame"
+    if box.h >= _FULL_SPAN or box.w >= _FULL_SPAN:
+        return "the camera spans the whole frame: a camera shot, not an overlay"
+    return None
 
 
 def face_in_box(faces: Sequence[Face], box: Box, w: int, h: int) -> bool:

@@ -30,7 +30,8 @@ class CropKey(BaseModel):
     """Where the crop window is centred at one moment.
 
     Between two keys the window pans linearly; before the first and after the last
-    it holds still.
+    it holds still. Two keys at the same time are a hard cut from the first
+    position to the second.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -80,7 +81,8 @@ class Layout(BaseModel):
 
     ``fit``: scale the whole frame to fit the output and pad with black.
     ``crop``: cut a full-height window of the output aspect out of the source, its
-    centre following ``crop_track``.
+    centre following ``crop_track``. Two keys at the same time are a hard cut (the
+    speaker crop cuts between people).
     ``stacked`` (9:16): the facecam on top (``cam_share`` of the height), gameplay
     below, cropped full-height and following ``crop_track``.
     ``inset`` (9:16): gameplay as in ``crop``, with the facecam overlaid at the top.
@@ -98,7 +100,7 @@ class Layout(BaseModel):
     crop_track: list[CropKey] = Field(
         default_factory=list, description="Keys in time order (crop, stacked, inset)."
     )
-    tracking: Literal["center", "motion", "manual"] | None = Field(
+    tracking: Literal["center", "motion", "speaker", "manual"] | None = Field(
         None, description="How crop_track was made; informational."
     )
     facecam: Box | None = Field(None, description="Facecam rectangle (stacked, inset).")

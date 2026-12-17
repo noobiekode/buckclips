@@ -95,6 +95,7 @@ export interface Clip {
     layout: string;
     cam_position?: string;
     cam_shape?: string;
+    tracking?: string | null;
     caption_style: string | null;
     caption_look?: CaptionLook | null;
     hook: string | null;
@@ -524,6 +525,7 @@ export interface PlanEdit {
   layout?: string;
   cam_position?: string;
   cam_shape?: string;
+  crop_follow?: "speaker" | "action";
 }
 
 /** Your font, colours (RGB hex, no #) and size on top of a caption style. */

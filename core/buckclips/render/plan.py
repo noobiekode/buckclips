@@ -8,6 +8,8 @@ covers (burned in from milestone A8) and the loudness targets.
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
+from pathlib import Path
 from typing import Literal
 
 from buckclips.config import Settings
@@ -32,7 +34,7 @@ from buckclips.models import (
     Word,
 )
 from buckclips.models.candidates import Candidate, Selection
-from buckclips.pipeline import Stage, StageContext, read_model, write_model
+from buckclips.pipeline import Stage, StageContext, Workspace, read_model, write_model
 from buckclips.providers import (
     LLM,
     BudgetExceededError,
@@ -44,6 +46,8 @@ from buckclips.providers import (
 from buckclips.render import romanize
 from buckclips.render.graph import cam_aspect, game_aspect
 from buckclips.render.reframe import crop_fraction, motion_track
+from buckclips.render.speakers import VERSION as SPEAKERS_VERSION
+from buckclips.render.speakers import speaker_track
 
 PLANS_DIR = "plans"
 PLAN_INDEX = "plans/index.json"
@@ -165,6 +169,40 @@ def cam_options(kind: str, position: str, shape: str) -> dict[str, str]:
     return {"cam_position": "top", "cam_shape": "rect"}
 
 
+def _speaker_track(
+    ctx: StageContext,
+    media: MediaFiles,
+    video: VideoStream,
+    r: TimeRange,
+    frac: float,
+    exclude: Box | None,
+    words: Sequence[Word] | None,
+    *,
+    require_people: bool,
+) -> list[CropKey] | None:
+    """Crop keys following whoever talks, or None (no one on camera, or it failed)."""
+    if media.proxy is None:
+        return None
+    tools = find_tools(ctx.settings.paths.ffmpeg, ctx.settings.paths.ffprobe)
+    try:
+        return speaker_track(
+            tools,
+            ctx.workspace.path(media.proxy),
+            r.start,
+            r.end,
+            video.width,
+            video.height,
+            half_width=frac / 2,
+            detector=YuNetDetector(),
+            words=words,
+            exclude=exclude,
+            require_people=require_people,
+        )
+    except Exception as exc:  # optional: the motion crop still makes a good clip
+        ctx.warn(f"speaker tracking failed ({exc}); following the action instead")
+        return None
+
+
 def build_layout(
     ctx: StageContext,
     media: MediaFiles,
@@ -173,13 +211,16 @@ def build_layout(
     r: TimeRange,
     cam: FacecamInfo | None = None,
     check: FacecamCheck | None = None,
+    words: Sequence[Word] | None = None,
 ) -> Layout:
     """Pick and fill the layout for one clip.
 
     Long clips are letterboxed (``fit``), as are sources already as narrow as the
     output. Shorts get the facecam layout (``render.short_layout``) when a facecam was
     found and is visible during the clip, otherwise a full-height ``crop``. The
-    gameplay crop follows the action, ignoring the facecam area.
+    gameplay crop follows the action, ignoring the facecam area, or the person
+    talking (``render.short_crop``: ``speaker``, or ``auto`` when a full-frame crop
+    shows people on camera, as in a podcast).
     """
     settings = ctx.settings.render
     if fmt is ClipFormat.LONG_16X9 or crop_fraction(video.width, video.height, fmt.aspect) >= 1:
@@ -201,13 +242,20 @@ def build_layout(
     aspect = game_aspect(fmt, probe)
     frac = min(1.0, (video.height * aspect) / video.width)
     track = probe.crop_track
-    tracking: Literal["center", "motion"] = "center"
-    if settings.short_crop == "motion" and media.proxy is not None and frac < 1.0:
+    tracking: Literal["center", "motion", "speaker"] = "center"
+    mode = settings.short_crop
+    can_track = media.proxy is not None and frac < 1.0
+    if can_track and (mode == "speaker" or (mode == "auto" and kind == "crop")):
+        speaker = _speaker_track(ctx, media, video, r, frac, box, words,
+                                 require_people=mode == "auto")  # fmt: skip
+        if speaker is not None:
+            track, tracking = speaker, "speaker"
+    if can_track and tracking == "center" and mode != "center":
         tools = find_tools(ctx.settings.paths.ffmpeg, ctx.settings.paths.ffprobe)
         try:
             track = motion_track(
                 tools,
-                ctx.workspace.path(media.proxy),
+                ctx.workspace.path(media.proxy),  # type: ignore[arg-type]
                 r.start,
                 r.end,
                 video.width,
@@ -228,6 +276,50 @@ def build_layout(
     return Layout(kind=kind, crop_track=track, tracking=tracking, facecam=shown,
                   cam_share=settings.cam_share,
                   **cam_options(kind, settings.cam_position, settings.cam_shape))  # fmt: skip
+
+
+CropFollow = Literal["speaker", "action"]
+
+
+def retrack(root: Path, settings: Settings, plan: EditPlan, follow: CropFollow) -> Layout:
+    """A clip's layout with its crop tracked again, following the speaker or the action.
+
+    The clip editor uses it when someone picks "Follow speaker" or "Follow action".
+    Following the speaker makes a full-frame ``crop``; following the action keeps a
+    facecam layout's cam and re-tracks the gameplay under it.
+
+    Raises:
+        ValueError: The project has no video, or no one is on camera in the clip.
+    """
+    ws = Workspace(root)
+    media = read_model(ws.path("media.json"), MediaFiles)
+    video = source_video(media)
+    if video is None or media.proxy is None:
+        raise ValueError("This project has no video to track.")
+    cam_path = ws.path("facecam.json")
+    cam = read_model(cam_path, FacecamInfo) if cam_path.exists() else None
+    box = cam.box if cam is not None and cam.found else None
+    span = plan.span
+    keep = plan.layout.kind in ("stacked", "inset") and follow == "action"
+    layout = plan.layout if keep else Layout(kind="crop", crop_track=[CropKey(t=span.start, x=0.5)])
+    frac = min(1.0, video.height * game_aspect(plan.format, layout) / video.width)
+    tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
+    proxy = ws.path(media.proxy)
+    if follow == "speaker":
+        words = plan.captions.words if plan.captions else None
+        keys = speaker_track(tools, proxy, span.start, span.end, video.width, video.height,
+                             half_width=frac / 2, detector=YuNetDetector(), words=words,
+                             exclude=box)  # fmt: skip
+        if keys is None:
+            raise ValueError("No one is on camera in this clip, so there is no speaker to follow.")
+        return layout.model_copy(update={"crop_track": keys, "tracking": "speaker"})
+    r = settings.render
+    keys = motion_track(tools, proxy, span.start, span.end, video.width, video.height,
+                        half_width=frac / 2, dead_zone=r.crop_dead_zone,
+                        max_speed=r.crop_max_speed, exclude=box)  # fmt: skip
+    if box is not None:
+        keys = avoid_box(keys, box, frac / 2)
+    return layout.model_copy(update={"crop_track": keys, "tracking": "motion"})
 
 
 def _hook(c: Candidate) -> str | None:
@@ -256,7 +348,7 @@ def make_plan(
         id=clip_id,
         format=fmt,
         segments=[r],
-        layout=build_layout(ctx, media, video, fmt, r, cam, check),
+        layout=build_layout(ctx, media, video, fmt, r, cam, check, words),
         captions=CaptionPlan(words=words) if words else None,
         audio=AudioPlan(target_lufs=rs.target_lufs, true_peak_db=rs.true_peak_db, lra=rs.lra),
         hook=_hook(c) if fmt is ClipFormat.SHORT_9X16 else None,
@@ -408,6 +500,7 @@ def _plan_settings(settings: Settings) -> object:
         "package_model": settings.models.package,
         "package_ready": provider_configured(settings.models.package, settings),
         "short_crop": r.short_crop,
+        "speakers": SPEAKERS_VERSION if r.short_crop in ("auto", "speaker") else None,
         "short_layout": r.short_layout,
         "cam_share": r.cam_share,
         "cam_position": r.cam_position,

@@ -118,9 +118,11 @@ max_fps = 60
 encoder = "auto"
 # "high" for final renders, "draft" for fast previews.
 quality = "high"
-# 9:16 crop window for shorts: "motion" follows where the action is, "center"
-# keeps it in the middle. Facecam-aware layouts come with milestone A9.
-short_crop = "motion"
+# 9:16 crop window for shorts: "speaker" follows whoever is talking (cutting
+# between people, for podcasts and interviews), "motion" follows where the action
+# is, "center" keeps it in the middle. "auto" uses speaker when a clip shows people
+# on camera and no facecam overlay, and motion otherwise (gameplay).
+short_crop = "auto"
 # Motion crop: the window holds still until the action is this far (fraction of
 # source width) from its centre, then pans no faster than crop_max_speed
 # (source widths per second). Calm, deliberate pans read better than jitter.

@@ -21,19 +21,30 @@ interface Props {
 }
 
 // Each card is a layout plus where its cam goes (see Layout in core/buckclips/models/edit_plan.py).
-const LAYOUTS: { id: string; name: string; layout: string; pos: string; shape: string; needsCam: boolean }[] = [
+// "follow" re-tracks the crop on save: whoever is talking (cutting between people) or the action.
+const LAYOUTS: {
+  id: string;
+  name: string;
+  layout: string;
+  pos: string;
+  shape: string;
+  needsCam: boolean;
+  follow?: "speaker" | "action";
+}[] = [
   { id: "stacked", name: "Cam on top", layout: "stacked", pos: "top", shape: "rect", needsCam: true },
   { id: "stacked-bottom", name: "Cam at bottom", layout: "stacked", pos: "bottom", shape: "rect", needsCam: true },
   { id: "inset", name: "Cam inset", layout: "inset", pos: "top", shape: "rect", needsCam: true },
   { id: "inset-left", name: "Cam top left", layout: "inset", pos: "top_left", shape: "rect", needsCam: true },
   { id: "inset-right", name: "Cam top right", layout: "inset", pos: "top_right", shape: "rect", needsCam: true },
   { id: "inset-circle", name: "Round cam", layout: "inset", pos: "top_right", shape: "circle", needsCam: true },
-  { id: "crop", name: "Follow action", layout: "crop", pos: "top", shape: "rect", needsCam: false },
+  { id: "speaker", name: "Follow speaker", layout: "crop", pos: "top", shape: "rect", needsCam: false, follow: "speaker" },
+  { id: "crop", name: "Follow action", layout: "crop", pos: "top", shape: "rect", needsCam: false, follow: "action" },
   { id: "blur", name: "Blurred fill", layout: "blur", pos: "top", shape: "rect", needsCam: false },
   { id: "fit", name: "Fit whole frame", layout: "fit", pos: "top", shape: "rect", needsCam: false },
 ];
 
-function layoutCard(plan: { layout: string; cam_position?: string; cam_shape?: string }): string {
+function layoutCard(plan: { layout: string; cam_position?: string; cam_shape?: string; tracking?: string | null }): string {
+  if (plan.layout === "crop") return plan.tracking === "speaker" ? "speaker" : "crop";
   const pos = plan.cam_position ?? "top";
   const shape = plan.cam_shape ?? "rect";
   const hit = LAYOUTS.find((l) => l.layout === plan.layout && (!l.needsCam || (l.pos === pos && l.shape === shape)));
@@ -143,7 +154,14 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
           hashtags: tags.split(/[\s,]+/).filter(Boolean),
           ...(isShort && hook !== (plan.hook ?? "") ? { hook } : {}),
           ...(layoutChanged && chosen
-            ? { layout: chosen.layout, ...(chosen.needsCam ? { cam_position: chosen.pos, cam_shape: chosen.shape } : {}) }
+            ? {
+                layout: chosen.layout,
+                ...(chosen.needsCam ? { cam_position: chosen.pos, cam_shape: chosen.shape } : {}),
+                // Leaving the speaker crop needs a new track; other switches keep theirs.
+                ...(chosen.follow === "speaker" || (chosen.follow && plan.tracking === "speaker")
+                  ? { crop_follow: chosen.follow }
+                  : {}),
+              }
             : {}),
           ...(styleChanged && plan.caption_style !== null && !allClips
             ? { caption_style: style, ...(lookChanged ? { caption_look: look } : {}) }
@@ -408,6 +426,12 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                             >
                               <div className={`lay ${l.id}`}>
                                 {l.id === "blur" && <div className="blurbg" />}
+                                {l.id === "speaker" && (
+                                  <>
+                                    <div className="head" />
+                                    <div className="body" />
+                                  </>
+                                )}
                                 {l.needsCam && <div className="cam" />}
                                 <div className="game" />
                               </div>

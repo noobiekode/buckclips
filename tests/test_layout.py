@@ -147,6 +147,15 @@ def test_full_screen_camera_is_not_an_overlay() -> None:
     assert det.box is None and "full-screen" in det.reason
 
 
+def test_a_full_height_camera_region_is_a_camera_shot_not_an_overlay() -> None:
+    from buckclips.layout.facecam import not_an_overlay
+
+    assert not_an_overlay(Box(x=0.75, y=0.0, w=0.25, h=0.3)) is None
+    assert not_an_overlay(Box(x=0.0, y=0.6, w=0.3, h=0.4)) is None
+    assert "camera shot" in (not_an_overlay(Box(x=0.33, y=0.0, w=0.31, h=1.0)) or "")
+    assert "most of the frame" in (not_an_overlay(Box(x=0.0, y=0.0, w=0.8, h=0.8)) or "")
+
+
 # --- end to end ----------------------------------------------------------------------
 
 

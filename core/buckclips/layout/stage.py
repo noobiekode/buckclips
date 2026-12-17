@@ -26,7 +26,7 @@ FACECAM_JSON = "facecam.json"
 FACECAM_DEBUG = "facecam_debug.jpg"
 OVERRIDE = "inputs/facecam_override.json"  # written by the front-end (--facecam)
 SAMPLES = 24
-DETECTOR_VERSION = "yunet-2023mar"
+DETECTOR_VERSION = "yunet-2023mar-2"  # -2: full-height regions are not overlays
 
 
 def parse_facecam_arg(
