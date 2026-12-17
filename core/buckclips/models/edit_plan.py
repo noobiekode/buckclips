@@ -70,6 +70,11 @@ class Box(BaseModel):
         return x, y, w, h
 
 
+LayoutKind = Literal["fit", "crop", "stacked", "inset", "blur"]
+CamPosition = Literal["top", "bottom", "top_left", "top_right"]
+CamShape = Literal["rect", "circle"]
+
+
 class Layout(BaseModel):
     """How source pixels become output pixels.
 
@@ -79,11 +84,17 @@ class Layout(BaseModel):
     ``stacked`` (9:16): the facecam on top (``cam_share`` of the height), gameplay
     below, cropped full-height and following ``crop_track``.
     ``inset`` (9:16): gameplay as in ``crop``, with the facecam overlaid at the top.
+    ``blur``: the whole frame, fitted to the output width, over a blurred, zoomed
+    copy of itself (nothing is cut off; no black bars).
+
+    ``cam_position`` places the cam: ``top`` or ``bottom`` for stacked; ``top``,
+    ``top_left`` or ``top_right`` for inset. ``cam_shape`` ``circle`` draws an
+    inset cam as a circle.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    kind: Literal["fit", "crop", "stacked", "inset"]
+    kind: LayoutKind
     crop_track: list[CropKey] = Field(
         default_factory=list, description="Keys in time order (crop, stacked, inset)."
     )
@@ -94,13 +105,21 @@ class Layout(BaseModel):
     cam_share: float = Field(
         0.35, gt=0.1, lt=0.6, description="Stacked: share of the output height for the cam."
     )
+    cam_position: CamPosition = Field("top", description="Where the cam goes (see above).")
+    cam_shape: CamShape = Field("rect", description="Inset: a rectangle or a circle.")
 
     @model_validator(mode="after")
     def _track_matches_kind(self) -> Self:
-        if self.kind != "fit" and not self.crop_track:
+        if self.kind not in ("fit", "blur") and not self.crop_track:
             raise ValueError(f"a {self.kind} layout needs at least one crop_track key")
         if self.kind in ("stacked", "inset") and self.facecam is None:
             raise ValueError(f"a {self.kind} layout needs a facecam box")
+        if self.kind == "stacked" and self.cam_position not in ("top", "bottom"):
+            raise ValueError("a stacked cam goes at the top or the bottom")
+        if self.kind == "inset" and self.cam_position == "bottom":
+            raise ValueError("an inset cam goes at the top, top_left or top_right")
+        if self.kind == "stacked" and self.cam_shape != "rect":
+            raise ValueError("a stacked cam is a rectangle")
         times = [k.t for k in self.crop_track]
         if times != sorted(times):
             raise ValueError("crop_track keys must be in time order")

@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING, Any
 
 from pydantic import ValidationError
 
+from buckclips.detect.breakdown import breakdown
 from buckclips.models import (
     ClipPackage,
     EditPlan,
@@ -151,6 +152,7 @@ def _why(cand: Candidate | None) -> dict[str, Any] | None:
         "signal_score": cand.signal_score,
         "notes": cand.why.boundary_notes,
         "vision": cand.why.vision,
+        "breakdown": breakdown(cand.why),
     }
 
 
@@ -198,6 +200,8 @@ def _clip_view(
             "end": span.end,
             "segments": [s.model_dump() for s in plan.segments],
             "layout": plan.layout.kind,
+            "cam_position": plan.layout.cam_position,
+            "cam_shape": plan.layout.cam_shape,
             "caption_style": plan.captions.style if plan.captions else None,
             "caption_look": (
                 plan.captions.look.model_dump(exclude_none=True)

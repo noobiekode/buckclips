@@ -50,7 +50,20 @@ export interface Why {
   peak: number;
   signal_score: number;
   notes: string[];
+  /** 0-100 sub-scores; a part is missing when none of its signals was available. */
+  breakdown?: Partial<Record<BreakdownPart, number>>;
 }
+
+export type BreakdownPart = "energy" | "chat" | "crowd" | "talk" | "ai";
+
+// Keep in step with PARTS in core/buckclips/detect/breakdown.py.
+export const BREAKDOWN_PARTS: { id: BreakdownPart; name: string; hint: string }[] = [
+  { id: "energy", name: "Energy", hint: "Loudness, screams, sudden sounds, motion and cuts" },
+  { id: "chat", name: "Chat", hint: "How fast and how hyped chat was" },
+  { id: "crowd", name: "Crowd", hint: "Viewer clips and YouTube's most replayed" },
+  { id: "talk", name: "Talk", hint: "What was said" },
+  { id: "ai", name: "AI", hint: "The AI model's own score" },
+];
 
 export interface Clip {
   id: string;
@@ -80,6 +93,8 @@ export interface Clip {
     end: number;
     segments: { start: number; end: number }[];
     layout: string;
+    cam_position?: string;
+    cam_shape?: string;
     caption_style: string | null;
     caption_look?: CaptionLook | null;
     hook: string | null;
@@ -507,6 +522,8 @@ export interface PlanEdit {
   caption_style?: string;
   caption_look?: CaptionLook;
   layout?: string;
+  cam_position?: string;
+  cam_shape?: string;
 }
 
 /** Your font, colours (RGB hex, no #) and size on top of a caption style. */

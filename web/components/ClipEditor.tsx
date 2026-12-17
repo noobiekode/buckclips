@@ -20,12 +20,25 @@ interface Props {
   onError: (message: string) => void;
 }
 
-const LAYOUTS: { id: string; name: string; needsCam: boolean }[] = [
-  { id: "stacked", name: "Cam on top", needsCam: true },
-  { id: "inset", name: "Cam inset", needsCam: true },
-  { id: "crop", name: "Follow action", needsCam: false },
-  { id: "fit", name: "Fit whole frame", needsCam: false },
+// Each card is a layout plus where its cam goes (see Layout in core/buckclips/models/edit_plan.py).
+const LAYOUTS: { id: string; name: string; layout: string; pos: string; shape: string; needsCam: boolean }[] = [
+  { id: "stacked", name: "Cam on top", layout: "stacked", pos: "top", shape: "rect", needsCam: true },
+  { id: "stacked-bottom", name: "Cam at bottom", layout: "stacked", pos: "bottom", shape: "rect", needsCam: true },
+  { id: "inset", name: "Cam inset", layout: "inset", pos: "top", shape: "rect", needsCam: true },
+  { id: "inset-left", name: "Cam top left", layout: "inset", pos: "top_left", shape: "rect", needsCam: true },
+  { id: "inset-right", name: "Cam top right", layout: "inset", pos: "top_right", shape: "rect", needsCam: true },
+  { id: "inset-circle", name: "Round cam", layout: "inset", pos: "top_right", shape: "circle", needsCam: true },
+  { id: "crop", name: "Follow action", layout: "crop", pos: "top", shape: "rect", needsCam: false },
+  { id: "blur", name: "Blurred fill", layout: "blur", pos: "top", shape: "rect", needsCam: false },
+  { id: "fit", name: "Fit whole frame", layout: "fit", pos: "top", shape: "rect", needsCam: false },
 ];
+
+function layoutCard(plan: { layout: string; cam_position?: string; cam_shape?: string }): string {
+  const pos = plan.cam_position ?? "top";
+  const shape = plan.cam_shape ?? "rect";
+  const hit = LAYOUTS.find((l) => l.layout === plan.layout && (!l.needsCam || (l.pos === pos && l.shape === shape)));
+  return hit?.id ?? plan.layout;
+}
 const CONTEXT_S = 30; // transcript shown around the clip, to extend it
 
 /** Trim a clip by its words, change its text and look, then re-render it. */
@@ -38,7 +51,7 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
   const [caption, setCaption] = useState(clip.caption);
   const [tags, setTags] = useState(clip.hashtags.map((t) => `#${t}`).join(" "));
   const [hook, setHook] = useState(plan.hook ?? "");
-  const [layout, setLayout] = useState(plan.layout);
+  const [layout, setLayout] = useState(layoutCard(plan));
   const initialStyle = plan.caption_style && plan.caption_style !== "default" ? plan.caption_style : (defaultStyle ?? "bold");
   const [style, setStyle] = useState(initialStyle);
   const initialLook = plan.caption_look ?? {};
@@ -76,7 +89,8 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
   const timesChanged = Math.abs(start - plan.start) > 0.05 || Math.abs(end - plan.end) > 0.05;
   const lookChanged = JSON.stringify(look) !== JSON.stringify(initialLook);
   const styleChanged = style !== initialStyle || lookChanged || allClips;
-  const layoutChanged = layout !== plan.layout;
+  const layoutChanged = layout !== layoutCard(plan);
+  const chosen = LAYOUTS.find((l) => l.id === layout);
   const tooShort = length < 1;
   const warn = tooShort
     ? "The clip must be at least 1 second long."
@@ -128,7 +142,9 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
           caption,
           hashtags: tags.split(/[\s,]+/).filter(Boolean),
           ...(isShort && hook !== (plan.hook ?? "") ? { hook } : {}),
-          ...(layoutChanged ? { layout } : {}),
+          ...(layoutChanged && chosen
+            ? { layout: chosen.layout, ...(chosen.needsCam ? { cam_position: chosen.pos, cam_shape: chosen.shape } : {}) }
+            : {}),
           ...(styleChanged && plan.caption_style !== null && !allClips
             ? { caption_style: style, ...(lookChanged ? { caption_look: look } : {}) }
             : {}),
@@ -391,7 +407,8 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                               onClick={() => setLayout(l.id)}
                             >
                               <div className={`lay ${l.id}`}>
-                                {(l.id === "stacked" || l.id === "inset") && <div className="cam" />}
+                                {l.id === "blur" && <div className="blurbg" />}
+                                {l.needsCam && <div className="cam" />}
                                 <div className="game" />
                               </div>
                               {l.name}

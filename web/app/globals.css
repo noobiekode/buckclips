@@ -443,6 +443,12 @@ video { width: 100%; display: block; background: #000; }
 details.why { font-size: 13px; color: var(--ink-muted); }
 details.why summary { cursor: pointer; user-select: none; font-weight: 650; }
 details.why p { margin: 6px 0 0; }
+.breakdown { display: grid; gap: 4px; margin-top: 8px; }
+.brow { display: grid; grid-template-columns: 52px 1fr 26px; align-items: center; gap: 8px; font-size: 12px; }
+.bname { font-weight: 650; color: var(--ink); }
+.bbar { height: 8px; border: 1.5px solid var(--edge); border-radius: 999px; overflow: hidden; background: var(--surface); }
+.bbar > span { display: block; height: 100%; background: var(--accent); }
+.bval { text-align: right; font-variant-numeric: tabular-nums; }
 .missing { display: grid; place-items: center; text-align: center; padding: 20px; color: var(--ink-muted); background: var(--sunk); font-size: 13px; }
 .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 32px 0 16px; }
 .toolbar h2 { margin: 0; }
@@ -528,8 +534,17 @@ label.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; fo
 .lay .cam { background: #ff8a4c; }
 .lay .game { flex: 1; background: #b9d3f5; }
 .lay.fit { justify-content: center; } .lay.fit .game { flex: none; height: 24px; }
-.lay.inset .cam { position: absolute; top: 5px; right: 5px; width: 16px; height: 12px; border-radius: 2px; border: 1px solid #141414; }
+.lay.inset .cam { position: absolute; top: 5px; left: 50%; transform: translateX(-50%); width: 16px; height: 12px; border-radius: 2px; border: 1px solid #141414; }
 .lay.stacked .cam { height: 24px; border-bottom: 1px solid #141414; }
+.lay.stacked-bottom { flex-direction: column-reverse; }
+.lay.stacked-bottom .cam { height: 24px; border-top: 1px solid #141414; }
+.lay.inset-left .cam, .lay.inset-right .cam, .lay.inset-circle .cam { position: absolute; top: 5px; width: 14px; height: 11px; border-radius: 2px; border: 1px solid #141414; }
+.lay.inset-left .cam { left: 4px; }
+.lay.inset-right .cam { right: 4px; }
+.lay.inset-circle .cam { right: 4px; width: 14px; height: 14px; border-radius: 50%; }
+.lay.blur { justify-content: center; }
+.lay.blur .blurbg { position: absolute; inset: 0; background: #b9d3f5; filter: blur(2px); opacity: 0.55; }
+.lay.blur .game { flex: none; height: 24px; position: relative; }
 
 /* --- live ------------------------------------------------------------------- */
 .rec { display: inline-flex; align-items: center; gap: 8px; font: 800 13px var(--mono); color: var(--live); letter-spacing: 0.06em; }

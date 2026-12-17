@@ -110,7 +110,7 @@ def render_thumbnail(
     seg = TimeRange(start=at, end=at + 0.2)
     single = plan.model_copy(update={"segments": [seg], "captions": None})
     left = 0.0
-    if plan.layout.kind != "fit":
+    if plan.layout.kind not in ("fit", "blur"):
         cw, _ = crop_size(plan.format, src, plan.layout)
         left, _ = sendcmd_script(plan.layout.crop_track, seg, "crop@c0", src.width, cw)
     ass = None
