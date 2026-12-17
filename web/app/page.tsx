@@ -80,7 +80,21 @@ function greeting(): string {
   return h < 5 ? "Up late?" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
 }
 
-type Cat = "length" | "captions" | "extras" | "language";
+type Cat = "length" | "part" | "captions" | "extras" | "language";
+
+// "1:20:00", "80:00", "4800" or "1h20m" → seconds; null when empty or not a time.
+function parseTime(text: string): number | null {
+  const t = text.trim().toLowerCase();
+  if (!t) return null;
+  if (/^\d+(\.\d+)?$/.test(t)) return Number(t);
+  const clock = t.match(/^(?:(\d+):)?(\d{1,2}):(\d{1,2}(?:\.\d+)?)$/);
+  if (clock) return Number(clock[1] ?? 0) * 3600 + Number(clock[2]) * 60 + Number(clock[3]);
+  const units = [...t.matchAll(/(\d+(?:\.\d+)?)\s*([hms])/g)];
+  if (units.length && t.replace(/[\d.\shms]/g, "") === "") {
+    return units.reduce((sum, [, v, u]) => sum + Number(v) * ({ h: 3600, m: 60, s: 1 } as Record<string, number>)[u], 0);
+  }
+  return null;
+}
 
 // Examples in the "find a moment" box, by what is being clipped.
 const FIND_HINTS: Record<string, string> = {
@@ -113,6 +127,8 @@ export default function Create() {
   const [llm, setLlm] = useState(true);
   const [language, setLanguage] = useState("");
   const [find, setFind] = useState("");
+  const [fromTime, setFromTime] = useState("");
+  const [toTime, setToTime] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<Cat | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -155,6 +171,10 @@ export default function Create() {
 
   async function generate() {
     if (!hasVideo || busy) return;
+    if (partBad) {
+      setOpen("part");
+      return;
+    }
     setBusy(true);
     setOpen(null);
     try {
@@ -175,6 +195,8 @@ export default function Create() {
         caption_style: captions ? style || null : "none",
         safe_zone: safeZone && safeZone !== s?.captions.safe_zone ? safeZone : null,
         find: find.trim() || null,
+        from_time: fromTime.trim() || null,
+        to_time: toTime.trim() || null,
       });
       if (job.project) router.push(`/project/?id=${encodeURIComponent(job.project)}`);
       else router.push("/jobs/");
@@ -187,7 +209,15 @@ export default function Create() {
   }
 
   const styleName = captions ? (CAPTION_STYLES.find((c) => c.id === style)?.name ?? "Default") : "No";
+  const fromS = parseTime(fromTime);
+  const toS = parseTime(toTime);
+  const partBad =
+    (fromTime.trim() !== "" && fromS === null) ||
+    (toTime.trim() !== "" && toS === null) ||
+    (toS !== null && toS - (fromS ?? 0) < 30);
+  const partLabel = fromTime.trim() || toTime.trim() ? `${fromTime.trim() || "start"}–${toTime.trim() || "end"}` : null;
   const summary = [
+    partLabel,
     `${LENGTHS.find((l) => l.id === length)?.label} length`,
     `${styleName} captions`,
     longCuts ? "Long cuts" : null,
@@ -204,6 +234,7 @@ export default function Create() {
 
   const cats: { id: Cat; label: string; value: string; icon: (p: { className?: string }) => React.ReactElement }[] = [
     { id: "length", label: "Clip length", value: LENGTHS.find((l) => l.id === length)?.label ?? "Auto", icon: Icon.Clock },
+    { id: "part", label: "Part of the video", value: partLabel ?? "All of it", icon: Icon.Film },
     { id: "captions", label: "Captions", value: styleName, icon: Icon.Captions },
     { id: "extras", label: "Extras", value: [longCuts && "Long cuts", llm && "AI"].filter(Boolean).join(", ") || "Off", icon: Icon.Wand },
     { id: "language", label: "Language", value: LANGUAGES.find(([v]) => v === language)?.[1] ?? "Auto", icon: Icon.Globe },
@@ -296,6 +327,37 @@ export default function Create() {
                       </button>
                     ))}
                   </div>
+                </>
+              )}
+              {open === "part" && (
+                <>
+                  <h4>Part of the video</h4>
+                  <p className="sub">
+                    Only clip this part of a long stream. Only it is downloaded and analysed, so it is faster and the AI costs less. Times
+                    like 1:20:00, 80:00 or 1h20m.
+                  </p>
+                  <div className="row nowrap part-times">
+                    <label>
+                      <span className="pref-label">From</span>
+                      <input className="input" placeholder="start" value={fromTime} onChange={(e) => setFromTime(e.target.value)} aria-invalid={fromTime.trim() !== "" && fromS === null} />
+                    </label>
+                    <label>
+                      <span className="pref-label">To</span>
+                      <input className="input" placeholder="end" value={toTime} onChange={(e) => setToTime(e.target.value)} aria-invalid={toTime.trim() !== "" && toS === null} />
+                    </label>
+                    {(fromTime || toTime) && (
+                      <button
+                        className="btn small ghost"
+                        onClick={() => {
+                          setFromTime("");
+                          setToTime("");
+                        }}
+                      >
+                        Clear
+                      </button>
+                    )}
+                  </div>
+                  {partBad && <p className="sub warn-text">Use times like 1:20:00 or 80:00, with the end at least 30 seconds after the start.</p>}
                 </>
               )}
               {open === "captions" && (
@@ -419,7 +481,7 @@ export default function Create() {
             <span className="ellipsis">{summary}</span>
           </button>
           <span className="grow" />
-          <button className="send" disabled={!hasVideo || busy} onClick={generate} aria-label="Generate clips" title="Generate clips (Enter)">
+          <button className="send" disabled={!hasVideo || busy || partBad} onClick={generate} aria-label="Generate clips" title="Generate clips (Enter)">
             {busy ? <span className="dot pulse" /> : <Icon.Send />}
           </button>
         </div>

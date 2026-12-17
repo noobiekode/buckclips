@@ -57,6 +57,10 @@ class IngestSettings(_Section):
         ge=0, description="Refuse sources longer than this many minutes (0 = no limit)."
     )
     range_padding_s: float = Field(ge=0, description="Padding around downloaded clip ranges.")
+    from_s: float = Field(
+        ge=0, description="Only clip the video from this second on (0 = from the start)."
+    )
+    to_s: float = Field(ge=0, description="Only clip the video up to this second (0 = the end).")
     cookies_from_browser: str | None = Field(
         None, description="Browser to read cookies from (chrome, firefox, safari, …)."
     )

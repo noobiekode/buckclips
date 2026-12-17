@@ -246,11 +246,17 @@ def vod_clips(ws: Workspace, prefix: str = "") -> list[dict[str, Any]]:
                 plans[entry.id] = plan
     sel = _read(ws, "selection.json", Selection)
     cands = {c.id: c for c in [*sel.short, *sel.long]} if sel else {}
+    source = _read(ws, "source.json", SourceInfo)
+    # Clipping only part of a video (ADR 0039): plans are in project time; this is
+    # where project time 0 is in the original video.
+    offset = source.clip_range.start if source and source.clip_range else 0.0
     out = []
     for clip in rendered.clips:
         plan = plans.get(clip.id)
         cand = cands.get(plan.provenance.candidate_id) if plan and plan.provenance else None
         view = _clip_view(clip, plan, by_pkg.get(clip.id), cand, prefix)
+        if view.get("plan"):
+            view["plan"]["offset"] = offset
         # Videos can be deleted to save space; the UI then offers to render again.
         view["missing"] = not ws.path(clip.path).exists()
         out.append(view)
@@ -385,6 +391,8 @@ def detail(ws: Workspace) -> dict[str, Any] | None:
             "platform": source.platform,
             "uploader": source.uploader,
             "duration": source.duration,
+            "full_duration": source.full_duration,
+            "clip_range": source.clip_range.model_dump() if source.clip_range else None,
             "chapters": len(source.chapters),
             "has_chat": source.has_live_chat or ws.path("chat.json").exists(),
             "download_mode": source.download_mode,

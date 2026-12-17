@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from buckclips.models.base import Artifact
+from buckclips.models.base import Artifact, TimeRange
 from buckclips.models.media import MediaInfo
 
 
@@ -64,6 +64,15 @@ class SourceInfo(Artifact):
     heatmap: list[HeatmapPoint] = Field(default_factory=list)
     thumbnail_url: str | None = None
     has_live_chat: bool = Field(False, description="yt-dlp reports a downloadable chat replay.")
+    clip_range: TimeRange | None = Field(
+        None,
+        description="The part of the video being clipped, in seconds of the original "
+        "(ingest.from_s/to_s). When set, duration, chapters and heatmap describe just "
+        "that part, in project time (0 = its start).",
+    )
+    full_duration: float | None = Field(
+        None, description="Length of the whole video when only part of it is clipped."
+    )
     download_mode: Literal["full", "staged", "local"] = Field(
         description="How media is obtained for this project (ADR 0007)."
     )
@@ -87,3 +96,8 @@ class MediaFiles(Artifact):
         None, description="ffprobe facts of the full-quality source, when available."
     )
     proxy_media: MediaInfo | None = None
+    render_offset: float = Field(
+        0.0,
+        description="Seconds into render_source where project time 0 is (clipping "
+        "only part of a video).",
+    )

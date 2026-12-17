@@ -14,6 +14,7 @@ After detection, `ingest.ranges` (`buckclips.ingest.ranges.RANGES`) says which f
 |---|---|
 | `INGEST_STAGES` = `(PROBE, ANALYSIS, CHAT)` | The three pipeline stages ([pipeline.md](../../../docs/pipeline.md)). |
 | `IngestError` | User-facing failure with an optional `hint`, e.g. "use cookies". |
+| `clip_range` | Clipping only part of a video (`ingest.from_s`/`to_s`, ADR 0039): `parse_time`, `resolve`, `apply` (the part as the project sees it), `shift_chat`, `offset`. |
 | `import_chat_file(workspace_root, path)` | Copies a chat file into `inputs/chat_import`, so it is part of the cache key. |
 | `is_local_source(s)` | True for an existing local file path. |
 | `ranges.RANGES` | The `ingest.ranges` stage (runs after `plan`). |
