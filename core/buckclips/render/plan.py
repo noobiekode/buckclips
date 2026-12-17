@@ -150,6 +150,21 @@ def avoid_box(track: list[CropKey], box: Box, half_width: float) -> list[CropKey
     return track
 
 
+def cam_options(kind: str, position: str, shape: str) -> dict[str, str]:
+    """``cam_position`` and ``cam_shape`` a layout of ``kind`` can use.
+
+    A position or shape the layout can't draw falls back to the plain one (a
+    stacked cam is a full-width rectangle at the top or bottom; an inset cam never
+    sits at the bottom, where the captions are).
+    """
+    if kind == "stacked":
+        return {"cam_position": position if position in ("top", "bottom") else "top",
+                "cam_shape": "rect"}  # fmt: skip
+    if kind == "inset":
+        return {"cam_position": "top" if position == "bottom" else position, "cam_shape": shape}
+    return {"cam_position": "top", "cam_shape": "rect"}
+
+
 def build_layout(
     ctx: StageContext,
     media: MediaFiles,
@@ -169,6 +184,8 @@ def build_layout(
     settings = ctx.settings.render
     if fmt is ClipFormat.LONG_16X9 or crop_fraction(video.width, video.height, fmt.aspect) >= 1:
         return Layout(kind="fit")
+    if settings.short_layout == "blur":
+        return Layout(kind="blur")
     kind: Literal["crop", "stacked", "inset"] = "crop"
     box = cam.box if cam is not None and cam.found else None
     if box is not None and settings.short_layout != "crop":
@@ -179,7 +196,8 @@ def build_layout(
     probe = Layout(kind="crop", crop_track=[CropKey(t=r.start, x=0.5)])
     if kind != "crop":
         probe = Layout(kind=kind, crop_track=probe.crop_track, facecam=box,
-                       cam_share=settings.cam_share)  # fmt: skip
+                       cam_share=settings.cam_share,
+                       **cam_options(kind, settings.cam_position, settings.cam_shape))  # fmt: skip
     aspect = game_aspect(fmt, probe)
     frac = min(1.0, (video.height * aspect) / video.width)
     track = probe.crop_track
@@ -208,7 +226,8 @@ def build_layout(
         return Layout(kind="crop", crop_track=track, tracking=tracking)
     shown = cam_crop(box, cam.face, cam_aspect(probe), video.width, video.height)
     return Layout(kind=kind, crop_track=track, tracking=tracking, facecam=shown,
-                  cam_share=settings.cam_share)  # fmt: skip
+                  cam_share=settings.cam_share,
+                  **cam_options(kind, settings.cam_position, settings.cam_shape))  # fmt: skip
 
 
 def _hook(c: Candidate) -> str | None:
@@ -391,6 +410,8 @@ def _plan_settings(settings: Settings) -> object:
         "short_crop": r.short_crop,
         "short_layout": r.short_layout,
         "cam_share": r.cam_share,
+        "cam_position": r.cam_position,
+        "cam_shape": r.cam_shape,
         "crop_dead_zone": r.crop_dead_zone,
         "crop_max_speed": r.crop_max_speed,
         "loudness": [r.target_lufs, r.true_peak_db, r.lra],
