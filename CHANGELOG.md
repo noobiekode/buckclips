@@ -120,6 +120,7 @@ All notable changes to this project are documented here. The format follows [Kee
 - `buckclips.testing.synth`: synthetic gameplay stream and chat with known highlights for tests.
 
 ### Fixed
+- **Trimming a clip in the editor:** moving its start or end past the original span (extending it, or trimming to a later part) left the new part without captions. The words for the new span now come from the transcript; words already in the plan keep any text you fixed and their romanized display.
 - A podcast close-up (a camera picture as tall as the frame) was taken for a facecam overlay, which gave the clip the gameplay "cam on top" layout.
 - **Windows consoles:** commands crashed with UnicodeEncodeError when printing "→", Hindi or emoji (the console's cp1252 code page); the CLI now writes UTF-8 and replaces what the console can't show.
 - **FFmpeg without x264** (the LGPL build the desktop app bundles, or any build without GPL parts): making the analysis proxy failed with "Unrecognized option 'preset'". The proxy now uses x264, VideoToolbox, OpenH264 or MPEG-4, whichever the build has, and the render encoder also knows AMD AMF, Windows Media Foundation and OpenH264, falling back only to a software encoder the build actually has.

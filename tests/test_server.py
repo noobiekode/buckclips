@@ -172,6 +172,47 @@ def test_plan_edit_trims_and_keeps_captions_aligned(root: Path) -> None:
     assert c.put("/api/v1/projects/demo-1234/plans/..%2Fx", json={}).status_code in (404, 405)
 
 
+def test_plan_edit_brings_in_transcript_words_for_new_time(root: Path) -> None:
+    from buckclips.models import Segment, Transcript
+
+    ws = _project(root)
+    # The plan has w0..w9 at 10..19; the transcript runs on to 30 s.
+    words = [Word(start=10 + i, end=10.8 + i, text=f" w{i}") for i in range(20)]
+    seg = Segment(start=10, end=30, text="x", words=words)
+    write_model(ws.path("transcript.json"),
+                Transcript(backend="x", model="y", duration=30, segments=[seg]))  # fmt: skip
+    plan = read_model(ws.path("plans/s01.json"), EditPlan)
+    assert plan.captions is not None and plan.captions.display is not None
+    display = list(plan.captions.display)
+    display[3] = " fixed"  # a typo fixed by hand
+    plan.captions = plan.captions.model_copy(update={"display": display})
+    write_model(ws.path("plans/s01.json"), plan)
+    c = _client(root)
+
+    r = c.put("/api/v1/projects/demo-1234/plans/s01", json={"end": 24})
+    assert r.status_code == 200, r.text
+    plan = read_model(ws.path("plans/s01.json"), EditPlan)
+    assert plan.captions is not None
+    assert [w.text for w in plan.captions.words] == [f" w{i}" for i in range(14)]
+    assert plan.captions.display is not None and len(plan.captions.display) == 14
+    assert plan.captions.display[3] == " fixed" and plan.captions.display[12] == "w12"
+
+    # Trimmed to a later part only: the old words are gone, the new part has words.
+    r = c.put("/api/v1/projects/demo-1234/plans/s01", json={"start": 21.5, "end": 26})
+    assert r.status_code == 200, r.text
+    plan = read_model(ws.path("plans/s01.json"), EditPlan)
+    assert plan.captions is not None
+    assert [w.text for w in plan.captions.words] == [f" w{i}" for i in range(11, 16)]
+
+
+def test_plan_edit_without_transcript_keeps_only_old_words(root: Path) -> None:
+    ws = _project(root)
+    r = _client(root).put("/api/v1/projects/demo-1234/plans/s01", json={"end": 25})
+    assert r.status_code == 200, r.text
+    plan = read_model(ws.path("plans/s01.json"), EditPlan)
+    assert plan.captions is not None and len(plan.captions.words) == 10
+
+
 def test_caption_look_per_clip_and_for_all_clips(root: Path) -> None:
     ws = _project(root)
     c = _client(root)
