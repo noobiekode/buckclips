@@ -10,6 +10,7 @@ from buckclips.models.chat import ChatKind, ChatLog, ChatMessage
 from buckclips.models.edit_plan import (
     AudioPlan,
     Box,
+    CaptionLook,
     CaptionPlan,
     ClipFormat,
     ClipMetadata,
@@ -44,6 +45,7 @@ __all__ = [
     "AudioPlan",
     "AudioStream",
     "Box",
+    "CaptionLook",
     "CaptionPlan",
     "Chapter",
     "ChatKind",

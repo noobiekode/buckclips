@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, Clip, fileUrl, fmtTime, TranscriptWord } from "@/lib/api";
+import { api, CAPTION_FONTS, CaptionLook, Clip, fileUrl, fmtTime, TranscriptWord } from "@/lib/api";
 import { CaptionStyles } from "./CaptionStyles";
 import { PhoneOverlay, SAFE_ZONE_OPTIONS, SafeZoneId, Zone } from "./SafeZones";
 
@@ -54,6 +54,15 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
   const [layout, setLayout] = useState(layoutCard(plan));
   const initialStyle = plan.caption_style && plan.caption_style !== "default" ? plan.caption_style : (defaultStyle ?? "bold");
   const [style, setStyle] = useState(initialStyle);
+  const initialLook = plan.caption_look ?? {};
+  const [look, setLook] = useState<CaptionLook>(initialLook);
+  const [allClips, setAllClips] = useState(false);
+  const setLookPart = (part: Partial<CaptionLook>) =>
+    setLook((cur) => {
+      const next: CaptionLook = { ...cur, ...part };
+      (Object.keys(next) as (keyof CaptionLook)[]).forEach((k) => next[k] === undefined && delete next[k]);
+      return next;
+    });
   const [words, setWords] = useState<TranscriptWord[] | null>(null);
   const [clickSets, setClickSets] = useState<"auto" | "start" | "end">("auto");
   const [saving, setSaving] = useState(false);
@@ -78,7 +87,8 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
 
   const length = end - start;
   const timesChanged = Math.abs(start - plan.start) > 0.05 || Math.abs(end - plan.end) > 0.05;
-  const styleChanged = style !== initialStyle;
+  const lookChanged = JSON.stringify(look) !== JSON.stringify(initialLook);
+  const styleChanged = style !== initialStyle || lookChanged || allClips;
   const layoutChanged = layout !== layoutCard(plan);
   const chosen = LAYOUTS.find((l) => l.id === layout);
   const tooShort = length < 1;
@@ -135,10 +145,15 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
           ...(layoutChanged && chosen
             ? { layout: chosen.layout, ...(chosen.needsCam ? { cam_position: chosen.pos, cam_shape: chosen.shape } : {}) }
             : {}),
-          ...(styleChanged && plan.caption_style !== null ? { caption_style: style } : {}),
+          ...(styleChanged && plan.caption_style !== null && !allClips
+            ? { caption_style: style, ...(lookChanged ? { caption_look: look } : {}) }
+            : {}),
         },
         sub,
       );
+      if (allClips && plan.caption_style !== null) {
+        await api.captionsForAll(project, { caption_style: style, caption_look: look }, sub);
+      }
       if (render) await api.render(project, {}, sub);
       onSaved(render);
     } catch (err) {
@@ -308,6 +323,73 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                     <div>
                       <span className="pref-label">Captions</span>
                       <CaptionStyles value={style} onChange={setStyle} />
+                      <div className="look">
+                        <label>
+                          <span>Font</span>
+                          <select value={look.font ?? ""} onChange={(e) => setLookPart({ font: e.target.value || undefined })}>
+                            <option value="">The style&apos;s font</option>
+                            {CAPTION_FONTS.map((f) => (
+                              <option key={f} value={f}>
+                                {f}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                        {(
+                          [
+                            ["text", "Words"],
+                            ["accent", "Active word"],
+                            ["outline", "Outline"],
+                          ] as const
+                        ).map(([k, label]) => (
+                          <label key={k}>
+                            <span>{label}</span>
+                            <span className="swatch">
+                              <input
+                                type="color"
+                                value={`#${look[k] ?? (k === "outline" ? "000000" : k === "accent" ? "ffd400" : "ffffff")}`}
+                                onChange={(e) => setLookPart({ [k]: e.target.value.slice(1).toUpperCase() })}
+                              />
+                              {look[k] ? (
+                                <button className="btn ghost small" onClick={() => setLookPart({ [k]: undefined })} title="Back to the style's colour">
+                                  Reset
+                                </button>
+                              ) : (
+                                <span className="small faint">style</span>
+                              )}
+                            </span>
+                          </label>
+                        ))}
+                        <label>
+                          <span>Size {Math.round((look.size ?? 1) * 100)}%</span>
+                          <input
+                            type="range"
+                            min={60}
+                            max={160}
+                            step={5}
+                            value={Math.round((look.size ?? 1) * 100)}
+                            onChange={(e) => {
+                              const v = Number(e.target.value) / 100;
+                              setLookPart({ size: v === 1 ? undefined : v });
+                            }}
+                          />
+                        </label>
+                        <label>
+                          <span>Capitals</span>
+                          <select
+                            value={look.uppercase == null ? "" : look.uppercase ? "on" : "off"}
+                            onChange={(e) => setLookPart({ uppercase: e.target.value === "" ? undefined : e.target.value === "on" })}
+                          >
+                            <option value="">As the style</option>
+                            <option value="on">ALL CAPS</option>
+                            <option value="off">As spoken</option>
+                          </select>
+                        </label>
+                      </div>
+                      <label className="check">
+                        <input type="checkbox" checked={allClips} onChange={(e) => setAllClips(e.target.checked)} />
+                        Use these captions on every clip of this project
+                      </label>
                     </div>
                   )}
                   {isShort && (

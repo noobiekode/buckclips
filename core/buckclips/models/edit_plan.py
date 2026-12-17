@@ -126,6 +126,32 @@ class Layout(BaseModel):
         return self
 
 
+_HEX = r"^[0-9A-Fa-f]{6}$"
+
+
+class CaptionLook(BaseModel):
+    """Your own touches on top of a caption style; anything left out keeps the style's.
+
+    Colours are RGB hex (``FFD400``). ``accent`` colours the word being spoken (or,
+    in styles that box the active word, the box behind it). ``size`` scales the
+    style's font size. ``font`` is a font family: the bundled ``Poppins ExtraBold``
+    and ``Poppins SemiBold`` always work; another name works when that font is
+    installed on the computer that renders.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    font: str | None = Field(None, pattern=r"^[A-Za-z0-9][A-Za-z0-9 _-]{0,63}$")
+    text: str | None = Field(None, pattern=_HEX, description="Colour of the words.")
+    accent: str | None = Field(None, pattern=_HEX, description="Colour of the active word.")
+    outline: str | None = Field(None, pattern=_HEX, description="Outline colour.")
+    size: float | None = Field(None, ge=0.6, le=1.6, description="Scale of the style's size.")
+    uppercase: bool | None = None
+
+    def is_empty(self) -> bool:
+        return all(v is None for v in self.model_dump().values())
+
+
 class CaptionPlan(BaseModel):
     """Words to burn in, in source time (ADR 0024).
 
@@ -136,6 +162,7 @@ class CaptionPlan(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     style: str = Field("default", description='A caption style, or "default" for the setting.')
+    look: CaptionLook | None = Field(None, description="Your colours, font and size on top.")
     words: list[Word] = Field(default_factory=list)
     display: list[str] | None = Field(
         None, description="Text shown for each word, same length as words; edit to fix typos."

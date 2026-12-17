@@ -172,6 +172,28 @@ def test_plan_edit_trims_and_keeps_captions_aligned(root: Path) -> None:
     assert c.put("/api/v1/projects/demo-1234/plans/..%2Fx", json={}).status_code in (404, 405)
 
 
+def test_caption_look_per_clip_and_for_all_clips(root: Path) -> None:
+    ws = _project(root)
+    c = _client(root)
+    look = {"font": "Poppins SemiBold", "text": "00FF88", "accent": "FF0000", "size": 1.2}
+    r = c.put("/api/v1/projects/demo-1234/plans/s01", json={"caption_look": look})
+    assert r.status_code == 200, r.text
+    plan = read_model(ws.path("plans/s01.json"), EditPlan)
+    assert plan.captions is not None and plan.captions.look is not None
+    assert plan.captions.look.accent == "FF0000"
+    d = c.get("/api/v1/projects/demo-1234").json()
+    assert d["clips"][0]["plan"]["caption_look"]["text"] == "00FF88"
+    bad = c.put("/api/v1/projects/demo-1234/plans/s01", json={"caption_look": {"font": "a,b"}})
+    assert bad.status_code == 422
+
+    r = c.put("/api/v1/projects/demo-1234/captions",
+              json={"caption_style": "neon", "caption_look": {}})  # fmt: skip
+    assert r.status_code == 200 and r.json() == {"changed": 1}
+    plan = read_model(ws.path("plans/s01.json"), EditPlan)
+    assert plan.captions is not None and plan.captions.style == "neon"
+    assert plan.captions.look is None  # {} clears the look
+
+
 def test_layout_switch_fills_in_what_the_layout_needs(root: Path) -> None:
     from buckclips.models import Box, FacecamInfo
 

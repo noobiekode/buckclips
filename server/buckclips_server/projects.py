@@ -203,6 +203,11 @@ def _clip_view(
             "cam_position": plan.layout.cam_position,
             "cam_shape": plan.layout.cam_shape,
             "caption_style": plan.captions.style if plan.captions else None,
+            "caption_look": (
+                plan.captions.look.model_dump(exclude_none=True)
+                if plan.captions and plan.captions.look
+                else None
+            ),
             "hook": plan.hook,
         }
     return view
