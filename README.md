@@ -275,6 +275,7 @@ Competitor cells come from their public pricing pages, checked December 2026; "â
 
 ## Where buckclips is different
 
+
 - **It's made for gaming streams, not talk.** It scores every second from loudness and screams, chat speed and emotes, motion and scene cuts, plus crowd signals (Twitch viewer clips and YouTube "most replayed"), so wordless clutch plays are found too.
 - **Picks you can check.** A vision model rejects menus, lobbies and BRB screens, and every clip records which signals chose it.
 - **Works with any AI, or none.** Any provider through LiteLLM, or a local model; with no key at all, clips still come from the signals. A cost cap stops each run ($1.00 by default).

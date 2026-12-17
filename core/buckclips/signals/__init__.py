@@ -1,4 +1,4 @@
-"""Highlight signals: one raw time series per cue (ADR 0003, analysis §4.2).
+"""Highlight signals: one raw time series per cue (ADR 0003, analysis §3.2).
 
 Public interface::
 

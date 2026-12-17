@@ -1,4 +1,4 @@
-"""Highlight detection: fuse signals, propose clips, rank them (analysis §4).
+"""Highlight detection: fuse signals, propose clips, rank them (analysis §3).
 
 Public interface::
 
