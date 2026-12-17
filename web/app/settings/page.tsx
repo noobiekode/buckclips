@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertChannel, AlertsView, api, Check, LocalModels, LocalTest, ProviderKey, SettingsView } from "@/lib/api";
+import { AgentTest, AlertChannel, AlertsView, api, Check, LocalModels, LocalTest, ProviderKey, SettingsView } from "@/lib/api";
 import { useCopy, useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Icon } from "@/components/Icons";
@@ -707,7 +707,20 @@ function AgentsPanel() {
   const view = useLoad(() => api.agents(), []);
   const [tab, setTab] = useState<AgentTab>("code");
   const [copy, copied] = useCopy();
+  const [test, setTest] = useState<{ tab: AgentTab; result: AgentTest } | null>(null);
+  const [testing, setTesting] = useState<AgentTab | null>(null);
   const a = view.data;
+  async function runTest(t: AgentTab) {
+    setTesting(t);
+    setTest(null);
+    try {
+      setTest({ tab: t, result: await api.testAgent(t === "http" ? "http" : "stdio") });
+    } catch (e) {
+      setTest({ tab: t, result: { ok: false, seconds: 0, tools: [], error: e instanceof Error ? e.message : String(e) } });
+    } finally {
+      setTesting(null);
+    }
+  }
   if (view.error) return null; // hosted edition: set up in the account instead
   const envFlags = a ? Object.entries(a.stdio.env).map(([k, v]) => `-e ${sh(`${k}=${v}`)}`).join(" ") : "";
   const snippets: Record<AgentTab, { label: string; hint: string; text: string }> = {
@@ -764,6 +777,29 @@ function AgentsPanel() {
           onClick={() => copy(current.text, tab)}
         >
           {copied === tab ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginTop: 8 }}>
+        <span className="grow muted">
+          {testing === tab && "Starting buckclips the way your agent would…"}
+          {testing !== tab && test?.tab === tab && test.result.ok && (
+            <span title={test.result.tools.join(", ")}>
+              <span className="chip ok">Connected in {test.result.seconds < 0.1 ? "under 0.1" : test.result.seconds} s</span> {test.result.tools.length} tools ready
+            </span>
+          )}
+          {testing !== tab && test?.tab === tab && !test.result.ok && (
+            <span className="chip bad" title={test.result.error ?? ""}>
+              Didn&apos;t connect: {test.result.error?.slice(0, 140)}
+            </span>
+          )}
+        </span>
+        <button
+          className="btn small"
+          disabled={!a || !!testing || (tab === "http" && !a.http.enabled)}
+          title={tab === "http" && a && !a.http.enabled ? "Start the app with buckclips serve --mcp first" : "Connect like your agent would and list the tools"}
+          onClick={() => runTest(tab)}
+        >
+          {testing === tab ? "Testing…" : "Test"}
         </button>
       </div>
       <p className="muted" style={{ margin: "12px 0 4px" }}>Then try:</p>

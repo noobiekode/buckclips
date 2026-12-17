@@ -173,7 +173,7 @@ Web apps need an MCP server they can reach on the internet. That is the hosted b
 
 ### Easiest setup: Settings → AI agents
 
-The web app's **Settings → AI agents (MCP)** shows the exact command for Claude Code and the config block for Claude Desktop and Cursor, filled in for this computer (the right Python, projects folder and FFmpeg), with copy buttons. It's the same in the desktop app, where there's no `uv` or checkout to point at. The API behind it is `GET /agents`.
+The web app's **Settings → AI agents (MCP)** shows the exact command for Claude Code and the config block for Claude Desktop and Cursor, filled in for this computer (the right Python, projects folder and FFmpeg), with copy buttons. It's the same in the desktop app, where there's no `uv` or checkout to point at. The API behind it is `GET /agents`. Each tab has a **Test** button: it starts the command exactly as your agent would (or opens `/mcp` for HTTP), does the MCP handshake and lists the tools, so you know the snippet works before you paste it. The API behind it is `POST /agents/test` with `{"transport": "stdio"}` or `"http"`; it answers `{ok, seconds, tools, error}` and changes nothing.
 
 ### Over HTTP (`buckclips serve --mcp`)
 

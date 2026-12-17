@@ -133,6 +133,12 @@ def write_user_models(path: Path | None, models: dict[str, str], section: str = 
     path.write_text(tomlkit.dumps(doc))
 
 
+class AgentTestBody(BaseModel):
+    """Which MCP connection Settings → AI agents should try."""
+
+    transport: Literal["stdio", "http"] = "stdio"
+
+
 class CaptionsBody(BaseModel):
     """Caption settings the app can change; saved in the user config file."""
 
@@ -594,6 +600,21 @@ def build_app(opts: AppOptions) -> FastAPI:
 def _router(state: ServerState) -> APIRouter:
     r = APIRouter(prefix=API)
 
+    def _agent_setup(request: Request) -> dict[str, Any]:
+        import os
+        import sys
+
+        if not state.opts.allow_local_paths:
+            raise HTTPException(404, "MCP for the hosted edition is set up in your account")
+        env = {k: v for k, v in os.environ.items() if k.startswith("BUCKCLIPS_PATHS__")}
+        env["BUCKCLIPS_PATHS__WORKSPACE_ROOT"] = str(state.workspace_root)
+        base = str(request.base_url).rstrip("/")
+        stdio = {"command": sys.executable, "args": ["-m", "buckclips_cli", "mcp"], "env": env}
+        return {
+            "stdio": stdio,
+            "http": {"enabled": state.opts.mcp_http, "url": f"{base}/mcp"},
+        }
+
     # --- health, settings, doctor -------------------------------------------------
 
     @r.get("/health")
@@ -621,19 +642,21 @@ def _router(state: ServerState) -> APIRouter:
         the desktop app's bundled engine alike; it gets the same projects folder and
         tools (ffmpeg) through the environment.
         """
-        import os
-        import sys
+        return _agent_setup(request)
 
-        if not state.opts.allow_local_paths:
-            raise HTTPException(404, "MCP for the hosted edition is set up in your account")
-        env = {k: v for k, v in os.environ.items() if k.startswith("BUCKCLIPS_PATHS__")}
-        env["BUCKCLIPS_PATHS__WORKSPACE_ROOT"] = str(state.workspace_root)
-        base = str(request.base_url).rstrip("/")
-        stdio = {"command": sys.executable, "args": ["-m", "buckclips_cli", "mcp"], "env": env}
-        return {
-            "stdio": stdio,
-            "http": {"enabled": state.opts.mcp_http, "url": f"{base}/mcp"},
-        }
+    @r.post("/agents/test")
+    async def agents_test(
+        body: AgentTestBody, request: Request, _owner: OwnerDep
+    ) -> dict[str, Any]:
+        """Connect the way an agent would (stdio or HTTP), list the tools, report how it went."""
+        from buckclips_server.agent_check import check
+
+        setup = _agent_setup(request)
+        if body.transport == "http" and not setup["http"]["enabled"]:
+            raise HTTPException(
+                409, "MCP over HTTP is off: start the app with `buckclips serve --mcp`"
+            )
+        return await check(body.transport, setup["stdio"], setup["http"]["url"])
 
     @r.get("/settings")
     def settings_view(owner: OwnerDep) -> dict[str, Any]:

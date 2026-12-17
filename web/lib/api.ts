@@ -323,6 +323,8 @@ export const api = {
   settings: () => request<SettingsView>("/settings"),
   alerts: () => request<AlertsView>("/settings/alerts"),
   agents: () => request<AgentsView>("/agents"),
+  testAgent: (transport: "stdio" | "http") =>
+    request<AgentTest>("/agents/test", { method: "POST", body: JSON.stringify({ transport }) }),
   saveAlert: (channel: string, values: Record<string, string>) =>
     request<AlertsView>(`/settings/alerts/${channel}`, { method: "PUT", body: JSON.stringify({ values }) }),
   deleteAlert: (channel: string) => request<AlertsView>(`/settings/alerts/${channel}`, { method: "DELETE" }),
@@ -503,6 +505,14 @@ export interface PlanEdit {
 export interface AgentsView {
   stdio: { command: string; args: string[]; env: Record<string, string> };
   http: { enabled: boolean; url: string };
+}
+
+/** POST /agents/test: whether an agent could connect, and the tools it would see. */
+export interface AgentTest {
+  ok: boolean;
+  seconds: number;
+  tools: string[];
+  error: string | null;
 }
 
 export function fileUrl(project: string, path: string, version?: string | number): string {

@@ -118,3 +118,31 @@ def test_export_and_delete_tools(root: Path, tmp_path: Path) -> None:
     assert (root / "demo-1234").is_dir()
     call("delete_project", {"project": "demo-1234", "confirm": True})
     assert not (root / "demo-1234").exists()
+
+
+def test_agents_test_connects_over_stdio_like_an_agent(root: Path) -> None:
+    """Settings → AI agents → Test starts the snippet's command and lists the tools."""
+    app = create_app(workspace_root=root, ui_dir=None, start_jobs=False)
+    with TestClient(app, base_url=BASE) as c:
+        r = c.post("/api/v1/agents/test", json={"transport": "stdio"})
+    assert r.status_code == 200, r.text
+    out = r.json()
+    assert out["ok"], out["error"]
+    assert {"make_clips", "list_projects", "check_setup"} <= set(out["tools"])
+    assert out["seconds"] >= 0
+
+
+def test_agent_check_reports_a_broken_command() -> None:
+    from buckclips_server.agent_check import check
+
+    stdio = {"command": "/no/such/python", "args": ["-m", "buckclips_cli", "mcp"], "env": {}}
+    out = asyncio.run(check("stdio", stdio, "", timeout=10))
+    assert not out["ok"] and out["tools"] == []
+    assert out["error"]
+
+
+def test_agents_test_over_http_needs_mcp_on(root: Path) -> None:
+    app = create_app(workspace_root=root, ui_dir=None, start_jobs=False)
+    with TestClient(app, base_url=BASE) as c:
+        r = c.post("/api/v1/agents/test", json={"transport": "http"})
+    assert r.status_code == 409
