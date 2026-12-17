@@ -380,6 +380,15 @@ def run(
     no_long: Annotated[
         bool, typer.Option("--no-long", help="Only make shorts (no 5-10 min long cuts).")
     ] = False,
+    find: Annotated[
+        str | None,
+        typer.Option(
+            "--find",
+            metavar="TEXT",
+            help='A moment to look for first, in your words: "when I clutch the 1v4", '
+            '"the Lord Byron story".',
+        ),
+    ] = None,
     safe_zone: Annotated[
         str | None,
         typer.Option(
@@ -401,6 +410,7 @@ def run(
             clip_length=clip_length,
             long_cuts=False if no_long else None,
             safe_zone=safe_zone,
+            find=find,
         )
     except ValueError as exc:
         err_console.print(f"[red]Error:[/] {exc}")

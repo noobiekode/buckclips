@@ -421,3 +421,122 @@ def test_litellm_retry_dependency_is_installed() -> None:
     import importlib.util
 
     assert importlib.util.find_spec("tenacity") is not None
+
+
+# --- detect.find: a moment the user describes (ADR 0038) ------------------------------
+
+
+def _with_signals_and_a_dragon(ws: Workspace) -> None:
+    """Signals for re-fusing, and a transcript line the AI can find."""
+    from buckclips.models.signals import SignalIndex, SignalSeries
+
+    ws.path("signals").mkdir(exist_ok=True)
+    index = SignalIndex.new(hop_s=0.5, duration=200, signals={"audio.loudness": True})
+    write_model(ws.path("signals/index.json"), index)
+    write_model(
+        ws.path("signals/audio.loudness.json"),
+        SignalSeries.new(
+            name="audio.loudness",
+            available=True,
+            hop_s=0.5,
+            values=[5.0 + (i % 7) * 0.1 for i in range(400)],
+        ),
+    )
+    t = read_model(ws.path("transcript.json"), Transcript)
+    segs = [s for s in t.segments if not 168 <= s.start <= 178]
+    segs.append(Segment(start=170, end=174, text=" and then the dragon breathed fire on me"))
+    segs.sort(key=lambda s: s.start)
+    write_model(ws.path("transcript.json"), t.model_copy(update={"segments": segs}))
+
+
+def _find_llm(**kw: Any) -> Any:
+    user = kw["messages"][1]["content"]
+    text = user if isinstance(user, str) else user[0]["text"]
+    if "one line per id" in text:
+        assert '"the dragon fight"' in text
+        line = re.search(r"(L\d+) \[[\d:]+\] and then the dragon", text)
+        assert line is not None
+        return _response(json.dumps({"moments": [
+            {"start_line": line.group(1), "end_line": line.group(1), "relevance": 90,
+             "reason": "the dragon attacks"},
+            {"start_line": "L999", "end_line": "L999", "relevance": 99, "reason": "invented"},
+        ]}))  # fmt: skip
+    if "Score EVERY" in text:
+        assert "match from 0 to 100" in text
+        cards = re.split(r"(?=Candidate [sa]\d+)", text)
+        items = []
+        for card in cards:
+            m = re.match(r"Candidate ([sa]\d+)", card)
+            if m:
+                items.append({"id": m.group(1), "score": 60, "category": "clutch", "keep": True,
+                              "match": 95 if "dragon" in card else 5})  # fmt: skip
+        return _response(json.dumps({"items": items}))
+    if "AGAINST EACH OTHER" in text:
+        assert 'asked for: "the dragon fight"' in text
+        ids = re.findall(r"Candidate ([sa]\d+)", text)
+        return _response(json.dumps({"ranking": [{"id": i, "score": 60} for i in ids]}))
+    return _response(json.dumps({"scene": "gameplay_action", "notable": "yes"}))
+
+
+def test_find_adds_the_moment_the_ai_found_and_ranks_it_first(
+    ranked_ws: Workspace, settings: Settings, keys: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_signals_and_a_dragon(ranked_ws)
+    _stub(monkeypatch, _find_llm)
+    settings.detect.find = "the dragon fight"
+    run_pipeline(ranked_ws, settings, [DETECT_RANK])
+    sel = read_model(ranked_ws.path("selection.json"), Selection)
+    first = sel.short[0]
+    # s05 (160-180 s, last by signal) already shows the line the AI found at 170 s: it
+    # is tagged with the find instead of a duplicate clip being made, and ranks first.
+    assert first.id == "s05" and first.start <= 170 <= first.end, [c.id for c in sel.short]
+    assert first.why.find and first.why.find["source"] == "ai"
+    assert not any(c.id.startswith("a") for c in sel.short)
+    assert first.why.llm and first.why.llm["match"] == 95
+    assert any("found" in n and "dragon" in n for n in sel.notes)
+    assert any("1 of the shorts show it" in n for n in sel.notes)
+
+
+def test_find_makes_a_clip_where_no_candidate_shows_the_moment(
+    ranked_ws: Workspace, settings: Settings, keys: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _with_signals_and_a_dragon(ranked_ws)
+    cands = read_model(ranked_ws.path("candidates.json"), Candidates)
+    cands.short = [c for c in cands.short if c.id != "s05"]  # nothing covers 170 s now
+    write_model(ranked_ws.path("candidates.json"), cands)
+    _stub(monkeypatch, _find_llm)
+    settings.detect.find = "the dragon fight"
+    run_pipeline(ranked_ws, settings, [DETECT_RANK])
+    sel = read_model(ranked_ws.path("selection.json"), Selection)
+    first = sel.short[0]
+    assert first.id == "a01" and first.start <= 170 <= first.end, [c.id for c in sel.short]
+    assert first.why.find and first.why.find["source"] == "ai"
+    # It quotes what was said, and keeps the model's reason apart.
+    assert "dragon breathed fire" in str(first.why.find["text"])
+    assert first.why.find["reason"] == "the dragon attacks"
+    assert first.why.contributions  # a real candidate, explained by the signals too
+
+
+def test_find_without_a_key_ranks_word_matches_first(
+    ranked_ws: Workspace, settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import buckclips.detect.rank as rank_mod
+
+    monkeypatch.setattr(llm_mod, "provider_ready", lambda m, *_: (False, ["ANTHROPIC_API_KEY"]))
+    monkeypatch.setattr(rank_mod, "provider_ready", lambda m, *_: (False, ["ANTHROPIC_API_KEY"]))
+    cands = read_model(ranked_ws.path("candidates.json"), Candidates)
+    weakest = cands.short[-1]  # s05: last by signal
+    weakest.why.find = {"match": 0.8, "source": "text", "text": "the dragon"}
+    write_model(ranked_ws.path("candidates.json"), cands)
+    settings.detect.find = "the dragon"
+    run_pipeline(ranked_ws, settings, [DETECT_RANK])
+    sel = read_model(ranked_ws.path("selection.json"), Selection)
+    assert [c.id for c in sel.short] == ["s05", "s01"]
+
+
+def test_estimate_counts_the_find_search(
+    ranked_ws: Workspace, settings: Settings, keys: None
+) -> None:
+    plain = estimate_cost(ranked_ws.root, settings)["by_role"]["bulk"]
+    settings.detect.find = "the dragon"
+    assert estimate_cost(ranked_ws.root, settings)["by_role"]["bulk"] > plain

@@ -100,6 +100,16 @@ With an API key, the `detect.rank` stage refines the signal ranking. Without one
 
 The LLM never invents timestamps. It chooses among candidates, line ids, enums and tile numbers that code gave it. Transcript and chat text are passed as untrusted data.
 
+## 6b. Finding a moment you describe
+
+Tell buckclips what you're looking for, and clips that show it come first: in the Create page's **Looking for a moment?** box, with `buckclips run <url> --find "when I clutch the 1v4"`, or as `detect.find` in `buckclips.toml`.
+
+- **In the words.** buckclips looks for the description's words in the transcript, with rare words ("Byron", "1v4") counting for more than common ones. Wherever they are said, it makes a clip around that spot, even if nothing peaked there. This needs no AI key.
+- **With AI.** When a model is set up, it also reads the transcript and points out where the moment happens, and it rates every candidate on how well it shows it. This catches moments described in other words ("the boss fight" for "he finally beat the dragon"), and gaming moments the signals and chat give away.
+- **Ranking.** For shorts, a clip's match counts for 60 % of its score. Clips of the moment come first, and the best of the rest fill the remaining places. Each clip shows its match under "Why this clip".
+
+Changing the description re-runs only detection and ranking. Download, transcription and signals stay cached, so trying another description on the same video is quick. Design: [ADR 0038](decisions/0038-find-a-moment.md).
+
 ## 7. "Why" records
 
 Every candidate carries a `why` record (in `candidates.json`, later in each clip's `why.json`) with:
@@ -111,7 +121,8 @@ Every candidate carries a `why` record (in `candidates.json`, later in each clip
 - boundary decisions, e.g. `start snapped -1.8s to scene cut`;
 - categories (funny / hype / shock / fail) from chat and transcript events inside the clip;
 - `llm`: batch score, category, rank score, hook and reasons;
-- `vision`: scene, notable, action tile.
+- `vision`: scene, notable, action tile;
+- `find`: when you described a moment, how well the clip shows it (0..1), whether words or the AI found it, and the words it was found in.
 
 ## 8. Tuning
 

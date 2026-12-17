@@ -163,6 +163,7 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
         language: str | None = None,
         caption_style: CaptionStyleName | Literal["none"] | None = None,
         safe_zone: SafeZoneName | None = None,
+        find: str | None = None,
         wait: bool = True,
         ctx: Context | None = None,
     ) -> dict[str, Any]:
@@ -178,6 +179,8 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
                 or omit for the configured style.
             safe_zone: Keep shorts' captions clear of these apps' buttons and text:
                 all, tiktok, shorts, reels or none; omit for the configured one.
+            find: A moment to look for first, in plain words ("when I clutch the 1v4",
+                "the part about Lord Byron"); clips showing it rank first.
             wait: Wait for the clips (minutes). False returns a job id at once.
         """
         from buckclips.actions import detect_presets
@@ -200,7 +203,8 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
             "run",
             {"source": source, "clip_length": clip_length, "preset": preset,
              "long_cuts": None if long_cuts else False, "language": language,
-             "caption_style": caption_style, "safe_zone": safe_zone},
+             "caption_style": caption_style, "safe_zone": safe_zone,
+             "find": find.strip()[:300] if find else None},
             pid,
             LOCAL_OWNER,
         )  # fmt: skip

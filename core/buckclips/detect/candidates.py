@@ -52,7 +52,8 @@ def pick_peaks(h: FloatArray, min_gap_bins: int, limit: int) -> list[int]:
     return taken
 
 
-def _why(fusion: Fusion, peak_bin: int) -> WhyRecord:
+def why_at(fusion: Fusion, peak_bin: int) -> WhyRecord:
+    """The explanation of a candidate peaking at ``peak_bin``: each signal's share."""
     weighted = {n: fusion.weights[n] * s[peak_bin] for n, s in fusion.strengths.items()}
     total = sum(weighted.values()) or 1.0
     contributions = {
@@ -78,7 +79,7 @@ def _why(fusion: Fusion, peak_bin: int) -> WhyRecord:
     )
 
 
-def _categories(events: Sequence[SignalEvent], start: float, end: float) -> list[str]:
+def categories_in(events: Sequence[SignalEvent], start: float, end: float) -> list[str]:
     """Most frequent reaction categories inside the clip (from chat and transcript)."""
     counts: dict[str, float] = {}
     for e in events:
@@ -143,7 +144,7 @@ def short_candidates(
 
         a_bin, b_bin = int(start / hop), max(int(start / hop) + 1, int(end / hop))
         signal_score = float(0.6 * h[p] + 0.4 * h[a_bin:b_bin].mean())
-        why = _why(fusion, p)
+        why = why_at(fusion, p)
         why.boundary_notes = [note_a, note_b]
         out.append(
             Candidate(
@@ -154,7 +155,7 @@ def short_candidates(
                 peak=round(p * hop, 2),
                 signal_score=round(signal_score, 4),
                 score=round(signal_score, 4),
-                categories=_categories(events, start, end),
+                categories=categories_in(events, start, end),
                 why=why,
             )
         )
@@ -258,7 +259,7 @@ def long_candidates(
         score = intensity * (0.6 + 0.2 * arc + 0.2 * coverage)
         s, note_a = snap(a * hop, points, 5.0, is_start=True)
         e, note_b = snap(min(duration, b * hop), points, 5.0, is_start=False)
-        why = _why(fusion, peak)
+        why = why_at(fusion, peak)
         shape = f"intensity {intensity:.3f}, arc {arc:.1f}, coverage {coverage:.2f}"
         why.boundary_notes = [note_a, note_b, shape]
         out.append(
@@ -270,7 +271,7 @@ def long_candidates(
                 peak=round(peak * hop, 2),
                 signal_score=round(score, 4),
                 score=round(score, 4),
-                categories=_categories(events, a * hop, b * hop),
+                categories=categories_in(events, a * hop, b * hop),
                 why=why,
             )
         )

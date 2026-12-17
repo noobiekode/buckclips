@@ -157,6 +157,11 @@ class RankSettings(_Section):
 
 class DetectSettings(_Section):
     preset: str = Field(description="Weight preset: default, fps, moba, horror, chatting, …")
+    find: str = Field(
+        max_length=300,
+        description='A moment to look for first, in your words ("when I clutch the 1v4"); '
+        "empty = the best moments.",
+    )
     weights: dict[str, float] = Field(
         default_factory=dict, description="Per-signal weight overrides on top of the preset."
     )

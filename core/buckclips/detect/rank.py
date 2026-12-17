@@ -17,6 +17,15 @@ from typing import Any
 from buckclips.config import Settings
 from buckclips.detect import prompts
 from buckclips.detect.candidates import wanted_counts
+from buckclips.detect.find import (
+    FIND_WEIGHT,
+    Match,
+    add_moments,
+    match_of,
+    pick_matches,
+    transcript_lines,
+)
+from buckclips.detect.stage import load_analysis, moment_maker
 from buckclips.media import find_tools, run_ffmpeg
 from buckclips.models import Chapter, MediaFiles, Segment, SourceInfo, Transcript
 from buckclips.models.candidates import Candidate, Candidates, ClipKind, Selection
@@ -195,7 +204,16 @@ def estimate_cost(ws_root: Path, settings: Settings) -> dict[str, Any]:
     n_short, _ = wanted_counts(
         settings.detect, read_model(ws_root / "source.json", SourceInfo).duration
     )
-    return _estimate(settings, len(cands.short), n_short, bool(cands.long))
+    tpath = ws_root / "transcript.json"
+    chars = 0
+    if settings.detect.find.strip() and tpath.exists():
+        chars = sum(len(s.text) + 16 for s in read_model(tpath, Transcript).segments)
+    return _estimate(settings, len(cands.short), n_short, bool(cands.long), chars)
+
+
+def _search_calls(chars: int) -> int:
+    """Bulk calls the find search makes for a transcript of ``chars`` characters."""
+    return math.ceil(chars / 12000) if chars else 0
 
 
 def estimate_per_hour(settings: Settings) -> dict[str, Any]:
@@ -208,17 +226,24 @@ def estimate_per_hour(settings: Settings) -> dict[str, Any]:
     return _estimate(settings, 3 * n_short, n_short, True)
 
 
-def _estimate(settings: Settings, shorts: int, n_short: int, has_long: bool) -> dict[str, Any]:
+def _estimate(
+    settings: Settings, shorts: int, n_short: int, has_long: bool, search_chars: int = 0
+) -> dict[str, Any]:
+    """Worst-case cost per role. ``search_chars``: transcript the find search reads."""
     from buckclips.providers import CostMeter
 
     meter = CostMeter(settings)
     cfg = settings.detect.rank
+    # The find search (detect.find) adds clips, so allow for scoring twice as many.
+    if search_chars:
+        shorts += 2 * n_short
     bulk_calls = math.ceil(shorts / cfg.batch_size) + (1 if has_long else 0)
     rank_pool = min(shorts, max(1, round(n_short * 2)))
     vision_calls = min(shorts, max(1, math.ceil(n_short * 1.5))) if cfg.vision else 0
     m = settings.models
     est = {
-        "bulk": bulk_calls * meter.cost(m.bulk, 4000, cfg.max_tokens_bulk),
+        "bulk": bulk_calls * meter.cost(m.bulk, 4000, cfg.max_tokens_bulk)
+        + _search_calls(search_chars) * meter.cost(m.bulk, 1500 + 12000 // 4, cfg.max_tokens_bulk),
         "rank": (
             meter.cost(m.rank, 600 * rank_pool + 1500, cfg.max_tokens_rank) if shorts else 0.0
         ),
@@ -271,6 +296,7 @@ def _run(ctx: StageContext) -> None:
 
     shorts = [c.model_copy(deep=True) for c in cands.short]
     longs = [c.model_copy(deep=True) for c in cands.long]
+    find = settings.detect.find.strip()
     cards = {c.id: build_card(c, transcript, source) for c in shorts}
     ready, why_not = llm.available("bulk")
 
@@ -282,7 +308,26 @@ def _run(ctx: StageContext) -> None:
             ctx.retry_next_run()
     else:
         try:
+            # 0) the described moment, looked for in the transcript by the cheap model
+            if find and transcript is not None and n_short:
+                ctx.progress(0.02, "looking for the described moment")
+                hits = search_transcript(llm, ctx.stage_name, header, find, transcript,
+                                         settings, limit=2 * n_short)  # fmt: skip
+                if hits:
+                    an = load_analysis(ws, settings.detect)
+                    shorts = add_moments(shorts, hits, prefix="a",
+                                         make=moment_maker(an, settings.detect, source.duration),
+                                         max_overlap=settings.detect.short.max_overlap)  # fmt: skip
+                    cards = {c.id: build_card(c, transcript, source) for c in shorts}
+                notes.append(
+                    f'the AI found "{find}" in {len(hits)} place(s) of the transcript'
+                    if hits
+                    else f'the AI didn\'t find "{find}" in the transcript; clips are '
+                    "judged on how well they show it"
+                )
+
             # 1) every candidate scored in near-equal batches by the cheap model
+            score_task = prompts.SCORE_TASK + (f"\n\n{prompts.find_note(find)}" if find else "")
             batches = list(_batches(list(cards.values()), cfg.batch_size))
             for i, batch in enumerate(batches):
                 ctx.progress(0.05 + 0.4 * i / max(1, len(batches)), "LLM scoring candidates")
@@ -290,8 +335,7 @@ def _run(ctx: StageContext) -> None:
                     "bulk",
                     stage=ctx.stage_name,
                     system=prompts.SYSTEM,
-                    user=f"{header}\n\n{prompts.SCORE_TASK}\n\n"
-                    + "\n\n".join(card.text for card in batch),
+                    user=f"{header}\n\n{score_task}\n\n" + "\n\n".join(card.text for card in batch),
                     schema=prompts.BatchScores,
                     max_tokens=cfg.max_tokens_bulk,
                 )
@@ -306,6 +350,8 @@ def _run(ctx: StageContext) -> None:
                         "keep": item.keep,
                         "reason": item.reason,
                     }
+                    if find and item.match is not None:
+                        c.why.llm["match"] = item.match
                     if item.category not in c.categories:
                         c.categories.insert(0, item.category)
                     if not item.keep:
@@ -315,7 +361,10 @@ def _run(ctx: StageContext) -> None:
             # 2) one comparative rerank of the best, by the stronger model
             pool = sorted(
                 (c for c in shorts if c.id not in rejected),
-                key=lambda c: -(0.5 * c.signal_score + 0.5 * llm_scores.get(c.id, 0)),
+                key=lambda c: (
+                    -(0.5 * c.signal_score + 0.5 * llm_scores.get(c.id, 0))
+                    - (match_of(c) if find else 0.0)
+                ),
             )
             pool = pool[: max(1, round(n_short * 2))]
             if pool:
@@ -326,6 +375,7 @@ def _run(ctx: StageContext) -> None:
                     system=prompts.SYSTEM,
                     user=f"{header}\n\n"
                     + prompts.RERANK_TASK.format(language=language)
+                    + (f"\n\n{prompts.find_rank_note(find)}" if find else "")
                     + "\n\n"
                     + "\n\n".join(cards[c.id].text for c in pool),
                     schema=prompts.Rerank,
@@ -445,7 +495,11 @@ def _run(ctx: StageContext) -> None:
     def pick(pool: list[Candidate], n: int) -> list[Candidate]:
         max_sig = max((c.signal_score for c in pool), default=0.0)
         for c in pool:
-            c.score = round(final(c, max_sig), 4)
+            base = final(c, max_sig)
+            if find and c.kind is ClipKind.SHORT:
+                # Clips that show the moment asked for come first (ADR 0038).
+                base = FIND_WEIGHT * match_of(c) + (1 - FIND_WEIGHT) * base
+            c.score = round(base, 4)
         kept = [c for c in pool if c.id not in rejected]
         if len(kept) < n:  # never return nothing just because the LLM was picky
             kept += sorted((c for c in pool if c.id in rejected), key=lambda c: -c.score)[
@@ -453,6 +507,9 @@ def _run(ctx: StageContext) -> None:
             ]
         return sorted(kept, key=lambda c: -c.score)[:n]
 
+    if find and n_short:
+        shown = sum(match_of(c) >= 0.5 for c in pick(shorts, n_short))
+        notes.append(f'looking for "{find}": {shown} of the shorts show it')
     selection = Selection.new(
         short=pick(shorts, n_short),
         long=pick(longs, n_long),
@@ -463,6 +520,48 @@ def _run(ctx: StageContext) -> None:
         notes=notes,
     )
     write_model(ws.path(SELECTION_JSON), selection)
+
+
+def search_transcript(
+    llm: LLM,
+    stage: str,
+    header: str,
+    query: str,
+    transcript: Transcript,
+    settings: Settings,
+    *,
+    limit: int,
+) -> list[Match]:
+    """Places in the transcript where the described moment happens, by the bulk model.
+
+    The transcript goes in chunks of numbered lines; the model answers with line ids
+    only (it never invents times), which map back to the lines' own times.
+    """
+    max_s = settings.detect.short.max_s
+    found: list[Match] = []
+    for chunk in transcript_lines(transcript):
+        lines = dict(chunk)
+        text = "\n".join(f"{lid} [{_ts(seg.start)}] {seg.text.strip()}" for lid, seg in chunk)
+        res = llm.complete_json(
+            "bulk",
+            stage=stage,
+            system=prompts.SYSTEM,
+            user=f"{header}\n\n{prompts.FIND_SEARCH_TASK.format(query=query, limit=limit)}"
+            f"\n\n{text}",
+            schema=prompts.FoundMoments,
+            max_tokens=settings.detect.rank.max_tokens_bulk,
+        )
+        for m in res.moments:
+            a, b = lines.get(m.start_line), lines.get(m.end_line)
+            if a is None or m.relevance < 50:
+                continue  # an id the model invented, or a weak guess
+            end = b.end if b is not None and b.end > a.start else a.end
+            end = min(end, a.start + max_s)
+            said = " ".join(seg.text.strip() for seg in lines.values()
+                            if a.start <= seg.start < end)  # fmt: skip
+            found.append(Match(a.start, end, round(m.relevance / 100, 2), "ai", said,
+                               m.reason))  # fmt: skip
+    return pick_matches(found, limit)
 
 
 def _keys_present(settings: Settings) -> object:
@@ -481,5 +580,5 @@ DETECT_RANK = Stage(
     outputs=(SELECTION_JSON,),
     config_sections=("detect", "models"),
     extra_key=_keys_present,
-    version=2,  # 2: prompts say which signals were measured
+    version=3,  # 3: detect.find (the moment asked for) steers the ranking
 )
