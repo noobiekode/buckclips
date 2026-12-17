@@ -44,10 +44,10 @@ from buckclips.providers import (
     provider_configured,
 )
 from buckclips.render import romanize
-from buckclips.render.graph import cam_aspect, game_aspect
+from buckclips.render.graph import cam_aspect, game_aspect, split_aspect
 from buckclips.render.reframe import crop_fraction, motion_track
 from buckclips.render.speakers import VERSION as SPEAKERS_VERSION
-from buckclips.render.speakers import speaker_track
+from buckclips.render.speakers import speaker_track, split_people
 
 PLANS_DIR = "plans"
 PLAN_INDEX = "plans/index.json"
@@ -203,6 +203,27 @@ def _speaker_track(
         return None
 
 
+def _split_people(
+    ctx: StageContext,
+    media: MediaFiles,
+    video: VideoStream,
+    fmt: ClipFormat,
+    r: TimeRange,
+    exclude: Box | None,
+) -> list[Box] | None:
+    """The two people for a split layout, or None (not two people, or it failed)."""
+    if media.proxy is None:
+        return None
+    tools = find_tools(ctx.settings.paths.ffmpeg, ctx.settings.paths.ffprobe)
+    try:
+        return split_people(tools, ctx.workspace.path(media.proxy), r.start, r.end,
+                            video.width, video.height, aspect=split_aspect(fmt),
+                            detector=YuNetDetector(), exclude=exclude)  # fmt: skip
+    except Exception as exc:  # optional: the speaker crop still makes a good clip
+        ctx.warn(f"finding two people for the split failed ({exc})")
+        return None
+
+
 def build_layout(
     ctx: StageContext,
     media: MediaFiles,
@@ -217,7 +238,9 @@ def build_layout(
 
     Long clips are letterboxed (``fit``), as are sources already as narrow as the
     output. Shorts get the facecam layout (``render.short_layout``) when a facecam was
-    found and is visible during the clip, otherwise a full-height ``crop``. The
+    found and is visible during the clip, otherwise a full-height ``crop``.
+    ``short_layout = "split"`` stacks the two people of a podcast or a call, when both
+    are on screen together for most of the clip (else the speaker crop). The
     gameplay crop follows the action, ignoring the facecam area, or the person
     talking (``render.short_crop``: ``speaker``, or ``auto`` when a full-frame crop
     shows people on camera, as in a podcast).
@@ -227,6 +250,13 @@ def build_layout(
         return Layout(kind="fit")
     if settings.short_layout == "blur":
         return Layout(kind="blur")
+    if settings.short_layout == "split" and media.proxy is not None:
+        box = cam.box if cam is not None and cam.found else None
+        people = _split_people(ctx, media, video, fmt, r, box)
+        if people is not None:
+            return Layout(kind="split", people=people)
+        ctx.warn(f"two people aren't on screen together {r.start:.0f}-{r.end:.0f}s; that "
+                 "clip follows the speaker instead")  # fmt: skip
     kind: Literal["crop", "stacked", "inset"] = "crop"
     box = cam.box if cam is not None and cam.found else None
     if box is not None and settings.short_layout != "crop":
@@ -278,13 +308,14 @@ def build_layout(
                   **cam_options(kind, settings.cam_position, settings.cam_shape))  # fmt: skip
 
 
-CropFollow = Literal["speaker", "action"]
+CropFollow = Literal["speaker", "action", "split"]
 
 
 def retrack(root: Path, settings: Settings, plan: EditPlan, follow: CropFollow) -> Layout:
     """A clip's layout with its crop tracked again, following the speaker or the action.
 
-    The clip editor uses it when someone picks "Follow speaker" or "Follow action".
+    The clip editor uses it when someone picks "Follow speaker", "Follow action" or
+    "Two speakers" (``split``: the two people in two bands).
     Following the speaker makes a full-frame ``crop``; following the action keeps a
     facecam layout's cam and re-tracks the gameplay under it.
 
@@ -305,6 +336,13 @@ def retrack(root: Path, settings: Settings, plan: EditPlan, follow: CropFollow) 
     frac = min(1.0, video.height * game_aspect(plan.format, layout) / video.width)
     tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
     proxy = ws.path(media.proxy)
+    if follow == "split":
+        people = split_people(tools, proxy, span.start, span.end, video.width, video.height,
+                              aspect=split_aspect(plan.format), detector=YuNetDetector(),
+                              exclude=box)  # fmt: skip
+        if people is None:
+            raise ValueError("Two people aren't on screen together for most of this clip.")
+        return Layout(kind="split", people=people)
     if follow == "speaker":
         words = plan.captions.words if plan.captions else None
         keys = speaker_track(tools, proxy, span.start, span.end, video.width, video.height,

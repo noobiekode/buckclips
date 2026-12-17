@@ -553,6 +553,12 @@ label.check { display: flex; align-items: center; gap: 8px; margin-top: 12px; fo
 .lay.blur { justify-content: center; }
 .lay.blur .blurbg { position: absolute; inset: 0; background: #b9d3f5; filter: blur(2px); opacity: 0.55; }
 .lay.blur .game { flex: none; height: 24px; position: relative; }
+.lay.split { background: #b9d3f5; }
+.lay.split .game { display: none; }
+.lay.split .person { flex: 1; position: relative; overflow: hidden; }
+.lay.split .person.a { border-bottom: 1px solid #141414; }
+.lay.split .person::before { content: ""; position: absolute; top: 9px; left: 50%; transform: translateX(-50%); width: 10px; height: 10px; border-radius: 50%; background: #ff8a4c; border: 1px solid #141414; }
+.lay.split .person::after { content: ""; position: absolute; bottom: -6px; left: 50%; transform: translateX(-50%); width: 20px; height: 13px; border-radius: 10px 10px 0 0; background: #ff8a4c; border: 1px solid #141414; }
 .lay.speaker .head { position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 14px; height: 14px; border-radius: 50%; background: #ff8a4c; border: 1px solid #141414; z-index: 1; }
 .lay.speaker .body { position: absolute; bottom: -8px; left: 50%; transform: translateX(-50%); width: 28px; height: 30px; border-radius: 14px 14px 0 0; background: #ff8a4c; border: 1px solid #141414; z-index: 1; }
 

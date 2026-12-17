@@ -150,7 +150,7 @@ max_usd_per_run = 0.50
 | `encoder` | `"auto"` | `BUCKCLIPS_RENDER__ENCODER` | "auto" or an ffmpeg encoder name such as "libx264". |
 | `quality` | `"high"` | `BUCKCLIPS_RENDER__QUALITY` | Encoder quality preset. |
 | `short_crop` | `"auto"` | `BUCKCLIPS_RENDER__SHORT_CROP` | 9:16 crop for shorts: auto (speaker with people on camera, else motion), speaker, motion or center. |
-| `short_layout` | `"auto"` | `BUCKCLIPS_RENDER__SHORT_LAYOUT` | Shorts layout when there's a facecam (auto = stacked if found); blur = whole frame over a blurred copy. |
+| `short_layout` | `"auto"` | `BUCKCLIPS_RENDER__SHORT_LAYOUT` | Shorts layout when there's a facecam (auto = stacked if found); blur = whole frame over a blurred copy; split = two people in two bands. |
 | `cam_share` | `0.35` | `BUCKCLIPS_RENDER__CAM_SHARE` | Stacked: output height share of cam. |
 | `cam_position` | `"top"` | `BUCKCLIPS_RENDER__CAM_POSITION` | Cam position: top/bottom (stacked), top/top_left/top_right (inset). |
 | `cam_shape` | `"rect"` | `BUCKCLIPS_RENDER__CAM_SHAPE` | Inset cam shape. |

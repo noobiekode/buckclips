@@ -33,6 +33,7 @@ from buckclips.models import (
     RenderedClips,
     RenderSources,
 )
+from buckclips.models.edit_plan import UNTRACKED
 from buckclips.pipeline import Stage, StageContext, Workspace, read_model, write_model
 from buckclips.pipeline.io import write_json_atomic, write_text_atomic
 from buckclips.render.captions import build_ass, fonts_dir
@@ -140,7 +141,7 @@ def render_plan(
     cmd_files: list[Path | None] = []
     lefts: list[float] = []
     for i, seg in enumerate(plan.segments):
-        if plan.layout.kind in ("fit", "blur"):
+        if plan.layout.kind in UNTRACKED:
             cmd_files.append(None)
             lefts.append(0.0)
             continue
@@ -216,9 +217,12 @@ def render_plan(
 
 def seam(layout: Layout) -> float | None:
     """Where stacked captions go: on the seam between cam and gameplay (the usual
-    look, which keeps text off both the face and the action), as a share of the
-    height. None for other layouts, which use the configured position.
+    look, which keeps text off both the face and the action), or between the two
+    people of a split, as a share of the height. None for other layouts, which use
+    the configured position.
     """
+    if layout.kind == "split":
+        return 0.5  # between the two people
     if layout.kind != "stacked":
         return None
     return 1 - layout.cam_share if layout.cam_position == "bottom" else layout.cam_share

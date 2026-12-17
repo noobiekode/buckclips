@@ -201,7 +201,7 @@ uv run buckclips render buckclips-projects/<project>
 - **Clip just part of a stream.** Give a start and end (1:20:00 to 2:05:00), and only that part is downloaded, transcribed and analysed: a 45-minute part of a 6-hour stream costs what a 45-minute video does.
 - **Find a moment you describe.** Type what you're looking for, like "when I clutch the 1v4" or "the part about Lord Byron", and clips that show it come first. It works from the words that are said even without an AI key, and with AI it also finds moments described in other words.
 - **Scores you can read.** Every clip gets a score and a record of **why** it was chosen, so you can see which signals fired.
-- **Smart 9:16 layouts.** Your facecam stacked over the gameplay (detected automatically), gameplay with a facecam inset, or a crop that follows the action.
+- **Smart 9:16 layouts.** Your facecam stacked over the gameplay (detected automatically), gameplay with a facecam inset, a crop that follows the action, or for podcasts one that follows whoever is talking, or both people in two bands.
 - **Word-synced captions.** Local Whisper transcription (mlx-whisper on Apple Silicon, faster-whisper on CUDA or CPU) or a hosted API, with the active word highlighted, a gallery of eleven styles (boxed word, neon, highlighter and more), and Latin and Devanagari scripts (Hindi and Hinglish).
 - **Hook titles.** An AI-written headline burned into the top of each short for its opening seconds.
 - **Safe zones.** Captions and the hook stay clear of the buttons and description TikTok, YouTube Shorts and Instagram Reels draw over a short, and the clip editor can show what each app covers.
