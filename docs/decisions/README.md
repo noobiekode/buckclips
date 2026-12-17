@@ -34,8 +34,9 @@ Each significant design decision gets a short record covering its context, the d
 | [0028](0028-local-server.md) | Local server: jobs in child processes, localhost-only API, UI built on demand |
 | [0029](0029-open-core-boundary.md) | Open core: what is open source and what the hosted product adds |
 | [0030](0030-autopilot.md) | Autopilot: watch a channel, clip every new video |
-| [0031](0031-open-source-desktop-app-and-mcp.md) | The desktop app is part of the open-source edition; the MCP server grows |
+| [0031](0031-open-source-desktop-app-and-mcp.md) | The MCP server grows (its desktop app part is superseded by 0036) |
 | [0032](0032-caption-style-gallery.md) | Caption style gallery: more looks, a per-word box layer, real previews |
 | [0033](0033-caption-safe-zones.md) | Caption safe zones: keep text clear of TikTok, Shorts and Reels buttons |
 | [0034](0034-live-autopilot.md) | Autopilot starts a live session when a watched channel goes live |
 | [0035](0035-alerts.md) | Alerts: Discord, Telegram and a signed webhook when clips are ready |
+| [0036](0036-no-desktop-app.md) | No desktop app: the open-source edition runs in the browser |

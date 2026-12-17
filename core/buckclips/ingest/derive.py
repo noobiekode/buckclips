@@ -38,8 +38,8 @@ def extract_audio(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo) -> 
 def proxy_video_args(tools: FFmpegTools) -> list[str]:
     """Encoder arguments for the proxy: fast to write and to decode, quality secondary.
 
-    x264 ultrafast is the best fit. The LGPL ffmpeg the desktop app bundles has no
-    x264 (ADR 0031): VideoToolbox on a Mac, else OpenH264, else MPEG-4 Part 2.
+    x264 ultrafast is the best fit. An LGPL ffmpeg build has no
+    x264: VideoToolbox on a Mac, else OpenH264, else MPEG-4 Part 2.
     """
     enc = tools.encoders
     if "libx264" in enc:

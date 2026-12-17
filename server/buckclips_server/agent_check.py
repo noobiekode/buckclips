@@ -15,7 +15,7 @@ from typing import Any, Literal
 
 Transport = Literal["stdio", "http"]
 
-TIMEOUT_S = 45.0  # a cold start imports the whole engine; the desktop app's first run is slow
+TIMEOUT_S = 45.0  # a cold start imports the whole engine, which is slow the first time
 
 
 def _last_lines(text: str, n: int = 3) -> str:
@@ -62,7 +62,7 @@ async def check(
 ) -> dict[str, Any]:
     """``{ok, seconds, tools, error}``: could an agent connect, and which tools would it see.
 
-    ``headers`` go with every HTTP request (the desktop app's launch token).
+    ``headers`` go with every HTTP request (the server's launch token, if it has one).
     """
     start = time.monotonic()
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errlog:

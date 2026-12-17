@@ -19,8 +19,8 @@ from buckclips.media.tools import FFmpegTools
 
 # Hardware first, software last. VideoToolbox only exists on macOS; NVENC (NVIDIA),
 # QSV (Intel), AMF (AMD) and Media Foundation (Windows' own) elsewhere. The
-# -encoders listing filters this list per build. The LGPL FFmpeg the desktop app
-# bundles has no x264 (GPL), so OpenH264 is the software fallback there (ADR 0031).
+# -encoders listing filters this list per build. An LGPL FFmpeg build
+# has no x264 (GPL), so OpenH264 is the software fallback there.
 _CANDIDATES_DARWIN = ("h264_videotoolbox", "libx264", "libopenh264")
 _CANDIDATES_OTHER = ("h264_nvenc", "h264_qsv", "h264_amf", "h264_mf", "libx264", "libopenh264")
 # Software encoders, best first: the choice when no hardware encoder works.

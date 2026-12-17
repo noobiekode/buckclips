@@ -419,7 +419,7 @@ def test_settings_list_what_each_stream_type_listens_for(root: Path) -> None:
     assert chatting["transcript.cues"] > fps["transcript.cues"]  # words matter in talk
 
 
-# --- desktop launch token (ADR 0031) ----------------------------------------------------
+# --- launch token ----------------------------------------------------
 
 TOKEN = "t" * 32
 

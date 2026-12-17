@@ -1,4 +1,4 @@
-"""Encoder choice without x264: the LGPL ffmpeg the desktop app bundles (ADR 0031)."""
+"""Encoder choice without x264: an LGPL ffmpeg build."""
 
 from __future__ import annotations
 

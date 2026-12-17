@@ -8,7 +8,7 @@
 | Self-hostable | Yes (Docker or local) | No | No | No |
 | Free without watermark | Yes | No | No | — |
 | Clips live streams while they run | Yes | — | — | — |
-| MCP server for AI agents | Yes | — | — | — |
+| MCP server for AI agents | Yes | Pro plan ($29/mo) | — | — |
 | Free local AI (Ollama, LM Studio) | Yes | No | No | No |
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -24,7 +24,7 @@
 
 Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine, with your own AI key, a free model on your computer, or no AI at all. It runs on macOS, Windows and Linux (all three tested in CI), and well on Apple Silicon; no NVIDIA GPU is needed.
 
-> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app, on macOS, Windows and Linux. A free desktop app for macOS and Windows is built in CI and in testing; see the [desktop guide](docs/desktop.md).
+> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app, on macOS, Windows and Linux.
 
 <!-- TODO(v0.1): demo GIF -->
 
@@ -33,7 +33,6 @@ Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs
 | Option | Details |
 |---|---|
 | **Hosted web app** | buckclips Cloud, coming soon: no setup, no GPU, no keys to manage <!-- TODO(launch): add the buckclips Cloud link --> |
-| **Desktop app** | macOS (Apple Silicon, `.dmg`) and Windows 10/11 64-bit (installer `.exe`): free and open source, everything bundled, no Terminal or setup. First release coming; build it yourself with the [desktop guide](docs/desktop.md) <!-- TODO(launch): add the download page link --> |
 | **Self-host** | `docker compose up` (below), or the step-by-step [self-hosting tutorial](docs/self-hosting.md). Free and open source (MIT), on your own computer or server |
 | **Command line** | `buckclips run <link>`: the whole pipeline in one command, scriptable, see the [CLI quickstart](#quickstart-the-command-line) |
 | **MCP server** | `buckclips mcp`: make and edit clips from Claude Code, Cursor and other MCP clients, see [the API guide](docs/api.md#mcp-server) |
@@ -83,7 +82,7 @@ From their public pricing pages, checked December 2026. Prices change; check the
 | | Free plan | Paid from | Open source |
 |---|---|---|---|
 | **buckclips** | Self-hosted: free, no watermark, no cap. You pay only your own AI usage, usually a few cents per stream | buckclips Cloud: coming soon | Yes |
-| **Opus Clip** | Watermarked exports, export within 3 days | $15/mo (Starter) | No |
+| **Opus Clip** | 60 credits/mo, watermark on animated captions, 9:16 only, exports and storage expire after 3 days | $15/mo (Starter), $29/mo (Pro) | No |
 | **Klap** | One video to try; downloading needs a paid plan | $14.50/mo billed yearly, $29 monthly (100 clips), billed per clip | No |
 | **Vizard** | 60 credits/mo (1 credit per minute uploaded), 720p exports | Creator plan, billed in credits per minute uploaded | No |
 
@@ -249,11 +248,11 @@ buckclips is free. You provide the computer, and you pay only for the AI you cho
 
 | Feature | buckclips | Opus Clip | Klap | Vizard |
 |---|---|---|---|---|
-| Price | **Free self-hosted**<br>Cloud: coming soon | From $15/mo | $14.50/mo yearly<br>$29 monthly | Credits per minute uploaded |
+| Price | **Free self-hosted**<br>Cloud: coming soon | $15/mo Starter<br>$29/mo Pro | $14.50/mo yearly<br>$29 monthly | Credits per minute uploaded |
 | Self-hosted | **Yes** | No | No | No |
 | Open source | **Yes** | No | No | No |
 | Free-plan watermark | **Never** | Yes | No free plan<br>(1 trial video) | — |
-| Usage limits | **None** | Credits | 100 clips/mo on Basic | 60 credits/mo free |
+| Usage limits | **None** | Credits (60/mo free) | 100 clips/mo on Basic | 60 credits/mo free |
 | Bring your own AI key (any provider, or local Ollama) | **Yes** | No | No | No |
 | Transcription on your own computer | **Yes** | No | No | No |
 | AI clip detection | Yes | Yes | Yes | Yes |
@@ -263,10 +262,13 @@ buckclips is free. You provide the computer, and you pay only for the AI you cho
 | Chat, scream and motion signals for gaming | **Yes** | — | — | — |
 | Clips while you're still live | **Yes**, plus "Clip that!" | — | — | — |
 | Hindi and Hinglish captions (Devanagari) | **Yes** | — | — | — |
-| Autopilot for new videos on a channel | **Yes** | — | — | — |
-| MCP server for AI agents | **Yes** | — | — | — |
+| Autopilot for new videos on a channel | **Yes**, any channel or playlist | Your own verified YouTube channel (Starter+) | — | — |
+| MCP server for AI agents | **Yes** | Pro plan | — | — |
 | Free AI on your own computer (Ollama, LM Studio) | **Yes** | No | No | No |
 | Discord, Telegram and webhook alerts | **Yes** | — | — | — |
+| Virality score per clip | Score with the reasons behind it | Starter+ | Yes | — |
+| B-roll | No | Starter+ (3 clips/mo), more on Pro | Yes | — |
+| Post and schedule to social platforms | No: download and post yourself (Cloud: planned) | Starter: 3 platforms<br>Pro: 9 | Yes, 5 platforms | Yes |
 | Clips stay on your computer | **Yes** | No | No | No |
 
 Competitor cells come from their public pricing pages, checked December 2026; "—" means we haven't confirmed it either way. Prices and features change, so check their sites before you decide. Corrections are welcome as an issue or pull request.
@@ -386,7 +388,6 @@ Everything beyond this page lives in [`docs/`](docs/):
 | [API reference](docs/api.md) | The local REST API, server-sent events and the MCP server |
 | [Development](docs/development.md) | Running from source, tests, the web UI, contributing workflow |
 | [Troubleshooting](docs/troubleshooting.md) | Fixes for the common ways things go wrong |
-| [Desktop app](docs/desktop.md) | The macOS and Windows app: using it, how it works, building and signing it |
 
 Topic guides: [highlight detection](docs/highlight-detection.md), [live streams](docs/live.md), [captions](docs/captions.md), [layouts and the facecam](docs/layouts.md), [AI and transcription providers](docs/providers.md), [alerts](docs/alerts.md), [extending buckclips](docs/extending.md), [deployment notes](docs/deployment.md), [release checklist](docs/release-checklist.md) and the [architecture decisions](docs/decisions/).
 

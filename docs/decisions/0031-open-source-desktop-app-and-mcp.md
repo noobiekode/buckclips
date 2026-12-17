@@ -1,6 +1,6 @@
 # 0031. The desktop app is part of the open-source edition; the MCP server grows
 
-- Status: accepted (owner decision, 2026-12-16)
+- Status: desktop part superseded by [0036](0036-no-desktop-app.md) (2026-12-17); the MCP part stays accepted (owner decision, 2026-12-16)
 - Date: 2026-12-16
 - Related: 0028, 0029; changes decision D1 in the original plan
 

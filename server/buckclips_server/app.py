@@ -294,8 +294,8 @@ class AppOptions:
     features: dict[str, Any] = field(default_factory=dict)
     #: Where the app is reached, for links in alerts (``buckclips serve`` sets it).
     app_url: str | None = None
-    #: A secret every request must carry (the desktop app's per-launch token, ADR
-    #: 0031): as the launch cookie, or ``Authorization: Bearer``. None = not needed.
+    #: A secret every request must carry (a per-launch token set by whoever
+    #: started the server): as the launch cookie, or ``Authorization: Bearer``. None = not needed.
     launch_token: str | None = None
     #: Serve MCP over Streamable HTTP at ``/mcp`` (``buckclips serve --mcp``), behind
     #: the same Host/Origin checks. Local server only: its tools see local paths.
@@ -360,17 +360,17 @@ async def _deny(send: Any, message: str, status: int = 403) -> None:
     await send({"type": "http.response.body", "body": body})
 
 
-#: Where the desktop shell opens its window: it hands over the token once, gets the
+#: Where a launcher opens the browser: it hands over the token once, gets the
 #: launch cookie and is sent on to the UI.
 LAUNCH_PATH = "/_launch"
 LAUNCH_COOKIE = "buckclips_launch"
 
 
 class LaunchToken:
-    """Require the desktop app's per-launch token on every request (ASGI middleware).
+    """Require a per-launch token on every request (ASGI middleware).
 
     Host/Origin checks stop web pages, but any program on this machine can still call
-    127.0.0.1. The desktop app makes a random token per launch, so only its own window
+    127.0.0.1. A launcher can make a random token per launch, so only its own window
     (and whoever it gives the token to) can use the server it started. The window
     gets the token once at ``/_launch?token=…`` and from then on sends an HttpOnly,
     SameSite=Strict cookie, which ``fetch``, ``EventSource`` and ``<video>`` all
@@ -423,7 +423,7 @@ class LaunchToken:
         if self._ok(morsel.value if morsel else None):
             await self.app(scope, receive, send)
             return
-        await _deny(send, "This buckclips server belongs to the desktop app.", status=401)
+        await _deny(send, "This buckclips server needs its launch token.", status=401)
 
 
 # --- state ----------------------------------------------------------------------------
@@ -718,7 +718,7 @@ def _router(state: ServerState) -> APIRouter:
         """How an AI agent (Claude Code, Cursor, …) connects to this buckclips over MCP.
 
         The stdio command is this very Python, so it's right for a checkout and for
-        the desktop app's bundled engine alike; it gets the same projects folder and
+        any installed copy alike; it gets the same projects folder and
         tools (ffmpeg) through the environment.
         """
         return _agent_setup(request)

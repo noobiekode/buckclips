@@ -857,7 +857,7 @@ def serve(
         bool,
         typer.Option(
             "--announce",
-            help="Print one JSON line with the port once listening (for the desktop app).",
+            help="Print one JSON line with the port once listening (for scripts).",
         ),
     ] = False,
     open_page: Annotated[
@@ -902,7 +902,7 @@ def serve(
     """Start the local web app: paste links, watch progress, browse and edit clips.
 
     It listens on 127.0.0.1 only; nothing on your network can reach it. When the
-    environment has BUCKCLIPS_LAUNCH_TOKEN (the desktop app sets it), every request
+    environment has BUCKCLIPS_LAUNCH_TOKEN (a launcher or script can set it), every request
     must carry that token.
     """
     import json
