@@ -417,3 +417,46 @@ def test_settings_list_what_each_stream_type_listens_for(root: Path) -> None:
     fps, chatting = body["preset_weights"]["fps"], body["preset_weights"]["chatting"]
     assert fps["audio.onset"] > chatting["audio.onset"]  # gunfire matters in shooters
     assert chatting["transcript.cues"] > fps["transcript.cues"]  # words matter in talk
+
+
+# --- desktop launch token (ADR 0031) ----------------------------------------------------
+
+TOKEN = "t" * 32
+
+
+def test_launch_token_required(root: Path) -> None:
+    c = _client(root, launch_token=TOKEN)
+    assert c.get("/api/v1/health").status_code == 401
+    assert c.get("/api/v1/health", headers={"Authorization": "Bearer nope"}).status_code == 401
+    ok = c.get("/api/v1/health", headers={"Authorization": f"Bearer {TOKEN}"})
+    assert ok.status_code == 200
+
+
+def test_launch_page_sets_cookie_and_redirects_home(root: Path) -> None:
+    c = _client(root, launch_token=TOKEN)
+    assert c.get("/_launch?token=wrong", follow_redirects=False).status_code == 401
+    r = c.get(f"/_launch?token={TOKEN}&next=https://evil.example", follow_redirects=False)
+    assert r.status_code == 303
+    assert r.headers["location"] == "/"
+    cookie = r.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    # The client keeps the cookie, like the desktop window does.
+    assert c.get("/api/v1/health").status_code == 200
+
+
+def test_launch_token_still_checks_host(root: Path) -> None:
+    c = _client(root, launch_token=TOKEN)
+    r = c.get(
+        "/api/v1/health",
+        headers={"Authorization": f"Bearer {TOKEN}", "Host": "evil.example"},
+    )
+    assert r.status_code == 403
+
+
+def test_no_token_by_default(root: Path) -> None:
+    assert _client(root).get("/api/v1/health").status_code == 200
+
+
+def test_short_launch_token_refused(root: Path) -> None:
+    with pytest.raises(ValueError):
+        create_app(workspace_root=root, ui_dir=None, start_jobs=False, launch_token="x")

@@ -36,3 +36,12 @@ The original plan (D1) made the desktop app the paid product. ADR 0029 then move
 - The open edition reaches people who would never use a terminal, which is what gets it into the top open-source clippers.
 - Signing certificates and a release pipeline become project costs without app revenue to pay for them.
 - Server seams used by the app (random port, one-time token) become public contracts like the ones in ADR 0029.
+
+## Amendment (2026-12-17, first build)
+
+- **Windows installer is NSIS (`.exe`), not `.msi`:** electron-updater updates NSIS installs in place; it can't update an MSI install. A per-user NSIS install also needs no administrator rights.
+- **macOS 12+, Apple Silicon only** for now; an Intel build needs an x64 runner and its own FFmpeg build.
+- **Projects folder:** `Movies/buckclips` (macOS), `Videos\buckclips` (Windows), via `BUCKCLIPS_PATHS__WORKSPACE_ROOT`.
+- **Engine start:** `python -m buckclips_cli serve --port 0 --announce --no-open` with `BUCKCLIPS_LAUNCH_TOKEN` in the environment; the server binds the socket itself so port 0 works, and prints `{"event": "listening", "port": N}`. The token is traded for an HttpOnly, SameSite=Strict cookie at `/_launch`, so `fetch`, event streams and `<video>` all carry it.
+- **What's bundled:** python-build-standalone 3.12, packages from `uv.lock` with hashes, FFmpeg (macOS: built from source, LGPL, libass + VideoToolbox; Windows: BtbN's LGPL build), Deno for yt-dlp. All pinned in `desktop/runtime-lock.json`. Details in `docs/desktop.md`.
+- **Signing and updates** switch on when the certificate secrets exist; until then CI makes unsigned (macOS: ad hoc) builds.

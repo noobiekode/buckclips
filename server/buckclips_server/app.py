@@ -19,7 +19,7 @@ import threading
 import time
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable, MutableMapping, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -288,6 +288,9 @@ class AppOptions:
     features: dict[str, Any] = field(default_factory=dict)
     #: Where the app is reached, for links in alerts (``buckclips serve`` sets it).
     app_url: str | None = None
+    #: A secret every request must carry (the desktop app's per-launch token, ADR
+    #: 0031): as the launch cookie, or ``Authorization: Bearer``. None = not needed.
+    launch_token: str | None = None
     #: Serve MCP over Streamable HTTP at ``/mcp`` (``buckclips serve --mcp``), behind
     #: the same Host/Origin checks. Local server only: its tools see local paths.
     mcp_http: bool = False
@@ -339,16 +342,82 @@ class HostAndOrigin:
         await self.app(scope, receive, send)
 
 
-async def _deny(send: Any, message: str) -> None:
+async def _deny(send: Any, message: str, status: int = 403) -> None:
     body = json.dumps({"detail": message}).encode()
     await send(
         {
             "type": "http.response.start",
-            "status": 403,
+            "status": status,
             "headers": [(b"content-type", b"application/json")],
         }
     )
     await send({"type": "http.response.body", "body": body})
+
+
+#: Where the desktop shell opens its window: it hands over the token once, gets the
+#: launch cookie and is sent on to the UI.
+LAUNCH_PATH = "/_launch"
+LAUNCH_COOKIE = "buckclips_launch"
+
+
+class LaunchToken:
+    """Require the desktop app's per-launch token on every request (ASGI middleware).
+
+    Host/Origin checks stop web pages, but any program on this machine can still call
+    127.0.0.1. The desktop app makes a random token per launch, so only its own window
+    (and whoever it gives the token to) can use the server it started. The window
+    gets the token once at ``/_launch?token=…`` and from then on sends an HttpOnly,
+    SameSite=Strict cookie, which ``fetch``, ``EventSource`` and ``<video>`` all
+    include on their own; scripts send ``Authorization: Bearer <token>``.
+    """
+
+    def __init__(self, app: ASGIApp, token: str) -> None:
+        if len(token) < 16:
+            raise ValueError("the launch token must be at least 16 characters")
+        self.app = app
+        self.token = token
+
+    def _ok(self, given: str | None) -> bool:
+        import hmac
+
+        return given is not None and hmac.compare_digest(given.encode(), self.token.encode())
+
+    async def __call__(self, scope: Scope, receive: Any, send: Any) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        from http.cookies import CookieError, SimpleCookie
+        from urllib.parse import parse_qs
+
+        if scope.get("path") == LAUNCH_PATH:
+            query = parse_qs(scope.get("query_string", b"").decode("latin-1"))
+            if not self._ok((query.get("token") or [None])[0]):
+                await _deny(send, "Wrong or missing launch token.", status=401)
+                return
+            cookie = (f"{LAUNCH_COOKIE}={self.token}; Path=/; HttpOnly; SameSite=Strict").encode()
+            await send(
+                {
+                    "type": "http.response.start",
+                    "status": 303,
+                    # Always on to the UI's root: never an address from the query.
+                    "headers": [(b"location", b"/"), (b"set-cookie", cookie)],
+                }
+            )
+            await send({"type": "http.response.body", "body": b""})
+            return
+        headers = {k.decode("latin-1").lower(): v.decode("latin-1") for k, v in scope["headers"]}
+        auth = headers.get("authorization", "")
+        if auth[:7].lower() == "bearer " and self._ok(auth[7:].strip()):
+            await self.app(scope, receive, send)
+            return
+        jar: SimpleCookie = SimpleCookie()
+        with suppress(CookieError):
+            jar.load(headers.get("cookie", ""))
+        morsel = jar.get(LAUNCH_COOKIE)
+        if self._ok(morsel.value if morsel else None):
+            await self.app(scope, receive, send)
+            return
+        await _deny(send, "This buckclips server belongs to the desktop app.", status=401)
 
 
 # --- state ----------------------------------------------------------------------------
@@ -513,7 +582,13 @@ def _mcp_server(state: ServerState) -> Any:
 
 
 def build_app(opts: AppOptions) -> FastAPI:
-    """Build the app from options (the hosted product's entry point)."""
+    """Build the app from options (the hosted product's entry point).
+
+    Raises:
+        ValueError: ``launch_token`` is set but shorter than 16 characters.
+    """
+    if opts.launch_token is not None and len(opts.launch_token) < 16:
+        raise ValueError("the launch token must be at least 16 characters")
     state = ServerState(opts)
     if opts.allow_local_paths:
         # This machine's own keys, saved from Settings (never on a hosted server).
@@ -562,6 +637,10 @@ def build_app(opts: AppOptions) -> FastAPI:
             allow_methods=["GET", "POST", "PUT", "DELETE"],
             allow_headers=["content-type", "last-event-id"],
         )
+    if opts.launch_token:
+        # Added first, so it runs after the Host/Origin check (the last one added runs
+        # first): a rebinding page is refused before the token is even looked at.
+        app.add_middleware(LaunchToken, token=opts.launch_token)
     app.add_middleware(
         HostAndOrigin, hosts=opts.hosts or LOCAL_HOSTS, extra_origins=opts.extra_origins
     )
