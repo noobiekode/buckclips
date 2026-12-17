@@ -234,7 +234,11 @@ class PlanEdit(BaseModel):
     hashtags: list[str] | None = Field(None, max_length=40)
     hook: str | None = Field(None, max_length=120, description="Line shown at the top.")
     caption_style: CaptionStyleName | Literal["default"] | None = None
-    layout: Literal["fit", "crop", "stacked", "inset"] | None = None
+    layout: Literal["fit", "crop", "stacked", "inset", "blur"] | None = None
+    cam_position: Literal["top", "bottom", "top_left", "top_right"] | None = Field(
+        None, description="Stacked: top or bottom. Inset: top, top_left or top_right."
+    )
+    cam_shape: Literal["rect", "circle"] | None = Field(None, description="Inset cam shape.")
 
 
 # --- options ------------------------------------------------------------------------
@@ -1572,6 +1576,13 @@ def apply_edit(path: Path, edit: PlanEdit) -> dict[str, Any]:
         data["captions"]["style"] = edit.caption_style
     if edit.layout is not None and edit.layout != plan.layout.kind:
         data["layout"] = _switch_layout(path, data, edit.layout)
+    if edit.cam_position is not None or edit.cam_shape is not None:
+        from buckclips.render.plan import cam_options
+
+        layout = data["layout"]
+        layout.update(cam_options(layout["kind"],
+                                  edit.cam_position or layout.get("cam_position", "top"),
+                                  edit.cam_shape or layout.get("cam_shape", "rect")))  # fmt: skip
     try:
         new = EditPlan.model_validate(data)
     except ValidationError as exc:
@@ -1603,6 +1614,10 @@ def _switch_layout(plan_path: Path, data: dict[str, Any], kind: str) -> dict[str
                 422, "No facecam was found in this video, so this layout isn't available."
             )
         layout["facecam"] = cam.box.model_dump()
+    from buckclips.render.plan import cam_options
+
+    layout.update(cam_options(kind, layout.get("cam_position", "top"),
+                              layout.get("cam_shape", "rect")))  # fmt: skip
     return layout
 
 

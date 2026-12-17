@@ -75,6 +75,11 @@ def output_spec(
 INSET_WIDTH = 0.46
 INSET_ASPECT = 4 / 3
 INSET_TOP = 0.05
+# A cam in a top corner is smaller (it sits over more of the action) and this far
+# from the side; a circle cam is this share of the width across.
+CORNER_WIDTH = 0.36
+CORNER_MARGIN = 0.04
+CIRCLE_WIDTH = 0.38
 
 
 @dataclass(frozen=True)
@@ -88,14 +93,27 @@ class Composition:
 
 
 def composition(layout: Layout, out: OutputSpec) -> Composition:
-    """Output regions for a layout (stacked: cam band on top; inset: cam overlay)."""
+    """Output regions for a layout (stacked: cam band; inset: cam overlay)."""
     if layout.kind == "stacked":
         cam_h = _even(out.height * layout.cam_share)
-        return Composition(out.width, out.height - cam_h, cam_h, (0, 0, out.width, cam_h))
+        game_h = out.height - cam_h
+        if layout.cam_position == "bottom":
+            return Composition(out.width, game_h, 0, (0, game_h, out.width, cam_h))
+        return Composition(out.width, game_h, cam_h, (0, 0, out.width, cam_h))
     if layout.kind == "inset":
-        cw = _even(out.width * INSET_WIDTH)
-        ch = _even(cw / INSET_ASPECT)
-        x = (out.width - cw) // 4 * 2
+        corner = layout.cam_position in ("top_left", "top_right")
+        if layout.cam_shape == "circle":
+            cw = ch = _even(out.width * CIRCLE_WIDTH)
+        else:
+            cw = _even(out.width * (CORNER_WIDTH if corner else INSET_WIDTH))
+            ch = _even(cw / INSET_ASPECT)
+        margin = _even(out.width * CORNER_MARGIN)
+        if layout.cam_position == "top_left":
+            x = margin
+        elif layout.cam_position == "top_right":
+            x = out.width - cw - margin
+        else:
+            x = (out.width - cw) // 4 * 2
         return Composition(out.width, out.height, 0, (x, _even(out.height * INSET_TOP), cw, ch))
     return Composition(out.width, out.height, 0, None)
 
@@ -112,7 +130,22 @@ def cam_aspect(layout: Layout) -> float:
     """Width/height of the facecam area in the output (for cropping the cam)."""
     if layout.kind == "stacked":
         return (9 / 16) / layout.cam_share
+    if layout.cam_shape == "circle":
+        return 1.0
     return INSET_ASPECT
+
+
+def fit_box(x: int, y: int, w: int, h: int, aspect: float) -> tuple[int, int, int, int]:
+    """The largest part of a pixel box at ``aspect``: centred across, 40 % down.
+
+    A cam box made for one layout keeps its framing in another (stacked to a
+    circle, say) instead of being stretched.
+    """
+    if w / h > aspect:
+        nw = _even(min(w, h * aspect))
+        return x + (w - nw) // 2, y, nw, h
+    nh = _even(min(h, w / aspect))
+    return x, y + round((h - nh) * 0.4), w, nh
 
 
 def crop_size(fmt: ClipFormat, src: SourceFacts, layout: Layout | None = None) -> tuple[int, int]:
@@ -186,6 +219,22 @@ def segment_video(
             f"{head},scale={out.width}:{out.height}:force_original_aspect_ratio=decrease"
             f":flags=lanczos,pad={out.width}:{out.height}:(ow-iw)/2:(oh-ih)/2:color=black,{tail}"
         )
+    if layout.kind == "blur":
+        # The whole frame over a blurred, zoomed copy of itself. The copy is blurred
+        # small (cheap) and scaled back up; slightly darkened so the frame stands out.
+        bw, bh = _even(out.width / 4), _even(out.height / 4)
+        bg = (
+            f"scale={bw}:{bh}:force_original_aspect_ratio=increase,crop={bw}:{bh},"
+            f"boxblur=8:2,eq=brightness=-0.12,scale={out.width}:{out.height},setsar=1"
+        )
+        fg = (
+            f"scale={out.width}:{out.height}:force_original_aspect_ratio=decrease"
+            ":flags=lanczos,setsar=1"
+        )
+        return (
+            f"{head},split=2[b{i}][f{i}];[b{i}]{bg}[bb{i}];[f{i}]{fg}[ff{i}];"
+            f"[bb{i}][ff{i}]overlay=x=(W-w)/2:y=(H-h)/2,{tail}"
+        )
     comp = composition(layout, out)
     cw, ch = crop_size(plan.format, src, layout)
     game = []
@@ -197,12 +246,20 @@ def segment_video(
     if layout.kind == "crop" or comp.cam is None or layout.facecam is None:
         return f"{head},{','.join(game)},{tail}"
     # Two copies of the frame: one cropped to the gameplay, one to the facecam.
-    fx, fy, fw, fh = layout.facecam.to_pixels(src.width, src.height)
     cx, cy, cam_w, cam_h = comp.cam
+    fx, fy, fw, fh = fit_box(*layout.facecam.to_pixels(src.width, src.height), cam_w / cam_h)
     cam = f"crop={fw}:{fh}:{fx}:{fy},scale={cam_w}:{cam_h}:flags=lanczos,setsar=1"
+    if layout.kind == "inset" and layout.cam_shape == "circle":
+        # Transparent outside the circle, so only a round cam is laid over the game.
+        r = cam_w / 2
+        cam += (
+            ",format=yuva420p,geq=lum='p(X,Y)':cb='p(X,Y)':cr='p(X,Y)'"
+            f":a='if(lte(hypot(X-{r:g},Y-{r:g}),{r - 1:g}),255,0)'"
+        )
     split = f"{head},split=2[g{i}][c{i}];[g{i}]{','.join(game)}[gs{i}];[c{i}]{cam}[cs{i}]"
     if layout.kind == "stacked":
-        return f"{split};[cs{i}][gs{i}]vstack=inputs=2,{tail}"
+        order = f"[gs{i}][cs{i}]" if layout.cam_position == "bottom" else f"[cs{i}][gs{i}]"
+        return f"{split};{order}vstack=inputs=2,{tail}"
     return f"{split};[gs{i}][cs{i}]overlay=x={cx}:y={cy},{tail}"
 
 

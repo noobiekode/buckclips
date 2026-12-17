@@ -91,7 +91,8 @@ def test_stacked_and_inset_graphs() -> None:
                         segments=[TimeRange(start=1, end=5)], layout=stacked,
                         audio=audio)  # fmt: skip
     g = segment_video(plan, 0, src, out, None, 100.0)
-    assert "split=2[g0][c0]" in g and "crop=480:270:1440:0" in g and "vstack=inputs=2" in g
+    # The cam box (480x270) is cut to the band's shape (1080x672) instead of stretched.
+    assert "split=2[g0][c0]" in g and "crop=434:270:1463:0" in g and "vstack=inputs=2" in g
     assert "scale=1080:1248" in g  # gameplay fills the rest
     inset = plan.model_copy(update={"layout": stacked.model_copy(update={"kind": "inset"})})
     assert "overlay=x=" in segment_video(inset, 0, src, out, None, 100.0)
@@ -198,3 +199,135 @@ def test_manual_facecam_renders_a_stacked_short(tmp_path: Path, settings: Settin
     run_pipeline(ws, settings, [LAYOUT, PLAN])
     plan = read_model(ws.path("plans/s01.json"), EditPlan)
     assert plan.layout.kind == "crop"
+
+
+# --- more layouts: cam at the bottom, corners, circle, blurred fill -------------------
+
+
+def test_cam_positions_shapes_and_blur_graphs() -> None:
+    out = OutputSpec(width=1080, height=1920, fps=30)
+    src = SourceFacts(path=Path("x"), offset=0, width=1920, height=1080, fps=60,
+                      video_index=0, audio_index=1)  # fmt: skip
+    cam = Box(x=0.75, y=0, w=0.25, h=0.25)
+    track = [CropKey(t=0, x=0.4)]
+    audio = AudioPlan(target_lufs=-14, true_peak_db=-1, lra=11)
+
+    def graph(layout: Layout) -> str:
+        plan = EditPlan.new(id="a", format=ClipFormat.SHORT_9X16,
+                            segments=[TimeRange(start=1, end=5)], layout=layout,
+                            audio=audio)  # fmt: skip
+        return segment_video(plan, 0, src, out, None, 100.0)
+
+    bottom = Layout(kind="stacked", crop_track=track, facecam=cam, cam_position="bottom")
+    comp = composition(bottom, out)
+    assert comp.cam == (0, 1920 - 672, 1080, 672) and comp.game_y == 0
+    assert "[gs0][cs0]vstack" in graph(bottom)  # gameplay first, cam below
+
+    left = Layout(kind="inset", crop_track=track, facecam=cam, cam_position="top_left")
+    right = left.model_copy(update={"cam_position": "top_right"})
+    lx, _, lw, _ = composition(left, out).cam or (0, 0, 0, 0)
+    rx, _, rw, _ = composition(right, out).cam or (0, 0, 0, 0)
+    _, _, top_w, _ = composition(left.model_copy(update={"cam_position": "top"}), out).cam or (
+        0, 0, 0, 0
+    )  # fmt: skip
+    assert lx == 44 and rx + rw == 1080 - 44 and lw < top_w  # corners are smaller
+
+    circle = left.model_copy(update={"cam_shape": "circle"})
+    _, _, cw, ch = composition(circle, out).cam or (0, 0, 0, 0)
+    assert cw == ch
+    g = graph(circle)
+    assert "geq=" in g and "yuva420p" in g
+    # The cam box (480x270 px) is cut to a square before scaling, never stretched.
+    assert "crop=270:270:" in g
+
+    blur = graph(Layout(kind="blur"))
+    assert "boxblur" in blur and "force_original_aspect_ratio=decrease" in blur
+    assert "crop@" not in blur  # nothing is cut off
+
+    with pytest.raises(ValidationError):
+        Layout(kind="stacked", crop_track=track, facecam=cam, cam_position="top_left")
+    with pytest.raises(ValidationError):
+        Layout(kind="inset", crop_track=track, facecam=cam, cam_position="bottom")
+    with pytest.raises(ValidationError):
+        Layout(kind="stacked", crop_track=track, facecam=cam, cam_shape="circle")
+
+
+def test_cam_options_fall_back_to_what_a_layout_can_draw() -> None:
+    from buckclips.render.plan import cam_options
+
+    assert cam_options("stacked", "top_right", "circle") == {"cam_position": "top",
+                                                              "cam_shape": "rect"}  # fmt: skip
+    assert cam_options("stacked", "bottom", "rect")["cam_position"] == "bottom"
+    assert cam_options("inset", "bottom", "circle") == {"cam_position": "top",
+                                                         "cam_shape": "circle"}  # fmt: skip
+    assert cam_options("inset", "top_right", "rect")["cam_position"] == "top_right"
+
+
+@needs_ffmpeg
+@pytest.mark.parametrize(
+    ("render", "check"),
+    [
+        ({"short_layout": "stacked", "cam_position": "bottom"}, "bottom_band_is_cam"),
+        ({"short_layout": "inset", "cam_position": "top_right", "cam_shape": "circle"},
+         "round_cam_top_right"),
+        ({"short_layout": "blur"}, "no_black_bars"),
+    ],
+)  # fmt: skip
+def test_new_layouts_render(
+    tmp_path: Path, settings: Settings, render: dict[str, str], check: str
+) -> None:
+    settings = settings.model_copy(
+        update={"render": settings.render.model_copy(update=render)}, deep=True
+    )
+    spec = SynthSpec(duration=30, bursts=((10.0, 13.0),), width=640, height=360)
+    video = make_stream(find_tools(), tmp_path / "s.mp4", spec)
+    ws = open_project(str(video), settings)
+    run_pipeline(ws, settings, INGEST_STAGES)
+    write_model(ws.path("transcript.json"),
+                Transcript.new(backend="none", model="none", duration=30))  # fmt: skip
+    why = WhyRecord(peak_time=11, fused_at_peak=1, agreeing_signals=[])
+    write_model(ws.path("selection.json"), Selection.new(short=[Candidate(
+        id="s01", kind=ClipKind.SHORT, start=5, end=20, peak=11, signal_score=1, score=1,
+        why=why)]))  # fmt: skip
+    set_facecam_override(ws.root, "464,16,160,90")  # the synthetic cam: dark, top right
+    run_pipeline(ws, settings, [LAYOUT, PLAN, RANGES, RENDER])
+
+    plan = read_model(ws.path("plans/s01.json"), EditPlan)
+    clip = read_model(ws.path("clips/index.json"), RenderedClips).clips[0]
+    raw = subprocess.run(
+        [str(find_tools().ffmpeg), "-v", "error", "-ss", "2", "-i", str(ws.path(clip.path)),
+         "-frames:v", "1", "-vf", "format=gray", "-f", "rawvideo", "pipe:1"],
+        capture_output=True, check=True,
+    ).stdout  # fmt: skip
+    frame = np.frombuffer(raw, dtype=np.uint8).reshape(640, 360)
+    if check == "bottom_band_is_cam":
+        assert plan.layout.kind == "stacked" and plan.layout.cam_position == "bottom"
+        assert np.median(frame[int(640 * 0.65) + 4 :]) < 60 < np.median(frame[: int(640 * 0.6)])
+    elif check == "round_cam_top_right":
+        assert plan.layout.cam_shape == "circle" and plan.layout.cam_position == "top_right"
+        assert plan.layout.facecam is not None
+        x, y, w, h = composition(plan.layout, OutputSpec(360, 640, 30)).cam or (0, 0, 0, 0)
+        rgb = subprocess.run(
+            [str(find_tools().ffmpeg), "-v", "error", "-ss", "2", "-i", str(ws.path(clip.path)),
+             "-frames:v", "1", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+            capture_output=True, check=True,
+        ).stdout  # fmt: skip
+        px = np.frombuffer(rgb, dtype=np.uint8).reshape(640, 360, 3).astype(int)
+        mid, corner = px[y + h // 2, x + w // 2], px[y + 3, x + 3]
+        assert mid.max() < 60 and mid.max() - mid.min() < 20  # the cam: dark grey
+        assert corner.max() - corner.min() > 60  # outside the circle: the coloured game
+    else:
+        assert plan.layout.kind == "blur"
+        # The game sits in the middle; above and below it is its blurred copy, not black.
+        assert np.median(frame[:40]) > 20 and np.median(frame[-40:]) > 20
+
+
+def test_captions_sit_on_the_seam_wherever_the_cam_is() -> None:
+    from buckclips.render.stage import seam
+
+    cam = Box(x=0.75, y=0, w=0.25, h=0.25)
+    track = [CropKey(t=0, x=0.4)]
+    top = Layout(kind="stacked", crop_track=track, facecam=cam, cam_share=0.35)
+    assert seam(top) == 0.35
+    assert seam(top.model_copy(update={"cam_position": "bottom"})) == pytest.approx(0.65)
+    assert seam(Layout(kind="blur")) is None
