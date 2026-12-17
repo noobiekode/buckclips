@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import sys
 from collections.abc import Callable
@@ -61,6 +62,24 @@ def _version_callback(value: bool) -> None:
     if value:
         typer.echo(f"buckclips {buckclips.__version__}")
         raise typer.Exit()
+
+
+def _utf8_console() -> None:
+    """Write UTF-8 on Windows, whose consoles default to a legacy code page (cp1252).
+
+    Otherwise printing "→", a Hindi title or an emoji crashes the command
+    (UnicodeEncodeError); characters the console can't show are replaced instead.
+    """
+    if sys.platform != "win32":
+        return
+    for stream in (sys.stdout, sys.stderr):
+        reconfigure = getattr(stream, "reconfigure", None)
+        if reconfigure is not None:
+            with contextlib.suppress(Exception):
+                reconfigure(encoding="utf-8", errors="replace")
+
+
+_utf8_console()
 
 
 @app.callback()
@@ -476,6 +495,65 @@ def render(
 
 
 @app.command()
+def caption(
+    source: Annotated[str, typer.Argument(help="A video link or a local video file.")],
+    shape: Annotated[
+        str,
+        typer.Option(
+            "--shape",
+            help="short: reframe to 9:16 (facecam layouts, safe zones); long: a 16:9 cut.",
+        ),
+    ] = "short",
+    srt: Annotated[bool, typer.Option("--srt", help="Also write subtitles.srt.")] = False,
+) -> None:
+    """Caption a whole video: transcribe it and burn word-by-word captions into it.
+
+    No moments are picked: the whole video becomes one clip, with a title and
+    thumbnail. Best for videos up to a few minutes.
+    """
+    from buckclips.tools import caption_whole_video, subtitles
+
+    if shape not in ("short", "long"):
+        err_console.print("[red]Error:[/] --shape is short or long")
+        raise typer.Exit(2)
+    settings = _settings()
+    console.print(RIGHTS_NOTICE)
+    ws = _guard(lambda: open_project(source, settings))
+    with StageProgress(console) as progress:
+        _guard(
+            lambda: caption_whole_video(
+                ws,
+                settings,
+                "short" if shape == "short" else "long",
+                progress=progress,
+            )
+        )
+    if srt:
+        console.print(f"Subtitles: {subtitles(ws, 'srt')}")
+    _print_clips(ws)
+
+
+@app.command()
+def subtitles(
+    target: Annotated[Path, typer.Argument(exists=True, file_okay=False, help="A project folder.")],
+    clip: Annotated[
+        str | None,
+        typer.Option("--clip", help="A clip id (s01, …): subtitles in that clip's time."),
+    ] = None,
+    vtt: Annotated[bool, typer.Option("--vtt", help="WebVTT instead of SRT.")] = False,
+) -> None:
+    """Export subtitles (SRT or WebVTT) for a project's video, or for one clip."""
+    from buckclips.tools import subtitles as write_subtitles
+
+    try:
+        out = write_subtitles(Workspace(target.resolve()), "vtt" if vtt else "srt", clip)
+    except FileNotFoundError as exc:
+        err_console.print(f"[red]Error:[/] {exc}")
+        raise typer.Exit(2) from exc
+    console.print(str(out))
+
+
+@app.command()
 def gallery(
     target: Annotated[Path, typer.Argument(exists=True, file_okay=False, help="A project folder.")],
     open_page: Annotated[
@@ -772,7 +850,16 @@ def best_of(
 
 @app.command()
 def serve(
-    port: Annotated[int, typer.Option("--port", "-p", help="Port on 127.0.0.1.")] = 8765,
+    port: Annotated[
+        int, typer.Option("--port", "-p", help="Port on 127.0.0.1 (0 = any free port).")
+    ] = 8765,
+    announce: Annotated[
+        bool,
+        typer.Option(
+            "--announce",
+            help="Print one JSON line with the port once listening (for the desktop app).",
+        ),
+    ] = False,
     open_page: Annotated[
         bool, typer.Option("--open/--no-open", help="Open the UI in your web browser.")
     ] = True,
@@ -814,8 +901,13 @@ def serve(
 ) -> None:
     """Start the local web app: paste links, watch progress, browse and edit clips.
 
-    It listens on 127.0.0.1 only; nothing on your network can reach it.
+    It listens on 127.0.0.1 only; nothing on your network can reach it. When the
+    environment has BUCKCLIPS_LAUNCH_TOKEN (the desktop app sets it), every request
+    must carry that token.
     """
+    import json
+    import os
+    import socket
     import threading
     import webbrowser
 
@@ -836,11 +928,27 @@ def serve(
     from buckclips_server.app import LOCAL_HOSTS
 
     hosts = LOCAL_HOSTS | {h.strip().lower() for h in allow_host or () if h.strip()}
+    # Taken out of the environment so job processes and FFmpeg never inherit it.
+    token = os.environ.pop("BUCKCLIPS_LAUNCH_TOKEN", None) or None
+    # Bind here rather than in uvicorn, so the real port is known when --port is 0.
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    sock = socket.socket(family, socket.SOCK_STREAM)
+    try:
+        if os.name != "nt":
+            # Windows' SO_REUSEADDR would let two servers share a port.
+            sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        sock.bind((host, port))
+    except OSError as exc:
+        sock.close()
+        err_console.print(f"[red]Error:[/] can't listen on port {port}: {exc}. Try --port.")
+        raise typer.Exit(1) from exc
+    port = sock.getsockname()[1]
     app_ = create_app(
         _State.config_path,
         extra_origins=tuple(dev_origin or ()),
         hosts=hosts,
         app_url=f"http://127.0.0.1:{port}",
+        launch_token=token,
         mcp_http=mcp_http,
     )
     url = f"http://127.0.0.1:{port}/"
@@ -850,14 +958,18 @@ def serve(
     console.print(f"[dim]Projects: {settings.paths.workspace_root.expanduser().resolve()}[/]")
     if mcp_http:
         console.print(f"[dim]MCP for AI agents: {url}mcp[/]")
-    if open_page:
+    if announce:
+        # The socket is bound, so connections queue until uvicorn accepts them.
+        print(json.dumps({"event": "listening", "port": port}), flush=True)
+    if open_page and token is None:
         threading.Timer(1.0, lambda: webbrowser.open(url)).start()
-    try:
+    config = uvicorn.Config(
         # Open pages keep event streams (SSE) open forever: don't wait for them on exit.
-        uvicorn.run(app_, host=host, port=port, log_level="warning", timeout_graceful_shutdown=3)
-    except OSError as exc:
-        err_console.print(f"[red]Error:[/] can't listen on port {port}: {exc}. Try --port.")
-        raise typer.Exit(1) from exc
+        app_,
+        log_level="warning",
+        timeout_graceful_shutdown=3,
+    )
+    uvicorn.Server(config).run(sockets=[sock])
 
 
 @app.command()

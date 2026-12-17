@@ -43,3 +43,7 @@ cloud/
 
 # Docker data folder (docker compose)
 buckclips-data/
+
+# Desktop app (desktop/): build output and the staged engine (scripts/desktop/stage_runtime.py)
+desktop/resources/
+!desktop/build/

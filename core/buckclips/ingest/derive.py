@@ -35,6 +35,22 @@ def extract_audio(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo) -> 
     )  # fmt: skip
 
 
+def proxy_video_args(tools: FFmpegTools) -> list[str]:
+    """Encoder arguments for the proxy: fast to write and to decode, quality secondary.
+
+    x264 ultrafast is the best fit. The LGPL ffmpeg the desktop app bundles has no
+    x264 (ADR 0031): VideoToolbox on a Mac, else OpenH264, else MPEG-4 Part 2.
+    """
+    enc = tools.encoders
+    if "libx264" in enc:
+        return ["-c:v", "libx264", "-preset", "ultrafast", "-crf", "30", "-pix_fmt", "yuv420p"]
+    if sys.platform == "darwin" and "h264_videotoolbox" in enc:
+        return ["-c:v", "h264_videotoolbox", "-q:v", "40", "-allow_sw", "1", "-pix_fmt", "yuv420p"]
+    if "libopenh264" in enc:
+        return ["-c:v", "libopenh264", "-b:v", "1500k", "-pix_fmt", "yuv420p"]
+    return ["-c:v", "mpeg4", "-q:v", "6", "-pix_fmt", "yuv420p"]
+
+
 def make_proxy(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo, *, height: int) -> None:
     """Transcode a small, silent analysis proxy (≤ ``height`` px, ≤ 30 fps).
 
@@ -55,8 +71,8 @@ def make_proxy(tools: FFmpegTools, src: Path, dst: Path, info: MediaInfo, *, hei
         "-map", f"0:{info.video.index}", "-an", "-sn", "-dn",
         # scale=-2 keeps aspect ratio with an even width (required by yuv420p)
         "-vf", f"scale=-2:{target_h},fps={fps:g}",
-        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "30",
-        "-pix_fmt", "yuv420p", "-g", str(int(fps * 2)),
+        *proxy_video_args(tools),
+        "-g", str(int(fps * 2)),
         str(dst),
     ]  # fmt: skip
     run_ffmpeg(tools, args)

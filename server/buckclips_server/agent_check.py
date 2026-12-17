@@ -24,7 +24,7 @@ def _last_lines(text: str, n: int = 3) -> str:
 
 
 async def _list_tools(
-    transport: Transport, stdio: dict[str, Any], url: str, errlog: Any
+    transport: Transport, stdio: dict[str, Any], url: str, headers: dict[str, str], errlog: Any
 ) -> list[str]:
     from mcp import ClientSession, StdioServerParameters
 
@@ -41,10 +41,12 @@ async def _list_tools(
             await session.initialize()
             return [t.name for t in (await session.list_tools()).tools]
 
+    import httpx2
     from mcp.client.streamable_http import streamable_http_client
 
     async with (
-        streamable_http_client(url) as streams,
+        httpx2.AsyncClient(headers=headers, timeout=httpx2.Timeout(30.0)) as http,
+        streamable_http_client(url, http_client=http) as streams,
         ClientSession(streams[0], streams[1]) as session,
     ):
         await session.initialize()
@@ -52,13 +54,22 @@ async def _list_tools(
 
 
 async def check(
-    transport: Transport, stdio: dict[str, Any], url: str, timeout: float = TIMEOUT_S
+    transport: Transport,
+    stdio: dict[str, Any],
+    url: str,
+    timeout: float = TIMEOUT_S,
+    headers: dict[str, str] | None = None,
 ) -> dict[str, Any]:
-    """``{ok, seconds, tools, error}``: could an agent connect, and which tools would it see."""
+    """``{ok, seconds, tools, error}``: could an agent connect, and which tools would it see.
+
+    ``headers`` go with every HTTP request (the desktop app's launch token).
+    """
     start = time.monotonic()
     with tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace") as errlog:
         try:
-            tools = await asyncio.wait_for(_list_tools(transport, stdio, url, errlog), timeout)
+            tools = await asyncio.wait_for(
+                _list_tools(transport, stdio, url, headers or {}, errlog), timeout
+            )
         except BaseException as e:
             if isinstance(e, KeyboardInterrupt | SystemExit | asyncio.CancelledError):
                 raise

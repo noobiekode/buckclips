@@ -146,3 +146,16 @@ def test_agents_test_over_http_needs_mcp_on(root: Path) -> None:
     with TestClient(app, base_url=BASE) as c:
         r = c.post("/api/v1/agents/test", json={"transport": "http"})
     assert r.status_code == 409
+
+
+def test_mcp_http_needs_the_launch_token_too(root: Path) -> None:
+    token = "k" * 40
+    app = create_app(
+        workspace_root=root, ui_dir=None, start_jobs=False, mcp_http=True, launch_token=token
+    )
+    with TestClient(app, base_url=BASE) as c:
+        assert c.post("/mcp", json={}, headers=MCP_HEADERS).status_code == 401
+        c.headers["authorization"] = f"Bearer {token}"
+        headers = _session(c)
+        tools, _ = _rpc(c, "tools/list", {}, 2, **headers)
+        assert any(t["name"] == "make_clips" for t in tools["result"]["tools"])
