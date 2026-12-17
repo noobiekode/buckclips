@@ -140,6 +140,8 @@ short_crop = "auto"
 # cam above the gameplay when one is found; "stacked", "inset" (cam overlaid at the
 # top) or "crop" force one. Without a facecam, shorts always use "crop".
 # "blur" shows the whole frame over a blurred copy of itself, with or without a cam.
+# "split" stacks the two people of a podcast or a video call in two bands, when both
+# are on screen together for most of a clip (otherwise that clip follows the speaker).
 short_layout = "auto"
 # Stacked: share of the output height given to the cam.
 cam_share = 0.35

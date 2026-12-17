@@ -38,6 +38,7 @@ const LAYOUTS: {
   { id: "inset-right", name: "Cam top right", layout: "inset", pos: "top_right", shape: "rect", needsCam: true },
   { id: "inset-circle", name: "Round cam", layout: "inset", pos: "top_right", shape: "circle", needsCam: true },
   { id: "speaker", name: "Follow speaker", layout: "crop", pos: "top", shape: "rect", needsCam: false, follow: "speaker" },
+  { id: "split", name: "Two speakers", layout: "split", pos: "top", shape: "rect", needsCam: false },
   { id: "crop", name: "Follow action", layout: "crop", pos: "top", shape: "rect", needsCam: false, follow: "action" },
   { id: "blur", name: "Blurred fill", layout: "blur", pos: "top", shape: "rect", needsCam: false },
   { id: "fit", name: "Fit whole frame", layout: "fit", pos: "top", shape: "rect", needsCam: false },
@@ -158,7 +159,7 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                 layout: chosen.layout,
                 ...(chosen.needsCam ? { cam_position: chosen.pos, cam_shape: chosen.shape } : {}),
                 // Leaving the speaker crop needs a new track; other switches keep theirs.
-                ...(chosen.follow === "speaker" || (chosen.follow && plan.tracking === "speaker")
+                ...(chosen.follow === "speaker" || (chosen.follow && (plan.tracking === "speaker" || plan.layout === "split"))
                   ? { crop_follow: chosen.follow }
                   : {}),
               }
@@ -426,6 +427,12 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                             >
                               <div className={`lay ${l.id}`}>
                                 {l.id === "blur" && <div className="blurbg" />}
+                                {l.id === "split" && (
+                                  <>
+                                    <div className="person a" />
+                                    <div className="person b" />
+                                  </>
+                                )}
                                 {l.id === "speaker" && (
                                   <>
                                     <div className="head" />

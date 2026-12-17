@@ -123,7 +123,15 @@ def game_aspect(fmt: ClipFormat, layout: Layout) -> float:
     aw, ah = fmt.aspect
     if layout.kind == "stacked":
         return (aw / ah) / (1 - layout.cam_share)
+    if layout.kind == "split":
+        return split_aspect(fmt)
     return aw / ah
+
+
+def split_aspect(fmt: ClipFormat) -> float:
+    """Width/height of one band of a split layout (half the output's height)."""
+    aw, ah = fmt.aspect
+    return 2 * aw / ah
 
 
 def cam_aspect(layout: Layout) -> float:
@@ -246,6 +254,20 @@ def segment_video(
         return (
             f"{head},split=2[b{i}][f{i}];[b{i}]{bg}[bb{i}];[f{i}]{fg}[ff{i}];"
             f"[bb{i}][ff{i}]overlay=x=(W-w)/2:y=(H-h)/2,{tail}"
+        )
+    if layout.kind == "split":
+        # Two copies of the frame, each cut around one person, stacked.
+        top_h = _even(out.height / 2)
+        bands = []
+        for j, (person, band_h) in enumerate(zip(layout.people, (top_h, out.height - top_h),
+                                                  strict=True)):  # fmt: skip
+            px, py, pw, ph = fit_box(*person.to_pixels(src.width, src.height),
+                                     out.width / band_h)  # fmt: skip
+            scale = f"scale={out.width}:{band_h}:flags=lanczos,setsar=1"
+            bands.append(f"[p{i}{j}]crop={pw}:{ph}:{px}:{py},{scale}[ps{i}{j}]")
+        return (
+            f"{head},split=2[p{i}0][p{i}1];{bands[0]};{bands[1]};"
+            f"[ps{i}0][ps{i}1]vstack=inputs=2,{tail}"
         )
     comp = composition(layout, out)
     cw, ch = crop_size(plan.format, src, layout)
