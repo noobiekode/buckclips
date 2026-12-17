@@ -26,6 +26,7 @@ from buckclips.media import (
 )
 from buckclips.models import (
     EditPlan,
+    Layout,
     PlanIndex,
     RangeFile,
     RenderedClip,
@@ -139,7 +140,7 @@ def render_plan(
     cmd_files: list[Path | None] = []
     lefts: list[float] = []
     for i, seg in enumerate(plan.segments):
-        if plan.layout.kind == "fit":
+        if plan.layout.kind in ("fit", "blur"):
             cmd_files.append(None)
             lefts.append(0.0)
             continue
@@ -213,6 +214,16 @@ def render_plan(
     )
 
 
+def seam(layout: Layout) -> float | None:
+    """Where stacked captions go: on the seam between cam and gameplay (the usual
+    look, which keeps text off both the face and the action), as a share of the
+    height. None for other layouts, which use the configured position.
+    """
+    if layout.kind != "stacked":
+        return None
+    return 1 - layout.cam_share if layout.cam_position == "bottom" else layout.cam_share
+
+
 def _write_captions(
     ws: Workspace, settings: Settings, plan: EditPlan, width: int, height: int,
     tools: FFmpegTools,
@@ -222,10 +233,7 @@ def _write_captions(
     if not settings.captions.enabled or not tools.has_libass:
         path.unlink(missing_ok=True)
         return None
-    # Stacked layouts put captions on the seam between cam and gameplay, the usual
-    # look, which keeps text off both the face and the action.
-    seam = plan.layout.cam_share if plan.layout.kind == "stacked" else None
-    text = build_ass(plan, width, height, settings.captions, position=seam)
+    text = build_ass(plan, width, height, settings.captions, position=seam(plan.layout))
     if text is None:
         path.unlink(missing_ok=True)
         return None

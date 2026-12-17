@@ -80,6 +80,8 @@ export interface Clip {
     end: number;
     segments: { start: number; end: number }[];
     layout: string;
+    cam_position?: string;
+    cam_shape?: string;
     caption_style: string | null;
     hook: string | null;
   } | null;
@@ -499,6 +501,8 @@ export interface PlanEdit {
   hashtags?: string[];
   caption_style?: string;
   layout?: string;
+  cam_position?: string;
+  cam_shape?: string;
 }
 
 /** How an AI agent connects over MCP (GET /agents). */

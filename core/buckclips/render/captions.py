@@ -375,7 +375,8 @@ def build_ass(
     if hook:
         # Clear of the captions and the faces: near the top of the picture, or for a
         # stacked layout just below the seam captions, on the gameplay.
-        cam = plan.layout.cam_share if plan.layout.kind == "stacked" else None
+        lay = plan.layout
+        cam = lay.cam_share if lay.kind == "stacked" and lay.cam_position == "top" else None
         # Never above the safe zone, where the app draws its own header.
         hook_top = max((cam + 0.08) if cam is not None else 0.10, zone.top)
         hook_y = round(height * hook_top)
