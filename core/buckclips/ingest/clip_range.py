@@ -7,7 +7,9 @@ where 0 is the start of the part. Only the edges convert:
 
 * ``ingest.probe`` records the part (``SourceInfo.clip_range``, in source time) and
   shifts the video's own metadata (chapters, "most replayed") into project time;
-* ``ingest.analysis`` cuts the analysis media (or downloads only that part);
+* ``ingest.analysis`` cuts the analysis media to the part (long videos: the whole
+  low-res audio and video are downloaded, which is much faster than a ranged
+  download, then cut);
 * ``ingest.chat`` shifts chat replay messages;
 * rendering reads the full-quality file at ``project time + from_s``
   (``MediaFiles.render_offset``, or ranged downloads asked for in source time);

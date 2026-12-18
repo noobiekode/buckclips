@@ -62,10 +62,13 @@ Keys are read from the environment or `.env` (git-ignored) and never stored in s
 
 ## Hindi/Hinglish (or another language) came out as English
 
-If the transcript reads like an odd English translation, Whisper was transcribing in the wrong language. buckclips detects the language from 15 samples across the stream and favours the streamer's language over English game dialogue, and it records what it saw in `<project>/transcribe/language.json`. If it still gets it wrong, pin it:
+If the transcript reads like an odd English translation, Whisper was transcribing in the wrong language. buckclips detects the language from 15 samples across the stream and favours the streamer's language over English game dialogue, and it records what it saw in `<project>/transcribe/language.json`.
+
+Game sound can hide the language almost completely: on a Hindi BGMI stream, Whisper scored Hindi at most 0.14 in every sample. So buckclips also uses clues from the stream itself: the platform's language tag, and a chat written in Hindi (Devanagari, or romanized Hindi such as "bhai", "kya", "nahi"). With a clue, Hindi wins on a much lower score. When the clue and the audio still disagree, the run says so. Pin the language then:
 
 ```bash
 buckclips run --language hi <url>        # or: transcribe.language = "hi" in buckclips.toml
+buckclips live --language hi <url>       # live clipping too (and "Spoken language" on the Live page)
 ```
 
 Changing the language re-transcribes; download and analysis media are reused. Hindi is written in Devanagari; English words the streamer uses are usually spelled in Devanagari too.
@@ -87,7 +90,7 @@ uv run buckclips render buckclips-projects/<project> --facecam 0.75,0,0.25,0.3
 uv run buckclips render buckclips-projects/<project> --facecam none    # plain crop instead
 ```
 
-VTuber avatars, masks and heavy camera filters often aren't detected as faces; use `--facecam` for those. See [layouts.md](layouts.md).
+VTuber avatars, masks, heavy camera filters and dark cams often aren't detected as faces; use `--facecam` for those. Live clipping takes it too, as fractions: `buckclips live <url> --facecam 0,0.62,0.27,0.38` (or `none`). See [layouts.md](layouts.md).
 
 ## Hindi captions look odd ("sabskraib")
 

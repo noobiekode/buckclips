@@ -58,6 +58,9 @@ class SourceInfo(Artifact):
     video_id: str | None = None
     title: str
     uploader: str | None = None
+    language: str | None = Field(
+        None, description="Spoken language the platform reports (YouTube), if any."
+    )
     duration: float = Field(gt=0, description="Seconds.")
     live_status: LiveStatus | None = None
     chapters: list[Chapter] = Field(default_factory=list)

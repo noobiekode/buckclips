@@ -48,6 +48,11 @@ chunk_minutes = 10
 # Voice activity detection: game audio and music are silenced before Whisper, which
 # otherwise loops on them ("no no no …"), slowly. faster-whisper always runs its own.
 vad = true
+# When a stretch decodes badly, Whisper retries it at up to five higher
+# "temperatures". That finds a few more words but can take ten times as long on
+# game noise (a 5-minute live window: 382 s with retries, 81 s without). Live
+# clipping turns it off.
+retries = true
 mlx_model = "mlx-community/whisper-large-v3-turbo"
 faster_whisper_model = "large-v3-turbo"
 faster_whisper_device = "auto"

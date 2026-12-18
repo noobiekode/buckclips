@@ -529,6 +529,14 @@ def caption(
         ),
     ] = "short",
     srt: Annotated[bool, typer.Option("--srt", help="Also write subtitles.srt.")] = False,
+    yes: Annotated[
+        bool,
+        typer.Option(
+            "--yes",
+            "-y",
+            help="Accepted like on `run`; caption never asks (its only AI use is a title).",
+        ),
+    ] = False,
 ) -> None:
     """Caption a whole video: transcribe it and burn word-by-word captions into it.
 
@@ -662,6 +670,23 @@ def live(
     no_clips: Annotated[
         bool, typer.Option("--no-clips", help="Only record; don't make clips while live.")
     ] = False,
+    language: Annotated[
+        str | None,
+        typer.Option(
+            "--language",
+            "-l",
+            metavar="CODE",
+            help="Spoken language, e.g. hi for Hindi (detection can miss it under game sound).",
+        ),
+    ] = None,
+    facecam: Annotated[
+        str | None,
+        typer.Option(
+            "--facecam",
+            metavar="X,Y,W,H|none",
+            help="The facecam as fractions (0.75,0,0.25,0.3), or none; detected when left out.",
+        ),
+    ] = None,
 ) -> None:
     """Record a live stream and its chat, and clip it while it runs."""
     import threading
@@ -679,6 +704,16 @@ def live(
     overrides: dict[str, Any] = {}
     if max_height is not None:
         overrides["ingest"] = {"max_height": max_height}
+    if language:
+        overrides["transcribe"] = {"language": language.strip().lower()}
+    if facecam:
+        from buckclips.layout.stage import parse_facecam_arg
+
+        try:
+            parse_facecam_arg(facecam)
+        except ValueError as exc:
+            err_console.print(f"[red]Error:[/] {exc}")
+            raise typer.Exit(2) from exc
     settings = _settings(overrides)
     tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
     console.print(RIGHTS_NOTICE)
@@ -720,7 +755,7 @@ def live(
 
     live_run = LiveRun(settings, tools,
                   LiveOptions(source=url, obs=obs, minutes=minutes, chat=chat, no_chat=no_chat,
-                              no_clips=no_clips),
+                              no_clips=no_clips, facecam=facecam),
                   on_status=on_status, on_clip=on_clip, on_message=on_message)  # fmt: skip
     try:
         ws = live_run.prepare()

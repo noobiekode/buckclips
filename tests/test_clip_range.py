@@ -222,3 +222,43 @@ def test_a_part_past_the_end_fails_before_anything_is_made(tmp_path: Path) -> No
     with pytest.raises(PipelineError, match="only 1:00 long"):
         run_pipeline(ws, settings, INGEST_STAGES)
     assert not ws.path("media").exists() or not any(ws.path("media").iterdir())
+
+
+@needs_ffmpeg
+def test_a_part_of_a_long_video_downloads_whole_low_res_then_cuts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Ranged downloads run at ~2x real time; whole low-res ones at full speed."""
+    from buckclips.ingest import stages, ytdlp
+    from buckclips.pipeline import Workspace
+
+    video = _three_colours(tmp_path / "three.mp4")
+    asked: list[object] = []
+
+    def fake_download(url: str, settings: object, **kw: object) -> list[Path]:
+        asked.append(kw.get("ranges"))
+        out = Path(str(kw["out_template"]).replace("%(ext)s", "mp4"))
+        shutil.copyfile(video, out)
+        return [out]
+
+    monkeypatch.setattr(ytdlp, "download", fake_download)
+    settings = settings_with(tmp_path, from_s=20, to_s=50)
+    ws = Workspace.open_or_create(tmp_path / "staged", source="https://x.y/v")
+    source = cr.apply(_source(60).model_copy(update={"duration": 60, "chapters": [],
+                                                     "heatmap": []}),
+                      TimeRange(start=20, end=50))  # fmt: skip
+    write_model(ws.path("source.json"), source)
+    run_pipeline(ws, settings, [stages.ANALYSIS])
+
+    assert asked == [None, None]  # whole files, never ranged
+    media = read_model(ws.path("media.json"), MediaFiles)
+    tools = find_tools()
+    assert probe_media(tools, ws.path(media.audio)).duration == pytest.approx(30, abs=0.1)
+    assert media.proxy is not None
+    proxy = ws.path(media.proxy)
+    assert probe_media(tools, proxy).duration == pytest.approx(30, abs=0.2)
+    pv = probe_media(tools, proxy).video
+    assert pv is not None
+    r, g, b = _mean_rgb(proxy, 1.0, width=pv.width, height=pv.height)
+    assert g > r and g > b  # project time 0 is source time 20 s: green
+    assert not list(ws.path("media").glob("*_src.*"))  # the downloads were cleaned up

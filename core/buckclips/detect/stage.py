@@ -142,7 +142,7 @@ DETECT_CANDIDATES = Stage(
     inputs=("source.json", "transcript.json", "signals"),
     outputs=(CANDIDATES_JSON, TIMELINE_JSON, TIMELINE_HTML),
     config_sections=("detect",),
-    version=3,  # 3: detect.find adds clips where the described moment is said
+    version=4,  # 4: speech lifts the static penalty (talking heads aren't BRB screens)
 )
 
 

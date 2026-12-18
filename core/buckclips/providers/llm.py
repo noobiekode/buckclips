@@ -140,7 +140,14 @@ class LLM:
         """``(usable, reason)`` for a role: checks credentials, never makes a call."""
         model = self.model_for(role)
         ok, missing = provider_ready(model, self.settings)
-        return ok, "ok" if ok else f"{model}: missing {', '.join(missing)}"
+        if ok:
+            return True, "ok"
+        # Say where it looked: a .env is only read from the folder buckclips starts in,
+        # so a key in another folder's .env silently doesn't count.
+        return False, (
+            f"{model}: missing {', '.join(missing)} (looked in the environment, the system "
+            f"keychain and {Path.cwd() / '.env'})"
+        )
 
     def may_return(self, role: Role) -> bool:
         """Whether an unavailable role can come back without a settings change: a local

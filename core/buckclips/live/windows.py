@@ -166,6 +166,9 @@ def project_settings(base: Settings, *, quality: str, clips: int, budget_usd: fl
     # Short chunks: the speech model is shared with drafts one chunk at a time, so a
     # draft never waits for a whole window's transcription.
     data["transcribe"]["chunk_minutes"] = 1
+    # No temperature retries: on game noise a 5-minute window took 382 s with them and
+    # 81 s without, so clipping fell behind the stream.
+    data["transcribe"]["retries"] = False
     data["detect"]["short"]["count"] = clips
     data["detect"]["long"]["count"] = 0
     data["cost"]["max_usd_per_run"] = round(budget_usd, 4)

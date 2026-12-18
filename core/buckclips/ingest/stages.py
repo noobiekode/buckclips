@@ -117,36 +117,42 @@ def _run_analysis(ctx: StageContext) -> None:
             render_offset=part.start if part is not None else 0.0,
         )
     else:  # staged: audio + small video only; full-quality ranges come after detection
-        # Only the part being clipped is fetched. Both downloads are cut by FFmpeg at
-        # the same requested times, so audio and proxy share project time.
-        only = [(part.start, part.end)] if part is not None else None
+        # The whole low-res audio and video are fetched even for a part (ADR 0039):
+        # a normal download runs at full speed (a 106-minute episode's audio in 34 s)
+        # while a ranged one goes through FFmpeg at about twice real time (460 s for
+        # a 15-minute part). The part is then cut locally, so only it is analysed.
         audio_files = ytdlp.download(
             source.input,
             settings,
             format_spec=ytdlp.AUDIO_FORMAT,
             out_template=media_dir / "audio_src.%(ext)s",
-            ranges=only,
             merge_format=None,
             progress=lambda f, m: dl_progress(f, m, 0.0, 0.4),
             label="downloading audio",
         )
         audio_src = audio_files[0]
-        extract_audio(tools, audio_src, ws.path(AUDIO_WAV), probe_media(tools, audio_src))
+        extract_audio(tools, audio_src, ws.path(AUDIO_WAV), probe_media(tools, audio_src), part)
         audio_src.unlink(missing_ok=True)
         proxy_files = ytdlp.download(
             source.input,
             settings,
             format_spec=ytdlp.proxy_format(settings.ingest.proxy_height),
             out_template=media_dir / "proxy_src.%(ext)s",
-            ranges=only,
             merge_format=None,
-            progress=lambda f, m: dl_progress(f, m, 0.45, 0.95),
+            progress=lambda f, m: dl_progress(f, m, 0.45, 0.9),
             label="downloading analysis video",
         )
-        # The platform's low-res rendition is already a fine proxy; just give it a
-        # stable name instead of spending time re-encoding hours of video.
-        proxy_path = ws.path("media/proxy" + proxy_files[0].suffix)
-        proxy_files[0].replace(proxy_path)
+        if part is None:
+            # The platform's low-res rendition is already a fine proxy; just give it a
+            # stable name instead of spending time re-encoding hours of video.
+            proxy_path = ws.path("media/proxy" + proxy_files[0].suffix)
+            proxy_files[0].replace(proxy_path)
+        else:
+            ctx.progress(0.92, "cutting the part to analyse")
+            proxy_path = ws.path(PROXY_MP4)
+            make_proxy(tools, proxy_files[0], proxy_path, probe_media(tools, proxy_files[0]),
+                       height=settings.ingest.proxy_height, part=part)  # fmt: skip
+            proxy_files[0].unlink(missing_ok=True)
         media = MediaFiles.new(
             audio=AUDIO_WAV,
             proxy=proxy_path.relative_to(ws.root).as_posix(),

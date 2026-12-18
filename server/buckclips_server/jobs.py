@@ -567,6 +567,7 @@ class JobManager:
         final: dict[str, Any] | None = None
         progress: dict[str, Any] = {}
         last_save = last_cmd = 0.0
+        saved_stage: object = None
         try:
             while True:
                 now = time.monotonic()
@@ -597,9 +598,17 @@ class JobManager:
                 elif kind == "live":
                     progress = {"live": msg.get("session")}
                 self._event(job, msg)
-                if progress and now - last_save > 1.0:
+                # A step starting or ending is always saved; only progress *within* a
+                # step is throttled. Throttling everything dropped "AI ranking
+                # started" when it came within a second of the step before, and the
+                # sidebar showed the old step until the next save.
+                step_change = kind == "progress" and (
+                    msg.get("kind") != "progress" or msg.get("stage") != saved_stage
+                )
+                if progress and (step_change or now - last_save > 1.0):
                     self.store.update(job.id, progress=progress)
                     last_save = now
+                    saved_stage = msg.get("stage") if kind == "progress" else saved_stage
             process.join(_KILL_GRACE_S)
             if process.is_alive():
                 self._kill(running)

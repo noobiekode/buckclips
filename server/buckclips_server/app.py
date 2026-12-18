@@ -187,6 +187,12 @@ class LiveRequest(BaseModel):
     no_chat: bool = False
     no_clips: bool = False
     max_height: int | None = Field(None, ge=144, le=4320)
+    language: str | None = Field(
+        None, max_length=12, description="Spoken language, e.g. hi (detection can miss it)."
+    )
+    facecam: str | None = Field(
+        None, max_length=60, description="The facecam as fractions x,y,w,h, or none."
+    )
 
 
 class RenderRequest(BaseModel):
@@ -1378,6 +1384,13 @@ def _router(state: ServerState) -> APIRouter:
             raise HTTPException(422, "Give a live URL, or choose OBS (not both).")
         if any(j.kind == "live" for j in state.store.list_jobs(20, None, owner, active_only=True)):
             raise HTTPException(409, "A live session is already running; stop it first.")
+        if body.facecam and body.facecam.strip().lower() not in ("none", "auto"):
+            from buckclips.layout.stage import parse_facecam_arg
+
+            try:
+                parse_facecam_arg(body.facecam)  # fractions only: the size isn't known yet
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
         return state.jobs.submit("live", body.model_dump(), None, owner).public()
 
     @r.get("/jobs")
