@@ -53,6 +53,7 @@ max_usd_per_run = 0.50
 | `range_padding_s` | `10.0` | `BUCKCLIPS_INGEST__RANGE_PADDING_S` | Padding around downloaded clip ranges. |
 | `from_s` | `0` | `BUCKCLIPS_INGEST__FROM_S` | Only clip the video from this second on (0 = from the start). |
 | `to_s` | `0` | `BUCKCLIPS_INGEST__TO_S` | Only clip the video up to this second (0 = the end). |
+| `ranged_part_max` | `0.015` | `BUCKCLIPS_INGEST__RANGED_PART_MAX` | A part up to this share of a long video is downloaded on its own; a bigger one comes with the whole low-res video. |
 | `cookies_from_browser` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER` | Browser to read cookies from (chrome, firefox, safari, …). |
 | `cookies_file` | *(unset)* | `BUCKCLIPS_INGEST__COOKIES_FILE` | Netscape-format cookies.txt file. |
 | `proxy` | *(unset)* | `BUCKCLIPS_INGEST__PROXY` | Proxy for downloads only (yt-dlp), e.g. http://user:pass@host:port. Set it as BUCKCLIPS_INGEST__PROXY so the credentials stay out of files. |
@@ -67,11 +68,11 @@ max_usd_per_run = 0.50
 | `vad` | `true` | `BUCKCLIPS_TRANSCRIBE__VAD` | Silence non-speech audio before Whisper (needs silero-vad on mlx). |
 | `language_min_prob` | `0.15` | `BUCKCLIPS_TRANSCRIBE__LANGUAGE_MIN_PROB` | Auto-detect: probability at which a non-English language counts as present in a sampled window. |
 | `language_min_windows` | `0.25` | `BUCKCLIPS_TRANSCRIBE__LANGUAGE_MIN_WINDOWS` | Auto-detect: share of sampled windows a non-English language must be present in to win over English. |
-| `retries` | `true` | `BUCKCLIPS_TRANSCRIBE__RETRIES` | Retry hard stretches at higher temperatures (a few more words, much slower on game noise); live clipping turns it off to keep up. |
+| `retries` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__RETRIES` | Retry hard stretches at higher temperatures (a few more words, much slower on game noise). "auto": on with a GPU or Apple Silicon, off on a CPU; live clipping always turns it off to keep up. |
 | `mlx_model` | `"mlx-community/whisper-large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__MLX_MODEL` | Hugging Face repo of the MLX Whisper model. |
 | `faster_whisper_model` | `"large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_MODEL` | faster-whisper model size or path. |
 | `faster_whisper_device` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_DEVICE` | "auto", "cuda" or "cpu". |
-| `faster_whisper_compute_type` | `"default"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_COMPUTE_TYPE` | "default", "float16", "int8", … |
+| `faster_whisper_compute_type` | `"auto"` | `BUCKCLIPS_TRANSCRIBE__FASTER_WHISPER_COMPUTE_TYPE` | "auto" (the fastest the hardware supports: int8 on a CPU), "float16", "int8", "default", … |
 | `api_model` | `"groq/whisper-large-v3-turbo"` | `BUCKCLIPS_TRANSCRIBE__API_MODEL` | LiteLLM transcription model for the api backend. |
 
 ## `[signals]`

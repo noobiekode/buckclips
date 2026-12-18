@@ -14,7 +14,10 @@ Every stage after ingest reads the analysis audio, the proxy, the transcript and
 
 - **Inside the project, the part is the video.** `ingest.from_s` / `ingest.to_s` (seconds of the original; 0 = start / end) are resolved in `ingest.probe` (`ingest/clip_range.py`). `SourceInfo` then describes just the part: `duration` is its length, chapters and "most replayed" are shifted into **project time** (0 = the part's start), `clip_range` keeps the part in source time and `full_duration` keeps the whole video's length. Every later stage works in project time unchanged.
 - **Only the edges convert:**
-  - `ingest.analysis` cuts the audio and proxy to the part for local files and short videos. For long videos (staged mode), the whole low-res audio and video are downloaded and the part is cut locally. (A first version downloaded only the part, but YouTube serves ranged downloads at about twice real time: a 15-minute part took 460 s, while the whole 106-minute episode's audio took 34 s. See the end-to-end test, 2026-12-18.)
+  - `ingest.analysis` cuts the audio and proxy to the part for local files and short videos. For long videos (staged mode), it depends on the part's size:
+    - A part up to `ingest.ranged_part_max` of the video (1.5 % by default) is downloaded on its own. FFmpeg cuts the audio and the proxy at the same requested times, so they share project time.
+    - A bigger part comes with the whole low-res audio and video, and the part is cut locally.
+    - Why: YouTube serves ranged downloads at about real time (a 3-minute part's audio and proxy in about 3 minutes; a 15-minute part took 460 s), while whole low-res files come at full speed but grow with the video and its bitrate: 48 s for a 106-minute podcast, 14 minutes for a 6-hour gameplay stream. 1.5 % picks the quicker way for both. (End-to-end test and Docker test, 2026-12-18.)
   - `ingest.chat` drops chat outside the part and shifts the rest.
   - Rendering reads the original at project time + `from_s`. For local files and full downloads, the range file's `offset` is `-from_s` (`MediaFiles.render_offset`). For staged downloads, clip ranges are requested in source time and aligned back to project time by audio, as before.
   - The app's "at" chip and the MCP tools show clip times in the original video's time. `edit_clip` takes them that way too.

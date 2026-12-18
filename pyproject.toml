@@ -55,7 +55,7 @@ plugins = ["pydantic.mypy"]
 # mlx, mlx_whisper, silero_vad and torch are installed on Apple Silicon only.
 module = [
     "yt_dlp.*", "litellm.*", "cv2.*", "mlx.*", "mlx_whisper.*", "faster_whisper.*",
-    "silero_vad.*", "torch.*",
+    "ctranslate2.*", "silero_vad.*", "torch.*",
 ]
 ignore_missing_imports = true
 
