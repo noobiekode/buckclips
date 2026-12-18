@@ -262,3 +262,35 @@ def test_a_part_of_a_long_video_downloads_whole_low_res_then_cuts(
     r, g, b = _mean_rgb(proxy, 1.0, width=pv.width, height=pv.height)
     assert g > r and g > b  # project time 0 is source time 20 s: green
     assert not list(ws.path("media").glob("*_src.*"))  # the downloads were cleaned up
+
+
+@needs_ffmpeg
+def test_a_small_part_of_a_long_video_is_downloaded_on_its_own(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """3 minutes of a 6-hour stream: the whole low-res video took 14 minutes."""
+    from buckclips.ingest import stages, ytdlp
+    from buckclips.pipeline import Workspace
+
+    video = _three_colours(tmp_path / "three.mp4")
+    asked: list[object] = []
+
+    def fake_download(url: str, settings: object, **kw: object) -> list[Path]:
+        asked.append(kw.get("ranges"))
+        out = Path(str(kw["out_template"]).replace("%(ext)s", "mp4"))
+        shutil.copyfile(video, out)  # stands in for the part yt-dlp cut
+        return [out]
+
+    monkeypatch.setattr(ytdlp, "download", fake_download)
+    settings = settings_with(tmp_path, from_s=600, to_s=660)
+    ws = Workspace.open_or_create(tmp_path / "staged", source="https://x.y/v")
+    source = cr.apply(_source(6 * 3600).model_copy(update={"chapters": [], "heatmap": []}),
+                      TimeRange(start=600, end=660))  # fmt: skip
+    write_model(ws.path("source.json"), source)
+    run_pipeline(ws, settings, [stages.ANALYSIS])
+
+    assert asked == [[(600, 660)], [(600, 660)]]  # audio and proxy, the part only
+    media = read_model(ws.path("media.json"), MediaFiles)
+    assert media.proxy == "media/proxy.mp4"  # already the part: used as is, not cut again
+    tools = find_tools()
+    assert probe_media(tools, ws.path(media.audio)).duration == pytest.approx(60, abs=0.1)

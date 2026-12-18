@@ -12,6 +12,7 @@ import logging
 import multiprocessing as mp
 import queue
 import shutil
+import time
 from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any
@@ -302,11 +303,62 @@ def download(
     }
     if merge_format:
         opts["merge_output_format"] = merge_format
+    ranges_list = list(ranges) if ranges else None
+    produced: list[str] = []
+    for attempt, wait_s in enumerate((*RETRY_WAITS_S, None)):
+        produced, error = _download_once(url, opts, ranges_list, progress, label)
+        if error is None:
+            break
+        if wait_s is None or not is_transient(error):
+            raise _friendly_error(RuntimeError(error))
+        # YouTube refuses a request now and then (HTTP 403 on a signed link that was
+        # fine a moment ago); a fresh process asks for new links.
+        log.warning("download failed (%s); retrying in %gs", error.splitlines()[0], wait_s)
+        if progress:
+            progress(None, f"{label}: the platform refused; retry {attempt + 1} of "
+                           f"{len(RETRY_WAITS_S)} in {wait_s:g}s")  # fmt: skip
+        time.sleep(wait_s)
+    files = [Path(f) for f in produced if Path(f).exists()]
+    if not files:
+        raise IngestError("yt-dlp reported success but produced no file.")
+    return files
+
+
+#: Waits before each retry of a download the platform refused.
+RETRY_WAITS_S: tuple[float, ...] = (5.0, 15.0)
+_TRANSIENT_MARKERS = (
+    "http error 403",
+    "http error 429",
+    "http error 5",
+    "unable to download video data",
+    "ffmpeg exited with code",
+    "timed out",
+    "connection reset",
+    "incomplete read",
+)
+
+
+def is_transient(message: str) -> bool:
+    """True for a download error that often goes away when asked again."""
+    lower = message.lower()
+    if "not a bot" in lower or "sign in" in lower or "private" in lower:
+        return False
+    return any(m in lower for m in _TRANSIENT_MARKERS)
+
+
+def _download_once(
+    url: str,
+    opts: dict[str, Any],
+    ranges: list[tuple[float, float]] | None,
+    progress: ProgressFn | None,
+    label: str,
+) -> tuple[list[str], str | None]:
+    """One download in a child process: ``(files produced, error message or None)``."""
     ctx = mp.get_context("spawn")  # fork is unsafe with threads (and with macOS frameworks)
     channel = ctx.Queue()
     proc = ctx.Process(
         target=_download_worker,
-        args=(url, opts, list(ranges) if ranges else None, channel),
+        args=(url, opts, ranges, channel),
         daemon=True,
     )
     proc.start()
@@ -339,12 +391,7 @@ def download(
             proc.kill()
         raise
     proc.join(10)
-    if error is not None:
-        raise _friendly_error(RuntimeError(error))
-    files = [Path(f) for f in result or [] if Path(f).exists()]
-    if not files:
-        raise IngestError("yt-dlp reported success but produced no file.")
-    return files
+    return result or [], error
 
 
 def download_live_chat(url: str, settings: Settings, out_template: Path) -> Path | None:

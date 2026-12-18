@@ -221,3 +221,52 @@ def test_the_bot_check_hint_only_suggests_deno_when_no_runtime(
     assert "Deno" not in with_runtime and with_runtime.startswith("Let buckclips use")
     monkeypatch.setattr(ytdlp, "js_runtimes", lambda: {})
     assert (ytdlp._friendly_error(err).hint or "").startswith("Install Deno")
+
+
+def test_a_refused_download_is_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """YouTube refused two downloads (HTTP 403) in the Docker test; a fresh ask worked."""
+    out = tmp_path / "a.m4a"
+    out.write_bytes(b"x")
+    replies = iter([
+        ([], "ERROR: unable to download video data: HTTP Error 403: Forbidden"),
+        ([], "ERROR: ffmpeg exited with code 8"),
+        ([str(out)], None),
+    ])  # fmt: skip
+    monkeypatch.setattr(ytdlp, "_download_once", lambda *a, **k: next(replies))
+    monkeypatch.setattr("buckclips.ingest.ytdlp.time.sleep", lambda s: None)
+    settings = load_settings(user_config=tmp_path / "x", environ={}, load_dotenv_file=False)
+    files = ytdlp.download("https://x.y/v", settings, format_spec="ba",
+                           out_template=tmp_path / "a.%(ext)s")  # fmt: skip
+    assert files == [out]
+
+
+def test_a_lasting_refusal_is_not_retried(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def once(*a: object, **k: object) -> tuple[list[str], str | None]:
+        calls.append(1)
+        return [], "ERROR: [youtube] Sign in to confirm you're not a bot"
+
+    monkeypatch.setattr(ytdlp, "_download_once", once)
+    monkeypatch.setattr("buckclips.ingest.ytdlp.time.sleep", lambda s: None)
+    settings = load_settings(user_config=tmp_path / "x", environ={}, load_dotenv_file=False)
+    with pytest.raises(IngestError, match="not a bot"):
+        ytdlp.download("https://x.y/v", settings, format_spec="ba",
+                       out_template=tmp_path / "a.%(ext)s")  # fmt: skip
+    assert len(calls) == 1
+
+
+def test_retries_stop_after_the_last_wait(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[int] = []
+
+    def once(*a: object, **k: object) -> tuple[list[str], str | None]:
+        calls.append(1)
+        return [], "ERROR: HTTP Error 403: Forbidden"
+
+    monkeypatch.setattr(ytdlp, "_download_once", once)
+    monkeypatch.setattr("buckclips.ingest.ytdlp.time.sleep", lambda s: None)
+    settings = load_settings(user_config=tmp_path / "x", environ={}, load_dotenv_file=False)
+    with pytest.raises(IngestError):
+        ytdlp.download("https://x.y/v", settings, format_spec="ba",
+                       out_template=tmp_path / "a.%(ext)s")  # fmt: skip
+    assert len(calls) == len(ytdlp.RETRY_WAITS_S) + 1

@@ -61,6 +61,12 @@ class IngestSettings(_Section):
         ge=0, description="Only clip the video from this second on (0 = from the start)."
     )
     to_s: float = Field(ge=0, description="Only clip the video up to this second (0 = the end).")
+    ranged_part_max: float = Field(
+        ge=0,
+        le=1,
+        description="A part up to this share of a long video is downloaded on its own; a "
+        "bigger one comes with the whole low-res video.",
+    )
     cookies_from_browser: str | None = Field(
         None, description="Browser to read cookies from (chrome, firefox, safari, …)."
     )
@@ -96,14 +102,18 @@ class TranscribeSettings(_Section):
         description="Auto-detect: share of sampled windows a non-English language must be "
         "present in to win over English.",
     )
-    retries: bool = Field(
+    retries: bool | Literal["auto"] = Field(
         description="Retry hard stretches at higher temperatures (a few more words, much "
-        "slower on game noise); live clipping turns it off to keep up."
+        'slower on game noise). "auto": on with a GPU or Apple Silicon, off on a CPU; live '
+        "clipping always turns it off to keep up."
     )
     mlx_model: str = Field(description="Hugging Face repo of the MLX Whisper model.")
     faster_whisper_model: str = Field(description="faster-whisper model size or path.")
     faster_whisper_device: str = Field(description='"auto", "cuda" or "cpu".')
-    faster_whisper_compute_type: str = Field(description='"default", "float16", "int8", …')
+    faster_whisper_compute_type: str = Field(
+        description='"auto" (the fastest the hardware supports: int8 on a CPU), "float16", '
+        '"int8", "default", …'
+    )
     api_model: str = Field(description="LiteLLM transcription model for the api backend.")
 
     def forced_language(self) -> str | None:

@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Fixed
+Found by testing `docker compose up` on a fresh clone of v0.1.0.
+- **Clips at the end of a part failed to render.** A clip's end is padded 0.3 s after its last word; when someone was still talking where `--to` ends, that ran past the end of the media and the render stopped with "outside the media available". Every clip is now kept inside the video or part (`detect/candidates.within`).
+- **CPU transcription is about 10× faster.** faster-whisper on a CPU (Docker, and PCs without an NVIDIA card) ran the model in float32 and retried hard stretches at higher temperatures: 3 minutes of game audio took 21 minutes. `transcribe.faster_whisper_compute_type` now defaults to `"auto"` (int8 on a CPU) and `transcribe.retries` to `"auto"` (off on a CPU, on with a GPU or Apple Silicon): the same audio takes 2 minutes, with the same words found.
+- **A short part of a long video no longer downloads the whole video.** Clipping 3 minutes of a 6-hour stream fetched about 2.5 GB of low-res video (14 minutes). A part up to 1.5 % of the video (`ingest.ranged_part_max`) is now downloaded on its own: 3 minutes instead of 14. Bigger parts still come with the whole low-res video, which is faster for them (ADR 0039).
+- **Downloads the platform refuses are retried.** YouTube sometimes answers HTTP 403 for a moment (or FFmpeg stops mid-fetch); the run failed. Downloads now retry twice, after 5 s and 15 s, with fresh links. Bot checks, private videos and sign-in errors fail at once as before.
+- `buckclips doctor` in Docker no longer suggests saving keys in Settings, which a container can't do; it points to `.env`.
+
 ## [0.1.0] - 2026-12-18
 
 The first public release. Measured speed and cost: [docs/benchmarks.md](docs/benchmarks.md).

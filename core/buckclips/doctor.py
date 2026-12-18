@@ -265,15 +265,23 @@ def check_api_keys(settings: Settings, environ: dict[str, str] | None = None) ->
         elif env.get(var):
             results.append(Check(label, CheckStatus.OK, f"{var} is set"))
         else:
+            from buckclips.apikeys import keychain_available
+
+            where = (
+                f"Add {var} in the web app (Settings → API keys) or to .env"
+                if keychain_available()
+                # Docker or a headless server: the web app can't save keys there.
+                else f"Add {var} to .env (with Docker: next to docker-compose.yml, then "
+                "`docker compose up -d` again)"
+            )
             results.append(
                 Check(
                     label,
                     CheckStatus.WARN,
                     f"{var} is not set (needed for role '{role}': {model})",
-                    f"Add {var} in the web app (Settings → API keys) or to .env, or "
-                    "use a free model on this computer (Settings → Free local AI, "
-                    "docs/providers.md). Clips are still found from signals alone "
-                    "without an LLM.",
+                    f"{where}, or use a free model on this computer (Settings → Free "
+                    "local AI, docs/providers.md). Clips are still found from signals "
+                    "alone without an LLM.",
                 )
             )
     return results
