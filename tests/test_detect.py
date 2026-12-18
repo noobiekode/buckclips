@@ -238,3 +238,20 @@ def test_gated_signal_baseline_ignores_filler() -> None:
     assert abs(np.percentile(second, 95) - np.percentile(first, 95)) < 0.5
     assert np.percentile(naive[6_000:][mask[6_000:]], 95) > np.percentile(second, 95) + 0.5
     assert (fixed[~mask] == 0).all()
+
+
+def test_a_still_talking_head_is_not_a_static_screen(cfg: DetectSettings) -> None:
+    # A podcast on a dark set: nothing moves (static everywhere), someone talks
+    # from 60 s to 120 s, then silence (a real BRB stretch).
+    n = 400  # 200 s at 0.5 s bins
+    loud = _noise(n, 3, 0.3)
+    static = _series("video.static", np.ones(n), penalty=True)
+    voice = _series("audio.voice", _noise(n, 4, 0.3), active=[(60.0, 120.0)])
+    f = fuse({"audio.loudness": _series("audio.loudness", loud), "video.static": static,
+              "audio.voice": voice}, cfg, n, HOP)  # fmt: skip
+    assert f.static is not None
+    talking, silent = f.static[int(70 / HOP) : int(110 / HOP)], f.static[int(150 / HOP) :]
+    assert float(np.max(talking)) == 0  # speech lifts the penalty
+    assert float(np.min(silent)) == 1  # a still frame with no one talking is still static
+    # A few seconds around speech count too (pauses between sentences).
+    assert f.static[int(62 / HOP)] == 0 and f.static[int(123 / HOP)] == 0

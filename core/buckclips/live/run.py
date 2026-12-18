@@ -44,6 +44,8 @@ class LiveOptions:
     chat: str | None = None  # chat URL to follow (OBS mode, or to override)
     no_chat: bool = False
     no_clips: bool = False
+    #: The facecam as fractions ("0.75,0,0.25,0.3") or "none"; None = detect it.
+    facecam: str | None = None
 
 
 class LiveRun:
@@ -106,6 +108,7 @@ class LiveRun:
                 self.tools,
                 on_clip=self.on_clip,
                 warn=lambda m: self.say("warning", f"clips: {m}"),
+                facecam=opts.facecam,
             )
             self._threads["clips"] = threading.Thread(
                 target=self.clipper.run, args=(self._done, self._abort), name="live-clips",

@@ -69,6 +69,12 @@ function Project() {
   useEffect(() => {
     if (feed.stages.render?.status === "done" || feed.stages.package?.status === "done") reload();
   }, [feed.stages.render?.status, feed.stages.package?.status, reload]);
+  // Each finished step refreshes the details (the Steps list was loaded once and went
+  // stale while the job ran).
+  const stepsDone = Object.values(feed.stages).filter((st) => st.status === "done" || st.status === "skipped").length;
+  useEffect(() => {
+    if (stepsDone > 0) reload();
+  }, [stepsDone, reload]);
 
   if (!id) return <div className="notice bad">No project given.</div>;
   if (error && !data) return <div className="notice bad">{error}</div>;

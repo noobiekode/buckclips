@@ -96,6 +96,10 @@ class TranscribeSettings(_Section):
         description="Auto-detect: share of sampled windows a non-English language must be "
         "present in to win over English.",
     )
+    retries: bool = Field(
+        description="Retry hard stretches at higher temperatures (a few more words, much "
+        "slower on game noise); live clipping turns it off to keep up."
+    )
     mlx_model: str = Field(description="Hugging Face repo of the MLX Whisper model.")
     faster_whisper_model: str = Field(description="faster-whisper model size or path.")
     faster_whisper_device: str = Field(description='"auto", "cuda" or "cpu".')

@@ -820,20 +820,27 @@ function AlertRow({ c, enabled, onSaved, onToast }: { c: AlertChannel; enabled: 
   const fromEnv = c.fields.some((f) => f.source === "environment");
   const dirty = Object.values(values).some((v) => v.trim());
 
-  async function run(kind: "save" | "test" | "remove") {
-    setBusy(kind);
+  async function run(kind: "save" | "test" | "save-test" | "remove") {
+    setBusy(kind === "save-test" ? "test" : kind);
     try {
-      if (kind === "save") {
+      if (kind === "save" || kind === "save-test") {
         const sent = Object.fromEntries(Object.entries(values).filter(([, v]) => v.trim()));
         onSaved(await api.saveAlert(c.id, sent));
         setValues({});
-        onToast(`${c.name} alerts saved`);
-      } else if (kind === "remove") {
+        if (kind === "save") {
+          onToast(`${c.name} alerts saved`);
+          return;
+        }
+      }
+      if (kind === "remove") {
         onSaved(await api.deleteAlert(c.id));
         onToast(`${c.name} alerts removed`);
       } else {
         const r = await api.testAlert(c.id);
-        onToast(r.ok ? `Test sent to ${c.name}: check it arrived` : `${c.name}: ${r.error}`, !r.ok);
+        onToast(
+          r.ok ? `${kind === "save-test" ? "Saved, and test" : "Test"} sent to ${c.name}: check it arrived` : `${c.name}: ${r.error}`,
+          !r.ok,
+        );
       }
     } catch (e) {
       onToast(e instanceof Error ? e.message : String(e), true);
@@ -878,8 +885,14 @@ function AlertRow({ c, enabled, onSaved, onToast }: { c: AlertChannel; enabled: 
             Remove
           </button>
         )}
-        <button className="btn small" disabled={!c.set || !!busy} onClick={() => run("test")}>
-          {busy === "test" ? "Sending…" : "Send test"}
+        {/* Before a channel is saved, the test saves it first (the button was disabled with no hint why). */}
+        <button
+          className="btn small"
+          disabled={(!c.set && !(enabled && dirty)) || !!busy}
+          title={!c.set && !dirty ? "Fill in the fields first" : undefined}
+          onClick={() => run(c.set && !dirty ? "test" : "save-test")}
+        >
+          {busy === "test" ? "Sending…" : c.set && !dirty ? "Send test" : "Save & send test"}
         </button>
         <button className="btn primary small" disabled={!enabled || !dirty || !!busy} onClick={() => run("save")}>
           {busy === "save" ? "Saving…" : "Save"}

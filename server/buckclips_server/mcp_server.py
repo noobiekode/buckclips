@@ -299,7 +299,14 @@ def build_mcp(config_path: Path | None = None, clipper: Clipper | None = None) -
                         caption_style=caption_style,
                         crop_follow=follow if follow != "split" else None,
                         layout={"speaker": "crop", "split": "split"}.get(follow or ""))  # fmt: skip
-        apply_edit(plan, edit, load_settings(clipper.config_path))
+        from fastapi import HTTPException
+
+        try:
+            apply_edit(plan, edit, load_settings(clipper.config_path))
+        except HTTPException as exc:
+            # The agent sees the reason ("Two people aren't on screen…"), not a bare
+            # "Error executing tool".
+            raise ValueError(str(exc.detail)) from exc
         job = clipper.jobs.submit("render", {}, project, LOCAL_OWNER)
         if not wait:
             return {"job": job.id, "status": job.status}

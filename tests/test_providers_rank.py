@@ -307,6 +307,24 @@ def test_rank_stage_with_llm_and_vision(
     assert {c["model"] for c in calls} >= {settings.models.bulk, settings.models.rank}
 
 
+def test_a_vision_tile_past_the_grid_is_ignored(
+    ranked_ws: Workspace, settings: Settings, keys: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fake(**kw: Any) -> Any:
+        user = kw["messages"][1]["content"]
+        text = user if isinstance(user, str) else user[0]["text"]
+        if "grid of 8 frames" in text:
+            # Small local models sometimes count past the grid (seen with gemma3:4b).
+            return _response(json.dumps({"scene": "gameplay_action", "notable": "yes",
+                                         "action_starts_at_tile": 12}))  # fmt: skip
+        return _fake_llm(**kw)
+
+    _stub(monkeypatch, fake)
+    run_pipeline(ranked_ws, settings, [DETECT_RANK])
+    sel = read_model(ranked_ws.path("selection.json"), Selection)
+    assert sel.vision_used and len(sel.short) == 2
+
+
 def test_rank_stage_without_key_falls_back_to_signals(
     ranked_ws: Workspace, settings: Settings, monkeypatch: pytest.MonkeyPatch
 ) -> None:

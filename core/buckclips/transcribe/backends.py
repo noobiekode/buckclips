@@ -40,6 +40,10 @@ class BackendUnavailableError(RuntimeError):
         self.hint = hint
 
 
+#: Whisper's usual retry temperatures for a badly decoded stretch.
+TEMPERATURES = (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)
+
+
 @dataclass
 class ChunkResult:
     language: str | None
@@ -114,6 +118,7 @@ class MlxWhisperBackend:
         # progress display; the first-run download is reported by our stage instead.
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
         self.model = settings.mlx_model
+        self.temperature = TEMPERATURES if settings.retries else (0.0,)
 
     def needs_download(self) -> bool:
         """True when the model must be downloaded first (first run, ~1.6 GB for turbo)."""
@@ -141,6 +146,7 @@ class MlxWhisperBackend:
             # Skip phantom words inside long silences (requires word timestamps).
             hallucination_silence_threshold=2.0,
             compression_ratio_threshold=whisper_compression_threshold(language),
+            temperature=self.temperature,
             verbose=None,
         )
         return ChunkResult(result.get("language"), _segments_from_dicts(result["segments"]))
@@ -178,6 +184,7 @@ class FasterWhisperBackend:
         from faster_whisper import WhisperModel
 
         self.model = settings.faster_whisper_model
+        self.temperature = list(TEMPERATURES) if settings.retries else [0.0]
         self._model = WhisperModel(
             self.model,
             device=settings.faster_whisper_device,
@@ -192,6 +199,7 @@ class FasterWhisperBackend:
             vad_filter=True,  # Silero VAD: skips game-audio-only stretches
             condition_on_previous_text=False,
             compression_ratio_threshold=whisper_compression_threshold(language),
+            temperature=self.temperature,
             beam_size=5,
         )
         raw = [

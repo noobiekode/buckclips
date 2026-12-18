@@ -244,3 +244,20 @@ def test_a_draft_finished_after_its_window_is_still_settled(
     clipper._add(draft("d003", 70.0, 110.0))  # not inside a reviewed window yet
     saved = {c.id: c.status for c in read_model(ws.path(CLIPS_JSON), LiveClips).clips}
     assert saved == {"d001": "confirmed", "d002": "dropped", "d003": "ready"}
+
+
+def test_a_facecam_set_by_the_user_is_used_from_the_first_window(
+    tmp_path: Path, settings: Settings
+) -> None:
+    from buckclips.models import Box
+
+    ws = Workspace.open_or_create(tmp_path / "s", source="obs")
+    tools = find_tools()
+    cam = LiveClipper(ws, settings, tools, facecam="0.75,0,0.25,0.3")
+    assert cam._facecam == Box(x=0.75, y=0.0, w=0.25, h=0.3) and cam._facecam_known
+    off = LiveClipper(ws, settings, tools, facecam="none")
+    assert off._facecam is None and off._facecam_known  # never look for one
+    auto = LiveClipper(ws, settings, tools)
+    assert auto._facecam is None and not auto._facecam_known  # detect it in a window
+    with pytest.raises(ValueError):
+        LiveClipper(ws, settings, tools, facecam="1440,0,480,270")  # pixels: size unknown

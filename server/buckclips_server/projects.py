@@ -16,6 +16,7 @@ from pydantic import ValidationError
 
 from buckclips.detect.breakdown import breakdown
 from buckclips.models import (
+    ChatLog,
     ClipPackage,
     EditPlan,
     FacecamInfo,
@@ -62,11 +63,20 @@ def is_live(ws: Workspace) -> bool:
     return ws.path("live/session.json").exists()
 
 
+def _chat_available(ws: Workspace) -> bool:
+    chat = _read(ws, "chat.json", ChatLog)
+    return bool(chat and chat.available)
+
+
 def overall_status(manifest: Manifest, live: LiveSession | None = None) -> str:
     """One word for a project: running, failed, done, partial or new."""
     if live is not None and live.status in ("starting", "recording", "reconnecting"):
         return "live"
     statuses = [r.status.value for r in manifest.stages.values()]
+    if live is not None and not statuses and live.status in ("ended", "stopped", "failed"):
+        # A live project has no stages of its own (its windows do): its status is
+        # the session's. Without this an ended session showed as "Queued".
+        return "failed" if live.status == "failed" else "done"
     if "running" in statuses:
         return "running"
     if "failed" in statuses:
@@ -394,7 +404,8 @@ def detail(ws: Workspace) -> dict[str, Any] | None:
             "full_duration": source.full_duration,
             "clip_range": source.clip_range.model_dump() if source.clip_range else None,
             "chapters": len(source.chapters),
-            "has_chat": source.has_live_chat or ws.path("chat.json").exists(),
+            # chat.json is always written (available false when there's no chat).
+            "has_chat": source.has_live_chat or _chat_available(ws),
             "download_mode": source.download_mode,
         }
     if cam is not None:

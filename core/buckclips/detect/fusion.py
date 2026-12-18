@@ -15,7 +15,8 @@ The maths, in order (all per 0.5 s bin):
 5. **Agreement bonus**: if ≥2 independent signals are strong (s > 0.5) at once,
    multiply by ``1 + β·(count−1)``. Real highlights move several signals; a loud
    ad or a dog barking moves one.
-6. **Static penalty**: multiply by ``1 − w·static`` (menus, BRB, loading).
+6. **Static penalty**: multiply by ``1 − w·static`` (menus, BRB, loading), except
+   where someone is talking (a still talking head is not a BRB screen).
 7. **Gaussian smoothing** (σ = 2 s) so peaks reflect moments, not single bins.
 """
 
@@ -33,6 +34,9 @@ FloatArray = npt.NDArray[np.float64]
 
 CHAT_SIGNALS = ("chat.velocity", "chat.hype")
 STATIC_SIGNAL = "video.static"
+VOICE_SIGNAL = "audio.voice"
+# Speech this close to a still frame still counts: pauses between sentences.
+_SPEECH_SLACK_S = 5.0
 _MAD_SCALE = 1.4826  # makes MAD comparable to a standard deviation for normal data
 # A gated signal's local baseline needs this many active bins in its window (20 bins
 # = 10 s of speech at the default hop); sparser windows borrow from their neighbours.
@@ -102,6 +106,27 @@ def robust_z(
     if mask is not None:
         result = np.where(mask, result, 0.0)
     return result
+
+
+def speech_lifts_static(
+    static: FloatArray, voice: SignalSeries | None, n_bins: int, hop_s: float
+) -> FloatArray:
+    """The static-screen penalty with talking stretches taken out.
+
+    A still frame while someone talks is a talking head (a podcast, a "just
+    chatting" camera), not a menu or a BRB screen. Without this, a podcast on a
+    dark set counted as static for most of its length: it got no long cuts and its
+    shorts were scored down.
+    """
+    if voice is None or not voice.available:
+        return static
+    speech = active_mask(voice, n_bins)
+    if speech is None or not speech.any():
+        return static
+    k = max(1, round(_SPEECH_SLACK_S / hop_s))
+    near = np.convolve(speech.astype(np.float64), np.ones(2 * k + 1), mode="same") > 0
+    out: FloatArray = np.where(near[: static.size], 0.0, static)
+    return out
 
 
 def active_mask(s: SignalSeries, n_bins: int) -> npt.NDArray[np.bool_] | None:
@@ -241,7 +266,8 @@ def fuse(series: dict[str, SignalSeries], cfg: DetectSettings, n_bins: int, hop_
     score = excite * agree
     static = series.get(STATIC_SIGNAL)
     if static is not None and static.available and cfg.static_penalty > 0:
-        result.static = as_array(static)
+        result.static = speech_lifts_static(as_array(static), series.get(VOICE_SIGNAL),
+                                            n_bins, hop_s)  # fmt: skip
         score = score * (1 - cfg.static_penalty * np.clip(result.static, 0, 1))
     result.unsmoothed = score
     result.fused = gaussian_smooth(score, cfg.smooth_sigma_s / hop_s)
