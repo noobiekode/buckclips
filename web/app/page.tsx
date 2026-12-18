@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { api, CAPTION_STYLES, PRESET_LABELS, RunOptions, uploadFile } from "@/lib/api";
+import { api, CAPTION_STYLES, LANGUAGES, PRESET_LABELS, RunOptions, uploadFile } from "@/lib/api";
 import { CaptionStyles } from "@/components/CaptionStyles";
 import { SafeZoneId, SafeZonePicker } from "@/components/SafeZones";
 import { useJobs, useLoad } from "@/lib/hooks";
@@ -21,17 +21,6 @@ const LENGTHS: { id: Length; label: string; hint: string }[] = [
   { id: "long", label: "Long", hint: "45–90 s" },
 ];
 
-const LANGUAGES: [string, string][] = [
-  ["", "Detect automatically"],
-  ["en", "English"],
-  ["hi", "Hindi / Hinglish"],
-  ["es", "Spanish"],
-  ["pt", "Portuguese"],
-  ["de", "German"],
-  ["fr", "French"],
-  ["ja", "Japanese"],
-  ["ko", "Korean"],
-];
 
 /** The moments each stream type is tuned to catch, in one line. */
 const KIND_HINTS: Record<string, string> = {
@@ -333,7 +322,7 @@ export default function Create() {
                 <>
                   <h4>Part of the video</h4>
                   <p className="sub">
-                    Only clip this part of a long stream. Only it is downloaded and analysed, so it is faster and the AI costs less. Times
+                    Only clip this part of a long stream. Only it is transcribed and analysed, so it is faster and the AI costs less. Times
                     like 1:20:00, 80:00 or 1h20m.
                   </p>
                   <div className="row nowrap part-times">

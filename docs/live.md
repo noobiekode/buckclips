@@ -8,6 +8,8 @@
 uv run buckclips live https://www.twitch.tv/<channel>
 uv run buckclips live "https://www.youtube.com/watch?v=<live-video-id>"
 uv run buckclips live https://www.twitch.tv/<channel> --minutes 10   # stop after 10 minutes
+uv run buckclips live <url> --language hi             # pin the spoken language
+uv run buckclips live <url> --facecam 0,0.62,0.27,0.38   # the cam, as fractions (or none)
 ```
 
 Press **Ctrl+C** to stop; the current segment is finished first. The status line shows recorded time, segments, disk use and reconnects.
@@ -113,3 +115,7 @@ If the connection drops, buckclips finds the stream again (live URLs expire, so 
 ## Rights
 
 Record and clip only streams you own or have permission to use. Everything stays on your computer.
+
+## Keeping up with the stream
+
+Each window is transcribed without Whisper's temperature retries (`transcribe.retries`). On game noise the retries made a 5-minute window take 382 s instead of 81 s, and clipping fell behind the stream. Regular videos keep them on.

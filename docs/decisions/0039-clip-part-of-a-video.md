@@ -1,4 +1,4 @@
-# 0039. Clip part of a video: only that part is downloaded and analysed
+# 0039. Clip part of a video: only that part is analysed
 
 - Status: accepted
 - Date: 2026-12-17
@@ -14,7 +14,7 @@ Every stage after ingest reads the analysis audio, the proxy, the transcript and
 
 - **Inside the project, the part is the video.** `ingest.from_s` / `ingest.to_s` (seconds of the original; 0 = start / end) are resolved in `ingest.probe` (`ingest/clip_range.py`). `SourceInfo` then describes just the part: `duration` is its length, chapters and "most replayed" are shifted into **project time** (0 = the part's start), `clip_range` keeps the part in source time and `full_duration` keeps the whole video's length. Every later stage works in project time unchanged.
 - **Only the edges convert:**
-  - `ingest.analysis` cuts the audio and proxy to the part for local files and short videos. For long videos (staged mode), only that part of the audio and of the low-res video is downloaded, with FFmpeg cutting both at the same requested times.
+  - `ingest.analysis` cuts the audio and proxy to the part for local files and short videos. For long videos (staged mode), the whole low-res audio and video are downloaded and the part is cut locally. (A first version downloaded only the part, but YouTube serves ranged downloads at about twice real time: a 15-minute part took 460 s, while the whole 106-minute episode's audio took 34 s. See the end-to-end test, 2026-12-18.)
   - `ingest.chat` drops chat outside the part and shifts the rest.
   - Rendering reads the original at project time + `from_s`. For local files and full downloads, the range file's `offset` is `-from_s` (`MediaFiles.render_offset`). For staged downloads, clip ranges are requested in source time and aligned back to project time by audio, as before.
   - The app's "at" chip and the MCP tools show clip times in the original video's time. `edit_clip` takes them that way too.
@@ -25,6 +25,6 @@ Every stage after ingest reads the analysis audio, the proxy, the transcript and
 ## Consequences
 
 - A 45-minute part of a 6-hour stream costs about what a 45-minute video does, in time, disk and AI.
-- Tested on a 106-minute YouTube podcast clipped to 20:00–23:00. 19 MB of analysis media was fetched, and camera cuts in the proxy matched the audio-aligned full-quality ranges within 0.03 s. Ranged downloads requested at 20:03 and 20:37.5 landed exactly there.
+- Tested on a 106-minute YouTube podcast clipped to 20:00–23:00: camera cuts in the proxy matched the audio-aligned full-quality ranges within 0.03 s, and ranged downloads requested at 20:03 and 20:37.5 landed exactly there.
 - Changing the part makes a new project, so the earlier part's download and transcript aren't reused for the new part.
 - Live clipping and Autopilot don't take a part: they always cover what's new.

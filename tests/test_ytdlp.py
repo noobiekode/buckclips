@@ -208,3 +208,16 @@ def test_proxy_is_used_for_downloads_only_and_kept_secret(
     assert base_options(settings)["proxy"] == url
     monkeypatch.setenv("BUCKCLIPS_INGEST__PROXY", url)
     assert "hunter2" not in redact(f"failed via {url}")
+
+
+def test_the_bot_check_hint_only_suggests_deno_when_no_runtime(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from buckclips.ingest import ytdlp
+
+    err = RuntimeError("ERROR: Sign in to confirm you're not a bot")
+    monkeypatch.setattr(ytdlp, "js_runtimes", lambda: {"deno": {"path": "/x/deno"}})
+    with_runtime = ytdlp._friendly_error(err).hint or ""
+    assert "Deno" not in with_runtime and with_runtime.startswith("Let buckclips use")
+    monkeypatch.setattr(ytdlp, "js_runtimes", lambda: {})
+    assert (ytdlp._friendly_error(err).hint or "").startswith("Install Deno")

@@ -233,6 +233,8 @@ def _live(
     overrides: dict[str, Any] = {}
     if params.get("max_height"):
         overrides["ingest"] = {"max_height": params["max_height"]}
+    if params.get("language"):
+        overrides["transcribe"] = {"language": str(params["language"]).strip().lower()}
     settings = _settings(config_path, workspace_root, overrides)
     tools = find_tools(settings.paths.ffmpeg, settings.paths.ffprobe)
     last_status = [0.0]
@@ -256,6 +258,7 @@ def _live(
         chat=params.get("chat") or None,
         no_chat=bool(params.get("no_chat")),
         no_clips=bool(params.get("no_clips")),
+        facecam=params.get("facecam") or None,
     )
     run = LiveRun(
         settings, tools, options, on_status=on_status, on_clip=on_clip, on_message=on_message
