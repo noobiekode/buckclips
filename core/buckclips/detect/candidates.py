@@ -15,6 +15,24 @@ from buckclips.models.candidates import Candidate, ClipKind, SignalContribution,
 from buckclips.models.signals import SignalEvent
 
 
+def within(cands: list[Candidate], duration: float) -> list[Candidate]:
+    """``cands`` kept inside ``[0, duration]``, dropping any left with nothing in it.
+
+    Boundaries are padded after the last word (to let it ring out), which can reach past
+    the end of the video or of the part being clipped; the render then has no media
+    for it and fails.
+    """
+    out = []
+    for c in cands:
+        start, end = max(0.0, c.start), min(c.end, duration)
+        if end - start <= 0:
+            continue
+        if (start, end) != (c.start, c.end):
+            c = c.model_copy(update={"start": round(start, 3), "end": round(end, 3)})
+        out.append(c)
+    return out
+
+
 def auto_short_count(duration_s: float) -> int:
     """Default number of shorts: about one per 10 minutes, between 4 and 15.
 

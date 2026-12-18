@@ -255,3 +255,18 @@ def test_a_still_talking_head_is_not_a_static_screen(cfg: DetectSettings) -> Non
     assert float(np.min(silent)) == 1  # a still frame with no one talking is still static
     # A few seconds around speech count too (pauses between sentences).
     assert f.static[int(62 / HOP)] == 0 and f.static[int(123 / HOP)] == 0
+
+
+def test_clips_are_kept_inside_the_media() -> None:
+    """The last word's 0.3 s tail ran past the end of a --to part; the render failed."""
+    from buckclips.detect.candidates import within
+    from buckclips.models.candidates import Candidate, ClipKind, WhyRecord
+
+    def cand(cid: str, start: float, end: float) -> Candidate:
+        return Candidate(id=cid, kind=ClipKind.SHORT, start=start, end=end, peak=start,
+                         signal_score=0.5, score=0.5,
+                         why=WhyRecord(peak_time=start, fused_at_peak=0.5,
+                                       agreeing_signals=[]))  # fmt: skip
+
+    kept = within([cand("a", 157.8, 180.28), cand("b", 10, 20), cand("c", 180.1, 181)], 180.0)
+    assert [(c.id, c.start, c.end) for c in kept] == [("a", 157.8, 180.0), ("b", 10, 20)]

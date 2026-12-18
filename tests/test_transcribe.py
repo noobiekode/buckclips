@@ -249,3 +249,35 @@ def test_speech_regions_are_packed_into_whisper_windows() -> None:
     # 10-12 and 25-27 are 13 s apart (not merged as speech) but fit one 30 s window.
     assert [(r.start, r.end) for r in regions] == [(9, 28), (99, 105), (199, 202)]
     assert speech_regions([SpeechSpan(5, 6)], total_s=600) == []  # 1 s: skipped
+
+
+@pytest.mark.parametrize(("device", "retries", "expected"), [
+    ("cpu", "auto", [0.0]),  # 3 minutes of game audio: 311 s with retries, 118 s without
+    ("cuda", "auto", list(backends_mod.TEMPERATURES)),
+    ("cpu", True, list(backends_mod.TEMPERATURES)),
+    ("cuda", False, [0.0]),
+])  # fmt: skip
+def test_faster_whisper_skips_retries_on_a_cpu_by_default(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, device: str, retries: object,
+    expected: list[float],
+) -> None:  # fmt: skip
+    import importlib.machinery
+    import types
+
+    made: dict[str, object] = {}
+
+    class FakeModel:
+        def __init__(self, model: str, *, device: str, compute_type: str) -> None:
+            made.update(device=device, compute_type=compute_type)
+
+    fake = types.ModuleType("faster_whisper")
+    fake.__spec__ = importlib.machinery.ModuleSpec("faster_whisper", None)
+    fake.WhisperModel = FakeModel  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "faster_whisper", fake)
+    monkeypatch.setattr(backends_mod, "faster_whisper_device", lambda setting: device)
+    s = load_settings(user_config=tmp_path / "x", environ={}, load_dotenv_file=False)
+    s.transcribe.retries = retries  # type: ignore[assignment]
+    backend = backends_mod.FasterWhisperBackend(s.transcribe)
+    assert backend.temperature == expected
+    # "auto" lets CTranslate2 pick int8 on a CPU: 1280 s in float32, 311 s in int8.
+    assert made == {"device": device, "compute_type": "auto"}

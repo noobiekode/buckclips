@@ -58,10 +58,11 @@ def test_old_ytdlp_is_flagged(monkeypatch: pytest.MonkeyPatch) -> None:
     assert old.status is doctor.CheckStatus.WARN and "51 days old" in old.detail
 
 
-def test_missing_key_hint_offers_free_local_ai() -> None:
+def _missing_key_fix(monkeypatch: pytest.MonkeyPatch, keychain: bool) -> str:
     from buckclips.config import load_settings
     from buckclips.doctor import check_api_keys
 
+    monkeypatch.setattr("buckclips.apikeys.keychain_available", lambda: keychain)
     settings = load_settings(
         overrides={"models": {"bulk": "anthropic/claude-haiku-5-5"}},
         user_config=Path("/nonexistent"),
@@ -70,4 +71,16 @@ def test_missing_key_hint_offers_free_local_ai() -> None:
     )
     missing = [c for c in check_api_keys(settings, environ={}) if c.name == "API key (anthropic)"]
     assert missing and missing[0].fix is not None
-    assert "Settings → API keys" in missing[0].fix and "Free local AI" in missing[0].fix
+    return missing[0].fix
+
+
+def test_missing_key_hint_offers_free_local_ai(monkeypatch: pytest.MonkeyPatch) -> None:
+    fix = _missing_key_fix(monkeypatch, keychain=True)
+    assert "Settings → API keys" in fix and "Free local AI" in fix
+
+
+def test_missing_key_hint_without_a_keychain_points_at_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Docker: the web app can't save keys, so don't send people there.
+    fix = _missing_key_fix(monkeypatch, keychain=False)
+    assert "Settings → API keys" not in fix
+    assert ".env" in fix and "docker-compose.yml" in fix

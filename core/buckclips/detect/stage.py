@@ -14,6 +14,7 @@ from buckclips.detect.candidates import (
     short_candidates,
     wanted_counts,
     why_at,
+    within,
 )
 from buckclips.detect.find import Match, add_moments, moment_candidate, text_matches
 from buckclips.detect.fusion import Fusion, fuse
@@ -127,7 +128,8 @@ def _run(ctx: StageContext) -> None:
         static=None if fusion.static is None else [float(v) for v in fusion.static],
         fused=[round(float(v), 4) for v in fusion.fused],
     )
-    cands = Candidates.new(short=shorts, long=longs, notes=notes)
+    cands = Candidates.new(short=within(shorts, source.duration),
+                           long=within(longs, source.duration), notes=notes)  # fmt: skip
     write_model(ws.path(TIMELINE_JSON), timeline)
     write_model(ws.path(CANDIDATES_JSON), cands)
     write_text_atomic(

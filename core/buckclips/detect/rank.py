@@ -16,7 +16,7 @@ from typing import Any
 
 from buckclips.config import Settings
 from buckclips.detect import prompts
-from buckclips.detect.candidates import wanted_counts
+from buckclips.detect.candidates import wanted_counts, within
 from buckclips.detect.find import (
     FIND_WEIGHT,
     Match,
@@ -513,8 +513,9 @@ def _run(ctx: StageContext) -> None:
         shown = sum(match_of(c) >= 0.5 for c in pick(shorts, n_short))
         notes.append(f'looking for "{find}": {shown} of the shorts show it')
     selection = Selection.new(
-        short=pick(shorts, n_short),
-        long=pick(longs, n_long),
+        # The AI's trims end 0.3 s after a line, which may be past the end of the media.
+        short=within(pick(shorts, n_short), source.duration),
+        long=within(pick(longs, n_long), source.duration),
         llm_used=llm_used,
         vision_used=vision_used,
         partial_reason=partial,

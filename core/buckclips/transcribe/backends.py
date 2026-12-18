@@ -118,7 +118,8 @@ class MlxWhisperBackend:
         # progress display; the first-run download is reported by our stage instead.
         os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
         self.model = settings.mlx_model
-        self.temperature = TEMPERATURES if settings.retries else (0.0,)
+        # Apple Silicon's GPU handles the retries well enough: "auto" keeps them.
+        self.temperature = TEMPERATURES if settings.retries is not False else (0.0,)
 
     def needs_download(self) -> bool:
         """True when the model must be downloaded first (first run, ~1.6 GB for turbo)."""
@@ -171,6 +172,18 @@ class MlxWhisperBackend:
         return {str(k): float(v) for k, v in row.items()}
 
 
+def faster_whisper_device(setting: str) -> str:
+    """``setting`` with "auto" resolved: "cuda" when CTranslate2 sees a GPU, else "cpu"."""
+    if setting != "auto":
+        return setting
+    try:
+        import ctranslate2
+
+        return "cuda" if ctranslate2.get_cuda_device_count() > 0 else "cpu"
+    except Exception:  # an odd CUDA install must not stop transcription
+        return "cpu"
+
+
 class FasterWhisperBackend:
     """Whisper via CTranslate2 on NVIDIA GPUs or CPU."""
 
@@ -184,10 +197,16 @@ class FasterWhisperBackend:
         from faster_whisper import WhisperModel
 
         self.model = settings.faster_whisper_model
-        self.temperature = list(TEMPERATURES) if settings.retries else [0.0]
+        self.device = faster_whisper_device(settings.faster_whisper_device)
+        retries = settings.retries
+        if retries == "auto":
+            # On a CPU the retries cost far more than the few words they find
+            # (3 minutes of game audio: 311 s with them, 118 s without).
+            retries = self.device != "cpu"
+        self.temperature = list(TEMPERATURES) if retries else [0.0]
         self._model = WhisperModel(
             self.model,
-            device=settings.faster_whisper_device,
+            device=self.device,
             compute_type=settings.faster_whisper_compute_type,
         )
 
