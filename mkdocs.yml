@@ -1,0 +1,62 @@
+# The docs site: `uvx --with mkdocs-material mkdocs serve` to preview, built and
+# published to GitHub Pages by .github/workflows/docs.yml.
+site_name: buckclips
+site_description: Open-source AI clipping for streams, podcasts and long videos.
+site_url: https://noobiekode.github.io/buckclips/
+repo_url: https://github.com/noobiekode/buckclips
+repo_name: noobiekode/buckclips
+edit_uri: edit/main/docs/
+docs_dir: docs
+strict: true
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+  palette:
+    - scheme: default
+      toggle: { icon: material/weather-night, name: Dark mode }
+    - scheme: slate
+      toggle: { icon: material/weather-sunny, name: Light mode }
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc: { permalink: true }
+  - pymdownx.highlight
+  - pymdownx.superfences
+
+exclude_docs: |
+  ANALYSIS.md
+
+nav:
+  - Home: index.md
+  - Get started:
+      - Setup: setup.md
+      - Self-hosting with Docker: self-hosting.md
+      - App guide: app-guide.md
+      - Troubleshooting: troubleshooting.md
+  - Using buckclips:
+      - Highlight detection: highlight-detection.md
+      - Live streams: live.md
+      - Captions: captions.md
+      - Layouts and the facecam: layouts.md
+      - Free tools: tools.md
+      - Alerts: alerts.md
+      - AI and transcription providers: providers.md
+      - Configuration: configuration.md
+      - Benchmarks: benchmarks.md
+  - Build on it:
+      - API and MCP: api.md
+      - Architecture: architecture.md
+      - Pipeline stages: pipeline.md
+      - Extending: extending.md
+      - Development: development.md
+      - Deployment notes: deployment.md
+  - Project:
+      - Roadmap: ROADMAP.md
+      - Release checklist: release-checklist.md
+      - Architecture decisions: decisions/README.md

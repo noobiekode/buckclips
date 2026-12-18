@@ -1,6 +1,6 @@
 [project]
 name = "buckclips-server"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Local web server and job runner for buckclips (serves the web UI)."
 readme = "README.md"
 license = "MIT"

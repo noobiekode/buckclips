@@ -1,6 +1,6 @@
 # Development
 
-How to run buckclips from source, test it and send changes. The contributing workflow (branches, commits, pull requests, ground rules) is in [CONTRIBUTING.md](../CONTRIBUTING.md); AI coding agents should read [AGENTS.md](../AGENTS.md).
+How to run buckclips from source, test it and send changes. The contributing workflow (branches, commits, pull requests, ground rules) is in [CONTRIBUTING.md](https://github.com/noobiekode/buckclips/blob/main/CONTRIBUTING.md); AI coding agents should read [AGENTS.md](https://github.com/noobiekode/buckclips/blob/main/AGENTS.md).
 
 ## Requirements
 
