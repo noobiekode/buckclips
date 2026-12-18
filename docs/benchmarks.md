@@ -16,6 +16,7 @@ Measured in the end-to-end test of 2026-12-18 on a **MacBook Pro, Apple M1 Pro, 
 | Re-render one hand-edited clip | 12-second short | — | 10 s |
 | Live clipping | 12 minutes of a YouTube live stream | none | 6 clips during the stream; best-of pass after it in 3 min 19 s |
 | Docker (CPU, faster-whisper) | 34-second clip, first run (includes the speech model download) | none | 8 min 21 s |
+| Docker: transcription on the CPU (4 cores) | 3 minutes of BGMI game audio | — | 1 min 58 s with the new defaults (int8, no retries); 21 min 20 s in 0.1.0 (float32 with retries) |
 
 Downloads: YouTube serves a whole low-resolution file at full speed (a 106-minute episode's audio in 34 s), so clipping part of a long video downloads the whole low-res audio and video and cuts the part on your machine.
 

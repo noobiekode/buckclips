@@ -27,6 +27,12 @@ range_padding_s = 10.0
 # end. `buckclips run --from 1:20:00 --to 2:05:00` sets them.
 from_s = 0
 to_s = 0
+# How the part is fetched from a long video: a part up to this share of the video is
+# downloaded on its own, at about real time (3 minutes in about 3 minutes); a bigger
+# one comes with the whole low-res audio and video, cut here. Whole files take time
+# in proportion to the video: 48 s for a 106-minute podcast, 14 minutes for a 6-hour
+# gameplay stream. 1.5 % picks the quicker way for both.
+ranged_part_max = 0.015
 # cookies_from_browser = "chrome"
 # cookies_file = "cookies.txt"
 # Proxy for downloads only (hosted servers whose IPs YouTube blocks). Prefer the
@@ -50,13 +56,18 @@ chunk_minutes = 10
 vad = true
 # When a stretch decodes badly, Whisper retries it at up to five higher
 # "temperatures". That finds a few more words but can take ten times as long on
-# game noise (a 5-minute live window: 382 s with retries, 81 s without). Live
-# clipping turns it off.
-retries = true
+# game noise (a 5-minute live window: 382 s with retries, 81 s without). "auto"
+# keeps it on with a GPU or Apple Silicon and turns it off on a CPU, where it is
+# slowest (3 minutes of game audio in Docker: 311 s with it, 118 s without, the
+# same text). Live clipping always turns it off.
+retries = "auto"
 mlx_model = "mlx-community/whisper-large-v3-turbo"
 faster_whisper_model = "large-v3-turbo"
 faster_whisper_device = "auto"
-faster_whisper_compute_type = "default"
+# "auto": the fastest type the hardware supports (int8 on a CPU, float16 on most
+# NVIDIA cards). "default" keeps the model's own type, which on a CPU means float32
+# (3 minutes of game audio: 1280 s, against 311 s with int8).
+faster_whisper_compute_type = "auto"
 # Hosted transcription via LiteLLM (needs the provider's key, e.g. GROQ_API_KEY).
 api_model = "groq/whisper-large-v3-turbo"
 
