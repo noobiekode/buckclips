@@ -16,7 +16,7 @@ flowchart LR
 
 ## 1. Signals
 
-Each signal is a raw series with one value per 0.5 s. See [`core/buckclips/signals/README.md`](../core/buckclips/signals/README.md) for the list: loudness, onsets, voice excitement, motion, cuts, static penalty, transcript cues, chat velocity, chat hype and the YouTube heatmap.
+Each signal is a raw series with one value per 0.5 s. See [`core/buckclips/signals/README.md`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/signals/README.md) for the list: loudness, onsets, voice excitement, motion, cuts, static penalty, transcript cues, chat velocity, chat hype and the YouTube heatmap.
 
 ## 2. Normalising against the stream itself
 

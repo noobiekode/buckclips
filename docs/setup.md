@@ -31,7 +31,15 @@ uv run buckclips serve            # the web app; or `uv run buckclips run <link>
 
 ## Option C: local install on Linux
 
-Install `uv`, Git, an FFmpeg built with libass (most distribution builds have it) and, for the web UI, Node.js and pnpm. Then:
+Install `uv`, Git, an FFmpeg built with libass (most distribution builds have it) and, for the web UI, Node.js and pnpm. On Ubuntu or Debian:
+
+```bash
+sudo apt install -y git ffmpeg nodejs npm
+curl -LsSf https://astral.sh/uv/install.sh | sh
+npm i -g pnpm
+```
+
+Then:
 
 ```bash
 git clone https://github.com/noobiekode/buckclips && cd buckclips
@@ -41,9 +49,35 @@ uv run buckclips doctor
 uv run buckclips serve
 ```
 
-## Windows
+## Option D: local install on Windows
 
-Use Docker (option A), or WSL 2 with the Linux steps.
+buckclips runs natively on Windows 10 and 11 (its test suite runs on Windows in CI). In PowerShell:
+
+```powershell
+winget install astral-sh.uv Gyan.FFmpeg DenoLand.Deno OpenJS.NodeJS Git.Git
+npm i -g pnpm
+git clone https://github.com/noobiekode/buckclips; cd buckclips
+copy .env.example .env
+uv sync
+uv run buckclips doctor
+uv run buckclips serve
+```
+
+- `Gyan.FFmpeg` is a full build with libass, so captions can be burned in.
+- Open a new terminal after `winget install` so the new tools are on your PATH.
+- Transcription runs on the CPU (or an NVIDIA GPU with `uv sync --extra cuda`); it's slower than on Apple Silicon.
+- Docker (option A) and WSL 2 with the Linux steps work too.
+
+## Let a coding agent install it
+
+Paste this into Claude Code, Cursor or another coding agent, in any folder:
+
+```text
+Install buckclips (https://github.com/noobiekode/buckclips) on this computer.
+Follow docs/setup.md for my operating system, then run `uv run buckclips doctor`
+and fix anything it reports. Start the web app with `uv run buckclips serve` and
+tell me the address. Don't add any API keys; I'll do that in Settings.
+```
 
 ## First-run checklist
 

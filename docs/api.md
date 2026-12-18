@@ -4,7 +4,7 @@ The local web app (`buckclips serve`) is a JSON API plus the UI on top of it. An
 
 - **Base URL:** `http://127.0.0.1:8765/api/v1`
 - **Interactive docs:** http://127.0.0.1:8765/docs (OpenAPI, try requests in the browser)
-- **Authentication:** none. The server listens on 127.0.0.1 only, answers only to `localhost`/`127.0.0.1` host names, and refuses state-changing requests from other web origins, so a page you have open in your browser can't start jobs. Don't expose it to a network ([security](../server/README.md#security)).
+- **Authentication:** none. The server listens on 127.0.0.1 only, answers only to `localhost`/`127.0.0.1` host names, and refuses state-changing requests from other web origins, so a page you have open in your browser can't start jobs. Don't expose it to a network ([security](https://github.com/noobiekode/buckclips/blob/main/server/README.md#security)).
 
 The hosted buckclips Cloud adds accounts and a public API with keys; this reference covers the open-source local API.
 
