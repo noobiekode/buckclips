@@ -4,6 +4,8 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-18
+
 ### Fixed
 Found by testing `docker compose up` on a fresh clone of v0.1.0.
 - **Clips at the end of a part failed to render.** A clip's end is padded 0.3 s after its last word; when someone was still talking where `--to` ends, that ran past the end of the media and the render stopped with "outside the media available". Every clip is now kept inside the video or part (`detect/candidates.within`).
@@ -172,5 +174,6 @@ The first public release. Measured speed and cost: [docs/benchmarks.md](docs/ben
 - Workspaces store an absolute root. With the default relative `paths.workspace_root`, yt-dlp's absolute file paths made `ingest.ranges` (staged) and full-mode downloads fail with "is not in the subpath".
 - LiteLLM no longer loads a `.env` on its own. On import it searched upward from its install directory and found the checkout's `.env`, so runs and tests meant to have no API key made real, paid calls. buckclips now sets `LITELLM_MODE=PRODUCTION` (which only disables that loading) and keeps loading `./.env` itself.
 
-[Unreleased]: https://github.com/noobiekode/buckclips/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/noobiekode/buckclips/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/noobiekode/buckclips/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/noobiekode/buckclips/releases/tag/v0.1.0

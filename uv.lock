@@ -517,7 +517,7 @@ wheels = [
 
 [[package]]
 name = "buckclips"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "cli" }
 dependencies = [
     { name = "buckclips-core" },
@@ -536,7 +536,7 @@ requires-dist = [
 
 [[package]]
 name = "buckclips-core"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "core" }
 dependencies = [
     { name = "keyring" },
@@ -581,7 +581,7 @@ provides-extras = ["cuda", "cpu"]
 
 [[package]]
 name = "buckclips-server"
-version = "0.1.0"
+version = "0.1.1"
 source = { editable = "server" }
 dependencies = [
     { name = "buckclips-core" },
