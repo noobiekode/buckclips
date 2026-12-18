@@ -4,6 +4,10 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-18
+
+The first public release. Measured speed and cost: [docs/benchmarks.md](docs/benchmarks.md).
+
 ### Added
 - **Two-speaker split layout** (docs/layouts.md, ADR 0040): two people on screen together, as on a single-camera podcast or a video call, each get their own band of the short, one above the other, with captions between them. Pick **Two speakers** in the clip editor, set `render.short_layout = "split"`, or pass `follow: "split"` to the MCP tool `edit_clip`. Clips without two people on screen together follow the speaker instead.
 - **Clip part of a video** (ADR 0039): `buckclips run --from 1:20:00 --to 2:05:00`, `from_time`/`to_time` on `POST /runs` and the MCP tool `make_clips`, or **Part of the video** on the Create page. Only that part is transcribed and analysed, so a 45-minute part of a 6-hour stream costs what a 45-minute video does. Chat, chapters and "most replayed" follow it, clips are rendered from the right place in the original, and their times are shown in the original video's time. Each part is its own project. Settings: `ingest.from_s`, `ingest.to_s`.
@@ -160,3 +164,5 @@ All notable changes to this project are documented here. The format follows [Kee
 - Workspaces store an absolute root. With the default relative `paths.workspace_root`, yt-dlp's absolute file paths made `ingest.ranges` (staged) and full-mode downloads fail with "is not in the subpath".
 - LiteLLM no longer loads a `.env` on its own. On import it searched upward from its install directory and found the checkout's `.env`, so runs and tests meant to have no API key made real, paid calls. buckclips now sets `LITELLM_MODE=PRODUCTION` (which only disables that loading) and keeps loading `./.env` itself.
 
+[Unreleased]: https://github.com/noobiekode/buckclips/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/noobiekode/buckclips/releases/tag/v0.1.0

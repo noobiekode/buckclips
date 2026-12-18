@@ -1,6 +1,6 @@
 [project]
 name = "buckclips"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "AI clipper for streams, podcasts and long videos: find the best moments, export Shorts and long cuts."
 readme = "README.md"
 license = "MIT"

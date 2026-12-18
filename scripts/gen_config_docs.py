@@ -35,7 +35,9 @@ Settings are layered, lowest to highest precedence
 5. CLI flags
 
 API keys are **only** read from the environment, never from TOML; see
-[`.env.example`](../.env.example). Run `buckclips config show` to print the effective settings.
+[`.env.example`][env-example]. Run `buckclips config show` to print the effective settings.
+
+[env-example]: https://github.com/noobiekode/buckclips/blob/main/.env.example
 
 Example `buckclips.toml`:
 

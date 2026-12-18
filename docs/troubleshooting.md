@@ -58,7 +58,7 @@ buckclips run --yes --max-cost 0.25 <url>
 
 ## Is my API key safe?
 
-Keys are read from the environment or `.env` (git-ignored) and never stored in settings, artifacts or logs. If a provider error quotes your key back, buckclips replaces it with `[REDACTED]` before anything is written or printed (ADR 0020). If you ever find a key in a buckclips output file, please report it privately as described in [SECURITY.md](../SECURITY.md).
+Keys are read from the environment or `.env` (git-ignored) and never stored in settings, artifacts or logs. If a provider error quotes your key back, buckclips replaces it with `[REDACTED]` before anything is written or printed (ADR 0020). If you ever find a key in a buckclips output file, please report it privately as described in [SECURITY.md](https://github.com/noobiekode/buckclips/blob/main/SECURITY.md).
 
 ## Hindi/Hinglish (or another language) came out as English
 

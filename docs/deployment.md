@@ -21,7 +21,7 @@ Install `ffmpeg` (with libass; most distro builds include it) and `uv`. For NVID
 uv run buckclips serve        # http://127.0.0.1:8765
 ```
 
-From a git clone it builds `web/` the first time (needs Node.js and pnpm). Release wheels include the built UI. The server listens on 127.0.0.1 only and has no login; see [server/README.md](../server/README.md#security).
+From a git clone it builds `web/` the first time (needs Node.js and pnpm). Release wheels include the built UI. The server listens on 127.0.0.1 only and has no login; see [server/README.md](https://github.com/noobiekode/buckclips/blob/main/server/README.md#security).
 
 ## Docker
 
