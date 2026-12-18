@@ -1,6 +1,6 @@
 {
   "name": "buckclips-web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "The buckclips web UI (static Next.js export served by `buckclips serve`).",
   "license": "MIT",
