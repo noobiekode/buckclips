@@ -51,7 +51,7 @@ uv run mypy core cli server tests
 cd web && pnpm build              # the web UI
 ```
 
-CI runs all of these (except slow tests) on Linux and macOS. Tests use synthetic media only ([ADR 0015](decisions/0015-test-media.md)).
+CI runs all of these (except slow tests) on Linux, macOS and Windows, with Python 3.11 and 3.12. Tests use synthetic media only ([ADR 0015](decisions/0015-test-media.md)).
 
 ## Extending
 

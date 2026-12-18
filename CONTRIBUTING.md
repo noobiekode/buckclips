@@ -41,7 +41,7 @@ uv run mypy core cli server tests
 cd web && pnpm install && pnpm build   # the web UI
 ```
 
-CI runs all of the above (except slow tests) on Linux and macOS.
+CI runs all of the above (except slow tests) on Linux, macOS and Windows, with Python 3.11 and 3.12.
 
 For UI work, run the API and the Next.js dev server side by side:
 
@@ -50,9 +50,36 @@ uv run buckclips serve --no-open --dev-origin http://localhost:3000
 cd web && NEXT_PUBLIC_API_BASE=http://127.0.0.1:8765 pnpm dev
 ```
 
-## Branches and commits
+## Forks and branches
 
-- Branch from `main`: `feat/<topic>`, `fix/<topic>`, `docs/<topic>`, `chore/<topic>`.
+You don't need write access: work in your own fork and open a pull request from it.
+
+```bash
+# once: fork on GitHub, then
+git clone https://github.com/<you>/buckclips && cd buckclips
+git remote add upstream https://github.com/noobiekode/buckclips
+
+# for each change
+git fetch upstream
+git switch -c fix/<topic> upstream/main
+# ...commit...
+git push -u origin fix/<topic>     # then open a pull request against noobiekode/buckclips:main
+```
+
+- Name the branch `feat/<topic>`, `fix/<topic>`, `docs/<topic>` or `chore/<topic>`.
+- If `main` moves on while your PR is open, `git fetch upstream && git rebase upstream/main`, then `git push --force-with-lease`. That's fine on your own branch.
+- Turn on **Allow edits by maintainers** on the PR, so small fixes can be pushed to it instead of going back and forth.
+
+`main` is protected. Every change, including the maintainer's, goes through a pull request. A PR merges when:
+- the CI checks pass (lint, the web build, and the tests on Linux, macOS and Windows);
+- every review conversation is resolved;
+- the maintainer has reviewed it (CODEOWNERS asks for that automatically).
+
+A first-time contributor's CI run starts once the maintainer approves it; that's GitHub's protection against abuse, not a judgement on the PR. Contributors' PRs are usually squash-merged, so the PR title becomes the commit message: write it as a Conventional Commit. The branch is deleted after the merge.
+
+Releases are tags on `main` (`v0.1.0`, `v0.2.0`…), not branches.
+
+## Commits
 - Use [Conventional Commits](https://www.conventionalcommits.org/): `feat(detect): add chat lag estimation`, `fix(render): escape colons in font paths`.
 - Keep commits small and working. Tests and docs change **in the same commit** as the code.
 
