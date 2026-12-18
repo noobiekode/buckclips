@@ -521,7 +521,25 @@ export interface LiveOptions {
   chat?: string | null;
   no_chat?: boolean;
   no_clips?: boolean;
+  /** Spoken language ("hi"); detection can miss it under game sound. */
+  language?: string | null;
+  /** The facecam as fractions "x,y,w,h", or "none"; detected when left out. */
+  facecam?: string | null;
 }
+
+/** Spoken languages offered in the app ("" = detect). */
+export const LANGUAGES: [string, string][] = [
+  ["", "Detect automatically"],
+  ["en", "English"],
+  ["hi", "Hindi / Hinglish"],
+  ["es", "Spanish"],
+  ["pt", "Portuguese"],
+  ["de", "German"],
+  ["fr", "French"],
+  ["ja", "Japanese"],
+  ["ko", "Korean"],
+];
+
 
 export interface PlanEdit {
   hook?: string;

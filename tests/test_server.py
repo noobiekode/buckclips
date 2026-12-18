@@ -564,3 +564,18 @@ def test_no_token_by_default(root: Path) -> None:
 def test_short_launch_token_refused(root: Path) -> None:
     with pytest.raises(ValueError):
         create_app(workspace_root=root, ui_dir=None, start_jobs=False, launch_token="x")
+
+
+def test_an_ended_live_session_is_done_not_queued() -> None:
+    from datetime import UTC, datetime
+
+    from buckclips.models import LiveSession, Manifest
+    from buckclips_server.projects import overall_status
+
+    manifest = Manifest.new(project_id="live-x", created_at=datetime.now(UTC))
+    session = LiveSession.new(status="ended", source="rtmp://127.0.0.1:1935/live", mode="rtmp",
+                              started_at=datetime.now(UTC))  # fmt: skip
+    assert overall_status(manifest, session) == "done"
+    assert overall_status(manifest, session.model_copy(update={"status": "failed"})) == "failed"
+    assert overall_status(manifest, session.model_copy(update={"status": "recording"})) == "live"
+    assert overall_status(manifest, None) == "new"

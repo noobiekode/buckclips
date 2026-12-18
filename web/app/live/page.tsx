@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, fileUrl, fmtAgo, fmtTime } from "@/lib/api";
+import { api, fileUrl, fmtAgo, fmtTime, LANGUAGES } from "@/lib/api";
 import { useJobs, useLoad } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { Toast, useToast } from "@/components/Toast";
@@ -20,6 +20,7 @@ export default function LivePage() {
   const [chat, setChat] = useState("");
   const [minutes, setMinutes] = useState("");
   const [clips, setClips] = useState(true);
+  const [language, setLanguage] = useState("");
   const [busy, setBusy] = useState(false);
   const running = jobs.find((j) => j.kind === "live" && (j.status === "running" || j.status === "queued"));
   const sessions = (projects.data?.projects ?? []).filter((p) => p.kind === "live");
@@ -44,6 +45,7 @@ export default function LivePage() {
         chat: chat.trim() || null,
         minutes: minutes ? parseFloat(minutes) : null,
         no_clips: !clips,
+        language: language || null,
       });
       showToast("Connecting to the stream…");
       // The session folder exists once the stream is found; follow the job until then.
@@ -118,6 +120,16 @@ export default function LivePage() {
           <div>
             <span className="pref-label">Stop after</span>
             <input className="input" inputMode="decimal" placeholder="When the stream ends (minutes)" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+          </div>
+          <div>
+            <span className="pref-label">Spoken language</span>
+            <select className="input" value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Spoken language">
+              {LANGUAGES.map(([v, l]) => (
+                <option key={v} value={v}>
+                  {l}
+                </option>
+              ))}
+            </select>
           </div>
           <div>
             <span className="pref-label">Clips while live</span>

@@ -42,5 +42,5 @@ Each significant design decision gets a short record covering its context, the d
 | [0036](0036-no-desktop-app.md) | No desktop app: the open-source edition runs in the browser |
 | [0037](0037-speaker-tracking.md) | Speaker tracking: a 9:16 crop that follows whoever is talking |
 | [0038](0038-find-a-moment.md) | Find a moment: clips of what the user describes |
-| [0039](0039-clip-part-of-a-video.md) | Clip part of a video: only that part is downloaded and analysed |
+| [0039](0039-clip-part-of-a-video.md) | Clip part of a video: only that part is analysed |
 | [0040](0040-split-layout.md) | Split layout: two people in two stacked bands |

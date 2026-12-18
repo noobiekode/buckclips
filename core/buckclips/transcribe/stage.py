@@ -13,11 +13,12 @@ import numpy.typing as npt
 from pydantic import BaseModel, ConfigDict
 
 from buckclips.config import TranscribeSettings
-from buckclips.models import MediaFiles, Segment, Transcript
-from buckclips.pipeline import Stage, StageContext, read_model, write_model
+from buckclips.models import ChatLog, MediaFiles, Segment, SourceInfo, Transcript
+from buckclips.pipeline import Stage, StageContext, Workspace, read_model, write_model
 from buckclips.pipeline.io import write_json_atomic
 from buckclips.transcribe.audio import FloatArray, load_wav, plan_chunks, to_float
 from buckclips.transcribe.backends import LanguageProbs, TranscriptionBackend, create_backend
+from buckclips.transcribe.hints import HINT_MIN_PROB, language_hint
 from buckclips.transcribe.postprocess import clean_segments, offset_segment
 from buckclips.transcribe.vad import (
     detect_speech,
@@ -54,7 +55,11 @@ def _chunk_key(*parts: object) -> str:
 
 
 def pick_language(
-    rows: list[LanguageProbs], *, min_prob: float = 0.15, min_window_fraction: float = 0.25
+    rows: list[LanguageProbs],
+    *,
+    min_prob: float = 0.15,
+    min_window_fraction: float = 0.25,
+    hint: str | None = None,
 ) -> str | None:
     """The stream's language from per-window language probabilities.
 
@@ -67,10 +72,15 @@ def pick_language(
     several, the highest total wins. Forcing that language on mixed speech only
     spells the English words in its script, while forcing English translates.
 
+    A ``hint`` (the platform's language tag, or a chat written in Hindi; see
+    ``hints.py``) only needs ``HINT_MIN_PROB`` in those windows: Whisper scored a
+    Hindi BGMI stream hi <= 0.14 in every window, under the usual bar.
+
     Args:
         rows: One ``{language: probability}`` dict per sampled window.
         min_prob: Probability that counts as "clearly present" in a window.
         min_window_fraction: Share of windows a language must be clearly present in.
+        hint: A language the stream itself suggests, or None.
 
     Returns:
         A language code, or ``None`` if no window produced probabilities.
@@ -82,6 +92,8 @@ def pick_language(
     for row in rows:
         totals.update(row)
     needed = max(2, math.ceil(len(rows) * min_window_fraction))
+    if hint and hint != "en" and sum(r.get(hint, 0.0) >= HINT_MIN_PROB for r in rows) >= needed:
+        return hint
     present = [
         lang
         for lang in totals
@@ -134,9 +146,11 @@ def _vote_language(
     rate: int,
     use_vad: bool,
     cfg: TranscribeSettings,
+    hint: str | None = None,
+    windows: int = VOTE_WINDOWS,
 ) -> tuple[str | None, list[LanguageProbs]]:
     rows: list[LanguageProbs] = []
-    for start in vote_windows(len(samples) / rate):
+    for start in vote_windows(len(samples) / rate, windows):
         audio = _audio(samples, rate, start, start + VOTE_WINDOW_S)
         spans = detect_speech(audio) if use_vad else None
         if spans is not None:
@@ -145,9 +159,34 @@ def _vote_language(
             audio = mute_outside(audio, spans)
         rows.append(_window_probs(backend, audio))
     language = pick_language(
-        rows, min_prob=cfg.language_min_prob, min_window_fraction=cfg.language_min_windows
-    )
+        rows, min_prob=cfg.language_min_prob, min_window_fraction=cfg.language_min_windows,
+        hint=hint,
+    )  # fmt: skip
     return language, rows
+
+
+def _mismatch(hint: str) -> str:
+    """The note when the stream suggests a language the audio didn't confirm."""
+    return (
+        f"the chat or the platform suggests the stream is in '{hint}', but the speech "
+        f"didn't sound like it; if it is, use --language {hint} (game sound can hide "
+        "the language from detection)"
+    )
+
+
+def _stream_hint(ws: Workspace) -> str | None:
+    """The language the stream suggests (platform tag, chat), from the project's files.
+
+    These files aren't inputs of the stage's cache key on purpose: adding them would
+    transcribe every existing project again. A new run reads them; a cached
+    transcript stays as it is.
+    """
+    platform = None
+    spath, cpath = ws.path("source.json"), ws.path("chat.json")
+    if spath.exists():
+        platform = read_model(spath, SourceInfo).language
+    messages = read_model(cpath, ChatLog).messages if cpath.exists() else []
+    return language_hint(platform, messages)
 
 
 def _run(ctx: StageContext) -> None:
@@ -177,9 +216,23 @@ def _run(ctx: StageContext) -> None:
             "stretches are transcribed too, which is slower and can add junk lines"
         )
 
+    hint = _stream_hint(ws) if language is None else None
+    if language is None and hint and hint != "en" and duration < MIN_VOTE_DURATION_S:
+        # Too short for the full vote (live windows, short clips): check the clued
+        # language is in the audio at all, in a few windows, before trusting it.
+        n = max(1, min(3, int(duration // VOTE_WINDOW_S)))
+        _, rows = _vote_language(backend, samples, rate, use_vad, cfg, hint, n)
+        if any(r.get(hint, 0.0) >= HINT_MIN_PROB for r in rows):
+            language = hint
+            ctx.warn(f"language: {hint} (the chat or the platform suggests it and the audio "
+                     "agrees); pass --language to pin another one")  # fmt: skip
+        else:
+            ctx.warn(_mismatch(hint))
     if language is None and duration >= MIN_VOTE_DURATION_S:
         ctx.progress(0.0, "detecting language")
-        language, rows = _vote_language(backend, samples, rate, use_vad, cfg)
+        language, rows = _vote_language(backend, samples, rate, use_vad, cfg, hint)
+        if hint and language and hint != language and hint != "en":
+            ctx.warn(_mismatch(hint))
         top3 = [dict(sorted(r.items(), key=lambda kv: -kv[1])[:3]) for r in rows]
         write_json_atomic(ws.path(LANGUAGE_JSON), {"chosen": language, "windows": top3})
         if language is None:

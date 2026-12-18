@@ -430,7 +430,9 @@ def _run(ctx: StageContext) -> None:
                         continue
                     vision_bonus[c.id] = {"yes": 1.0, "unclear": 0.5, "no": 0.0}[v.notable]
                     tile = v.action_starts_at_tile
-                    if tile and tile > 2:
+                    # A model can name a tile past the grid (the schema allows 16 for
+                    # other grid sizes); that is no answer, not a reason to fail.
+                    if tile and 2 < tile <= len(times):
                         # trim a dead lead-in, keeping a little setup before the action
                         new_start = times[tile - 1] - settings.detect.short.pre_roll_min_s
                         if new_start > c.start and c.end - new_start >= settings.detect.short.min_s:

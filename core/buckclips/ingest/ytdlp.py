@@ -110,13 +110,20 @@ def _friendly_error(exc: Exception) -> IngestError:
             "`BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER` in `.env`.",
         )
     if "sign in to confirm" in lower or "not a bot" in lower:
-        return IngestError(
-            "YouTube asked to confirm you're not a bot.",
-            hint="Install Deno (`brew install deno`) and let buckclips use your browser's "
-            "YouTube sign-in: add `BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER=chrome` (or firefox, "
-            "safari, brave) to `.env`, then try again. Still blocked? Wait a few hours or "
-            "switch networks. More in `docs/troubleshooting.md`.",
+        # Only suggest a JS runtime when none is installed (it was suggested even with
+        # Deno in use, which sent people after the wrong fix).
+        sign_in = (
+            "let buckclips use your browser's YouTube sign-in: add "
+            "`BUCKCLIPS_INGEST__COOKIES_FROM_BROWSER=chrome` (or firefox, safari, brave) to "
+            "`.env`, then try again. Still blocked? Wait a few hours or switch networks. "
+            "More in `docs/troubleshooting.md`."
         )
+        hint = (
+            f"L{sign_in[1:]}"
+            if js_runtimes()
+            else f"Install Deno (`brew install deno`) and {sign_in}"
+        )
+        return IngestError("YouTube asked to confirm you're not a bot.", hint=hint)
     if "subscriber" in lower or "sub-only" in lower:
         return IngestError(
             "This VOD is subscriber-only.", hint="Use cookies from an account with access."
@@ -207,6 +214,7 @@ def source_info_from_metadata(url: str, info: dict[str, Any], mode: str) -> Sour
         video_id=str(info["id"]) if info.get("id") else None,
         title=str(info.get("title") or "untitled"),
         uploader=info.get("uploader") or info.get("channel"),
+        language=info.get("language") if isinstance(info.get("language"), str) else None,
         duration=duration,
         live_status=LiveStatus(str(status)) if status in LiveStatus._value2member_map_ else None,
         chapters=chapters,

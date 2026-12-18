@@ -34,6 +34,7 @@ from typing import Literal
 import numpy as np
 
 from buckclips.config import Settings
+from buckclips.layout.stage import parse_facecam_arg
 from buckclips.live.fastpath import Moment, SpikeDetector, chat_counts, loudness_db
 from buckclips.live.recorder import AUDIO_PCM, AUDIO_RATE, SESSION_JSON
 from buckclips.live.windows import (
@@ -103,10 +104,17 @@ class LiveClipper:
         tools: Resolved FFmpeg.
         on_clip: Called when a clip is ready (or its status changes).
         warn: Called with problems worth showing (a failed job, budget reached).
+        facecam: The facecam as fractions ("0.75,0,0.25,0.3") or "none", set by the
+            user; None to detect it in the first window. A dark or hard-to-see cam
+            can be missed by detection.
+
+    Raises:
+        ValueError: ``facecam`` can't be parsed.
     """
 
     def __init__(self, ws: Workspace, settings: Settings, tools: FFmpegTools,
-                 on_clip: ClipFn | None = None, warn: WarnFn | None = None) -> None:  # fmt: skip
+                 on_clip: ClipFn | None = None, warn: WarnFn | None = None,
+                 facecam: str | None = None) -> None:  # fmt: skip
         self.ws, self.settings, self.tools = ws, settings, tools
         self.cfg = settings.live
         self.on_clip = on_clip or (lambda c: None)
@@ -132,6 +140,10 @@ class LiveClipper:
         self._window_end = self.clips.windows_done * self.cfg.window_minutes * 60
         self._facecam: Box | None = None
         self._facecam_known = False
+        if facecam and facecam.strip().lower() != "auto":
+            data = parse_facecam_arg(facecam)
+            self._facecam = Box(**data["box"]) if "box" in data else None  # type: ignore[arg-type]
+            self._facecam_known = True
         # Incremental readers: audio loudness per second, chat times.
         self._audio_pos = 0
         self._loud: list[float] = []
