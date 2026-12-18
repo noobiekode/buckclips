@@ -24,9 +24,36 @@
 
 Each clip comes with a title, caption, hashtags and a thumbnail. Everything runs on your own machine, with your own AI key, a free model on your computer, or no AI at all. It runs on macOS, Windows and Linux (all three tested in CI), and well on Apple Silicon; no NVIDIA GPU is needed.
 
-> **Status: v0.1 release candidate.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app, on macOS, Windows and Linux.
+> **Status: v0.1.** Finding, cutting, captioning and packaging clips from VODs, local files and live streams works end to end, from the CLI or the local web app, on macOS, Windows and Linux.
 
 <!-- TODO(v0.1): demo GIF -->
+
+## Install
+
+**Let your coding agent do it.** Paste this into Claude Code, Cursor or any coding agent:
+
+```text
+Install buckclips (https://github.com/noobiekode/buckclips) on this computer.
+Follow docs/setup.md for my operating system, then run `uv run buckclips doctor`
+and fix anything it reports. Start the web app with `uv run buckclips serve` and
+tell me the address. Don't add any API keys; I'll do that in Settings.
+```
+
+**Or by hand**, one line for the tools, then the same three steps everywhere:
+
+| OS | Tools |
+|---|---|
+| macOS | `brew install uv ffmpeg-full deno node pnpm` |
+| Ubuntu / Debian | `sudo apt install -y git ffmpeg nodejs npm && curl -LsSf https://astral.sh/uv/install.sh \| sh && npm i -g pnpm` |
+| Windows | `winget install astral-sh.uv Gyan.FFmpeg DenoLand.Deno OpenJS.NodeJS Git.Git` then `npm i -g pnpm` |
+
+```bash
+git clone https://github.com/noobiekode/buckclips && cd buckclips
+uv sync                    # ~5 min the first time
+uv run buckclips serve     # opens the web app; `uv run buckclips doctor` checks your setup
+```
+
+Or `docker compose up` on any OS, then open http://localhost:8765. Details per OS, GPU support and the first-run checklist: [docs/setup.md](docs/setup.md).
 
 ## Ways to use buckclips
 
@@ -248,7 +275,7 @@ buckclips is free. You provide the computer, and you pay only for the AI you cho
 | **Groq** | Free tier available | About $0.04 per hour of video | Fast hosted transcription (optional) |
 | **Twitch API** | **Free app key** | $0 | The Twitch viewer-clips signal (optional) |
 
-**Bottom line:** with local transcription and no AI key, clipping costs nothing. With one AI key, a typical stream costs a few cents.
+**Bottom line:** with local transcription and no AI key, clipping costs nothing. With one AI key, a typical stream costs a few cents: measured, **$0.03** for a 6-minute gameplay run with Claude, and at most about **$0.21 for an hour** of video. Times and costs per step: [benchmarks](docs/benchmarks.md).
 
 ## buckclips vs competitors
 
@@ -386,7 +413,8 @@ Everything beyond this page lives in [`docs/`](docs/):
 
 | Guide | What it covers |
 |---|---|
-| [Setup](docs/setup.md) | Docker-first install, local install on macOS and Linux, first-run checklist |
+| [Setup](docs/setup.md) | Docker, macOS, Linux and Windows installs, letting a coding agent install it, first-run checklist |
+| [Benchmarks](docs/benchmarks.md) | Measured speed and AI cost per run on an M1 Pro |
 | [Self-hosting tutorial](docs/self-hosting.md) | Step by step with Docker Compose: keys, verifying, updating, backups, FAQ |
 | [Configuration](docs/configuration.md) | Every setting and environment variable |
 | [App guide](docs/app-guide.md) | The web app's screens and workflows, and open source vs hosted |

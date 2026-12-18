@@ -1,6 +1,6 @@
 [project]
 name = "buckclips-core"
-version = "0.1.0.dev0"
+version = "0.1.0"
 description = "Gameplay-aware highlight detection and clip rendering for streams and VODs (library)."
 readme = "README.md"
 license = "MIT"

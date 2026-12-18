@@ -1,6 +1,6 @@
 # Pipeline stages
 
-> This page grows with each milestone. Each stage lists its **inputs**, its **outputs**, its **failure behaviour** and the **config sections** in its cache key. The JSON formats are defined by the Pydantic models in [`core/buckclips/models/`](../core/buckclips/models/).
+> This page grows with each milestone. Each stage lists its **inputs**, its **outputs**, its **failure behaviour** and the **config sections** in its cache key. The JSON formats are defined by the Pydantic models in [`core/buckclips/models/`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models).
 
 Stage order for `buckclips run`:
 
@@ -34,7 +34,7 @@ Stage order for `buckclips run`:
 | | |
 |---|---|
 | Inputs | the project's `source` (URL or path, from `manifest.json`) |
-| Output | `source.json` ([`SourceInfo`](../core/buckclips/models/source.py)) |
+| Output | `source.json` ([`SourceInfo`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/source.py)) |
 | Config | `ingest` |
 
 `source.json` contains:
@@ -64,7 +64,7 @@ Stage order for `buckclips run`:
 | | |
 |---|---|
 | Inputs | `source.json` |
-| Outputs | `media.json` ([`MediaFiles`](../core/buckclips/models/source.py)), `media/audio.wav`, `media/proxy.*`, and in `full` mode `media/source.*` |
+| Outputs | `media.json` ([`MediaFiles`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/source.py)), `media/audio.wav`, `media/proxy.*`, and in `full` mode `media/source.*` |
 | Config | `ingest`, `paths` |
 
 - **`audio.wav`:** 16 kHz mono 16-bit PCM of the main audio track (commentary and dub tracks are skipped).
@@ -80,7 +80,7 @@ Stage order for `buckclips run`:
 | | |
 |---|---|
 | Inputs | `source.json`, `inputs/chat_import` (if the user passed `--chat`) |
-| Output | `chat.json` ([`ChatLog`](../core/buckclips/models/chat.py)), **always written** |
+| Output | `chat.json` ([`ChatLog`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/chat.py)), **always written** |
 | Config | `chat` |
 
 The stage tries these, in order:
@@ -108,7 +108,7 @@ Each message has:
 | | |
 |---|---|
 | Inputs | `media.json`, `media/audio.wav` |
-| Output | `transcript.json` ([`Transcript`](../core/buckclips/models/transcript.py)); checkpoints in `transcribe/chunks/` |
+| Output | `transcript.json` ([`Transcript`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/transcript.py)); checkpoints in `transcribe/chunks/` |
 | Config | `transcribe` |
 
 `transcript.json` contains:
@@ -116,7 +116,7 @@ Each message has:
 - `language`, `backend`, `model`, `duration`, `dropped_segments`;
 - `segments[]`: `start`, `end`, `text`, `words[]` (`start`, `end`, `text`, `prob`), plus the recogniser statistics used for hallucination filtering.
 
-Times are seconds on the source timeline. See [`transcribe/README.md`](../core/buckclips/transcribe/README.md) for chunking and cleanup.
+Times are seconds on the source timeline. See [`transcribe/README.md`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/transcribe/README.md) for chunking and cleanup.
 
 **Fails when:**
 
@@ -132,7 +132,7 @@ A stream with no speech is **not** a failure: the transcript is empty, a warning
 | | |
 |---|---|
 | Inputs | `source.json`, `media.json`, `media/audio.wav`, `transcript.json`, `chat.json` |
-| Outputs | `signals/<name>.json` ([`SignalSeries`](../core/buckclips/models/signals.py)) for every signal, plus `signals/index.json` |
+| Outputs | `signals/<name>.json` ([`SignalSeries`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/signals.py)) for every signal, plus `signals/index.json` |
 | Config | `signals` |
 
 Each `SignalSeries` contains:
@@ -141,7 +141,7 @@ Each `SignalSeries` contains:
 - `values`: raw values, one per `hop_s` bin starting at t=0;
 - `events`: point events such as cuts or chat reaction bursts with a category.
 
-See [`signals/README.md`](../core/buckclips/signals/README.md) for every built-in signal.
+See [`signals/README.md`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/signals/README.md) for every built-in signal.
 
 **Fails only when** the stage itself can't read its inputs. An individual signal that fails or has no data is marked unavailable, with a warning or note.
 
@@ -152,7 +152,7 @@ See [`signals/README.md`](../core/buckclips/signals/README.md) for every built-i
 | | |
 |---|---|
 | Inputs | `source.json`, `transcript.json`, `signals/` (all series) |
-| Outputs | `candidates.json` ([`Candidates`](../core/buckclips/models/candidates.py)), `timeline.json` ([`Timeline`](../core/buckclips/models/candidates.py)), `timeline.html` |
+| Outputs | `candidates.json` ([`Candidates`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/candidates.py)), `timeline.json` ([`Timeline`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/candidates.py)), `timeline.html` |
 | Config | `detect` |
 
 Each candidate in `candidates.json` has:
@@ -173,7 +173,7 @@ Each candidate in `candidates.json` has:
 | | |
 |---|---|
 | Inputs | `source.json`, `transcript.json`, `candidates.json`, `media.json` (proxy frames for vision) |
-| Outputs | `selection.json` ([`Selection`](../core/buckclips/models/candidates.py)); appends to `llm_calls.jsonl`; frame grids in `detect/frames/` |
+| Outputs | `selection.json` ([`Selection`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/candidates.py)); appends to `llm_calls.jsonl`; frame grids in `detect/frames/` |
 | Config | `detect`, `models`, plus whether each role's API key is present (so adding a key later re-runs this stage) |
 
 `selection.json` contains:
@@ -198,7 +198,7 @@ Each candidate in `candidates.json` has:
 | | |
 |---|---|
 | Inputs | `media.json` (the proxy), `inputs/facecam_override.json` (from `--facecam`) |
-| Outputs | `facecam.json` ([`FacecamInfo`](../core/buckclips/models/edit_plan.py)), `facecam_debug.jpg` |
+| Outputs | `facecam.json` ([`FacecamInfo`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/edit_plan.py)), `facecam_debug.jpg` |
 | Config | none (detector version in the cache key) |
 
 `facecam.json` has `found`, the `box` (fractions of the frame), `source` (`auto`, `manual`, `none`), `confidence`, the recurring `face`, and a `reason` when nothing was found. **Never fails the run:** a detector error leaves `found: false` with a warning.
@@ -210,7 +210,7 @@ Each candidate in `candidates.json` has:
 | | |
 |---|---|
 | Inputs | `selection.json`, `transcript.json`, `media.json` (the proxy, for motion tracking and facecam checks), `facecam.json` |
-| Outputs | `plans/<id>.json` ([`EditPlan`](../core/buckclips/models/edit_plan.py)), `plans/index.json` |
+| Outputs | `plans/<id>.json` ([`EditPlan`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/edit_plan.py)), `plans/index.json` |
 | Config | only the plan-relevant `render` settings (`short_crop`, `crop_dead_zone`, `crop_max_speed`, loudness targets), `captions.script`, the `package` model and whether its key is present |
 
 A plan holds the segments (source seconds), the format (`short_9x16` / `long_16x9`), the layout (`fit`, or `crop` with a `crop_track` of `{t, x}` keys), the transcript words for captions, loudness targets, metadata and provenance (`why_ref` points into `selection.json`).
@@ -228,7 +228,7 @@ A source without video produces no plans and a note.
 | | |
 |---|---|
 | Inputs | `source.json`, `media.json`, `plans/` |
-| Outputs | `ranges.json` ([`RenderSources`](../core/buckclips/models/edit_plan.py)); in staged mode `media/ranges/<id>.*` |
+| Outputs | `ranges.json` ([`RenderSources`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/edit_plan.py)); in staged mode `media/ranges/<id>.*` |
 | Config | `ingest` |
 
 - **Local and full:** every plan maps to the one source file, offset 0.
@@ -242,7 +242,7 @@ A source without video produces no plans and a note.
 | | |
 |---|---|
 | Inputs | `plans/`, `ranges.json` |
-| Outputs | `clips/<id>/video.mp4`, `clips/<id>/render.json` (filtergraph, encoder, loudness measured), `clips/<id>/crop*.cmd`, `clips/index.json` ([`RenderedClips`](../core/buckclips/models/edit_plan.py)) |
+| Outputs | `clips/<id>/video.mp4`, `clips/<id>/render.json` (filtergraph, encoder, loudness measured), `clips/<id>/crop*.cmd`, `clips/index.json` ([`RenderedClips`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/edit_plan.py)) |
 | Config | `render`, `captions`, plus the FFmpeg version |
 
 - Output size: the shorter side is `min(render.max_height, source height)`; frame rate is the source's, capped at `render.max_fps`.
@@ -259,7 +259,7 @@ A source without video produces no plans and a note.
 | | |
 |---|---|
 | Inputs | `clips/index.json`, `plans/`, `selection.json`, `ranges.json` (plus `source.json`, `media.json`, `transcript.json`) |
-| Outputs | `package.json` ([`Packages`](../core/buckclips/models/package.py)); per clip `metadata.json` and `thumbnail.jpg`; `gallery.html`; appends to `llm_calls.jsonl` |
+| Outputs | `package.json` ([`Packages`](https://github.com/noobiekode/buckclips/blob/main/core/buckclips/models/package.py)); per clip `metadata.json` and `thumbnail.jpg`; `gallery.html`; appends to `llm_calls.jsonl` |
 | Config | `package`, plus whether the `package` model's key is present |
 
 `metadata.json` has `title`, `caption`, `hashtags` and `post_text` (caption plus hashtags, ready to paste). **Never fails because of the model:** without a key, budget or a working provider, a simple fallback writes the text, with a note.
