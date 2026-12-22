@@ -4,6 +4,14 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+### Added
+- Draggable trim handles, a playback marker, caption samples and keyboard-accessible play buttons.
+- Library filters, sorting, bulk project links and JSON export, stage time estimates and job hints.
+- A synthetic onboarding video, browser-local creator presets, caption brand kits and download naming preferences.
+
+### Changed
+- Create now groups video links and uploads together, shows clip options inline and labels the Generate clips button.
+
 ## [0.1.1] - 2026-12-18
 
 ### Fixed

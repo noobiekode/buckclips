@@ -56,10 +56,18 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
   const poster = clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined;
   const tags = clip.hashtags.map((t) => `#${t}`).join(" ");
   const k = (what: string) => `${clip.video}:${what}`;
-  const name = `${clip.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) || clip.id}.mp4`;
+  const titleName = `${clip.title.replace(/[^\p{L}\p{N} _-]+/gu, "").trim().slice(0, 60) || clip.id}.mp4`;
+  const downloadName = () => {
+    try {
+      const mode = localStorage.getItem("buckclips:filename");
+      if (mode === "id") return clip.id + ".mp4";
+      if (mode === "format") return clip.format + "-" + titleName;
+    } catch { /* Downloads still work without browser storage. */ }
+    return titleName;
+  };
   const hoverPlay = (on: boolean) => {
     const v = videoRef.current;
-    if (!v || playing) return;
+    if (!v || playing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (on) {
       v.muted = true;
       v.play().catch(() => undefined);
@@ -106,6 +114,7 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
               }}
               style={{ cursor: playing ? "default" : "pointer" }}
             />
+            {!playing && <button className="play-clip" aria-label={"Play " + clip.title} onClick={() => videoRef.current?.click()}>▶</button>}
             {!playing && <span className="dur">{fmtTime(clip.duration)}</span>}
           </>
         )}
@@ -159,7 +168,7 @@ export function ClipCard({ project, clip, badge, onEdit, onRender }: Props) {
         </div>
         <div className="actions" style={{ paddingTop: 0 }}>
           {!clip.missing && (
-            <a className="btn small" href={video} download={name}>
+            <a className="btn small primary" href={video} download={titleName} onClick={e => { e.currentTarget.download = downloadName(); }}>
               ⬇ Video
             </a>
           )}

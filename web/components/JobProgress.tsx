@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Job, STAGE_LABELS, STAGE_ORDER, fmtTime } from "@/lib/api";
 import { JobFeed } from "@/lib/hooks";
 
@@ -47,11 +48,25 @@ export function StageGrid({ feed, kind }: { feed: JobFeed; kind: string }) {
 }
 
 export function JobMeta({ job }: { job: Job }) {
+  const [sample, setSample] = useState<{key: string; at: number; fraction: number}>();
+  const key = job.id + ":" + job.progress?.stage;
+  const fraction = job.progress?.fraction;
+  useEffect(() => {
+    if (fraction == null || job.status !== "running") setSample(undefined);
+    else setSample(prev => prev?.key === key && prev.fraction <= fraction ? prev :
+      { key, at: Date.now(), fraction });
+  }, [key, fraction, job.status]);
+  // Only extrapolate measured progress within one stage. Stages have very different costs.
+  const seconds = sample ? (Date.now() - sample.at) / 1000 : 0;
+  const eta = sample?.key === key && seconds >= 5 && fraction != null &&
+    fraction < 1 && fraction - sample.fraction >= 0.03
+    ? seconds * (1 - fraction) / (fraction - sample.fraction) : null;
   const start = job.started_at ? Date.parse(job.started_at) : null;
   const end = job.finished_at ? Date.parse(job.finished_at) : Date.now();
   return (
     <span className="faint small">
       {start ? `${fmtTime((end - start) / 1000)} elapsed` : "queued"}
+      {eta !== null && job.status === "running" && <> · ~{fmtTime(Math.ceil(eta))} left in stage</>}
     </span>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, CAPTION_FONTS, CaptionLook, Clip, fileUrl, fmtTime, TranscriptWord } from "@/lib/api";
+import { Presets } from "./Presets";
 import { CaptionStyles } from "./CaptionStyles";
 import { PhoneOverlay, SAFE_ZONE_OPTIONS, SafeZoneId, Zone } from "./SafeZones";
 
@@ -129,8 +130,16 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
     else setEnd(Math.max(plan.start + t, start + 1));
   };
 
-  const span = Math.max(1, win1 - win0);
-  const pct = (t: number) => `${((t - win0) / span) * 100}%`;
+  const [position, setPosition] = useState(0);
+  const previewTime = plan.segments.reduce((state, segment) => {
+    if (state.remaining < 0) return state;
+    const remaining = state.remaining - (segment.end - segment.start);
+    return { remaining, time: Math.min(segment.end, segment.start + state.remaining) };
+  }, { remaining: position, time: plan.start + position }).time;
+  const word = words?.find(w => w.start <= previewTime && w.end >= previewTime);
+  const left = Math.min(win0, start);
+  const span = Math.max(1, Math.max(win1, end) - left);
+  const pct = (t: number) => `${((t - left) / span) * 100}%`;
   const groups = useMemo(() => {
     if (!words) return [];
     // Show a visible break where there's a long pause, so speech reads in phrases.
@@ -201,11 +210,11 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
             ) : (
               isShort ? (
                 <div className="phone-frame">
-                  <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video, clip.version)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined} />
+                  <video onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} ref={videoRef} controls playsInline src={fileUrl(project, clip.video, clip.version)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined} />
                   {overlay && safeZones?.[overlay] && <PhoneOverlay zone={safeZones[overlay]} app={overlay} />}
                 </div>
               ) : (
-                <video ref={videoRef} controls playsInline src={fileUrl(project, clip.video, clip.version)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined} />
+                <video onTimeUpdate={e => setPosition(e.currentTarget.currentTime)} ref={videoRef} controls playsInline src={fileUrl(project, clip.video, clip.version)} poster={clip.thumbnail ? fileUrl(project, clip.thumbnail, clip.version) : undefined} />
               )
             )}
             {isShort && safeZones && !clip.missing && (
@@ -225,7 +234,19 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                 ))}
               </div>
             )}
-            <div className="small dim">The preview shows the clip as last rendered. Changes appear after re-rendering.</div>
+            {tab === "style" && plan.caption_style !== null && (
+              <div className="caption-proof" style={{
+                fontWeight: look.font === "Poppins SemiBold" ? 600 : 900,
+                textTransform: look.uppercase ? "uppercase" : "none",
+                fontSize: 20 * (look.size ?? 1),
+                color: "#" + (look.text ?? "ffffff"),
+                textShadow: "0 2px 2px #" + (look.outline ?? "000000"),
+              }}>
+                {word ? "… " : "Your "}
+                <span style={{ color: "#" + (look.accent ?? "ffd400") }}>{word?.text ?? "highlight"}</span>
+              </div>
+            )}
+            <div className="small dim">Caption sample is approximate. The preview shows the clip as last rendered. Changes appear after re-rendering.</div>
           </div>
           <div className="editor-side">
             <div className="editor-tabs">
@@ -245,6 +266,16 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                   <div className="timeline" title="Grey dashes: original clip. Yellow: your selection.">
                     <div className="orig" style={{ left: pct(plan.start), width: `calc(${pct(plan.end)} - ${pct(plan.start)})` }} />
                     <div className="sel" style={{ left: pct(start), width: `calc(${pct(end)} - ${pct(start)})` }} />
+                    {(["start", "end"] as const).map(edge => (
+                      <input key={edge} type="range" aria-label={"Trim " + edge}
+                        min={left} max={left + span} step="0.1" value={edge === "start" ? start : end}
+                        onChange={e => {
+                          const t = e.currentTarget.valueAsNumber;
+                          if (edge === "start") setStart(Math.min(t, end - 1));
+                          else setEnd(Math.max(t, start + 1));
+                        }} />
+                    ))}
+                    {!clip.missing && <i className="playhead" style={{ left: pct(previewTime) }} />}
                   </div>
                   <div className="row between">
                     <div className="row tight">
@@ -341,6 +372,10 @@ export function ClipEditor({ project, clip, sub = "", sourceDuration, hasFacecam
                   {plan.caption_style !== null && (
                     <div>
                       <span className="pref-label">Captions</span>
+                      <Presets label="brand kit" value={{ style, look }} apply={v => {
+                        setStyle(v.style);
+                        setLook(v.look);
+                      }} />
                       <CaptionStyles value={style} onChange={setStyle} />
                       <div className="look">
                         <label>

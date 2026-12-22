@@ -1,5 +1,6 @@
 "use client";
 
+import { Presets } from "@/components/Presets";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -64,11 +65,6 @@ function orderPresets(presets: string[]): string[] {
   return [...presets].sort((a, b) => rank(a) - rank(b));
 }
 
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 5 ? "Up late?" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
-}
-
 type Cat = "length" | "part" | "captions" | "extras" | "language";
 
 // "1:20:00", "80:00", "4800" or "1h20m" → seconds; null when empty or not a time.
@@ -87,17 +83,17 @@ function parseTime(text: string): number | null {
 
 // Examples in the "find a moment" box, by what is being clipped.
 const FIND_HINTS: Record<string, string> = {
-  default: "Looking for a moment? e.g. when I clutch the 1v4 (optional)",
-  fps: "Looking for a moment? e.g. the ace in the last round (optional)",
-  moba: "Looking for a moment? e.g. the baron steal (optional)",
-  horror: "Looking for a moment? e.g. the first jump scare (optional)",
-  chatting: "Looking for a moment? e.g. when they talk about their first job (optional)",
+  default: "Try “when I clutch the 1v4”",
+  fps: "Try “the ace in the last round”",
+  moba: "Try “the baron steal”",
+  horror: "Try “the first jump scare”",
+  chatting: "Try “when they talk about their first job”",
 };
 
-/** Create: pick a stream type on the tabs, paste a long video, generate. Options live in one popover. */
+/** Create: pick a stream type on the tabs, paste a long video, generate. Options live in one panel. */
 export default function Create() {
   const router = useRouter();
-  const { health, me } = useSession();
+  const { health } = useSession();
   const settings = useLoad(() => api.settings(), []);
   const projects = useLoad(() => api.projects(), []);
   const jobs = useJobs();
@@ -124,16 +120,13 @@ export default function Create() {
   const composer = useRef<HTMLDivElement>(null);
   const localPaths = health?.features.local_paths ?? true;
   const hasVideo = !!file || !!source.trim();
-  const [hello, setHello] = useState("Hello");
-
-  useEffect(() => setHello(greeting()), []);
   useEffect(() => {
     if (s?.detect.preset) setPreset(s.detect.preset);
     if (s?.captions.style) setStyle((v) => v || s.captions.style);
     if (s?.captions.safe_zone) setSafeZone((v) => v || (s.captions.safe_zone as SafeZoneId));
   }, [s?.detect.preset, s?.captions.style, s?.captions.safe_zone]);
 
-  // Close the options popover on a click outside the composer or on Escape.
+  // Close the options panel on a click outside the composer or on Escape.
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => {
@@ -219,8 +212,6 @@ export default function Create() {
   const meter = weights ? SIGNALS.filter(([key]) => key in weights) : [];
   const recent = (projects.data?.projects ?? []).slice(0, 4);
   const active = jobs.filter((j) => j.status === "running" || j.status === "queued");
-  const name = me?.name?.split(" ")[0];
-
   const cats: { id: Cat; label: string; value: string; icon: (p: { className?: string }) => React.ReactElement }[] = [
     { id: "length", label: "Clip length", value: LENGTHS.find((l) => l.id === length)?.label ?? "Auto", icon: Icon.Clock },
     { id: "part", label: "Part of the video", value: partLabel ?? "All of it", icon: Icon.Film },
@@ -231,27 +222,18 @@ export default function Create() {
 
   return (
     <div className="create-page">
-      <div className="hero">
-        <div className="eyebrow">
-          {hello}
-          {name ? `, ${name}` : ""} · free, local, no limits
+      <header className="hero">
+        <div>
+          <h1>Create <span className="mark">clips</span></h1>
+          <p>Pick a stream type, then add a video to find highlights.</p>
         </div>
-        <h1>
-          Turn long streams into <span className="mark">clips people share.</span>
-        </h1>
-        <p>Drop in a stream or video. buckclips finds the moments, frames them and writes the captions.</p>
-      </div>
-
-      {s && !s.llm_ready && !health?.features.accounts && (
-        <div className="notice warn row" style={{ marginBottom: 14 }}>
-          <span className="grow">
-            <b>No AI key yet.</b> Clips are still found from audio, video and chat, with simpler titles.
-          </span>
-          <Link href="/settings/#keys" className="btn small">
-            Add a key
-          </Link>
-        </div>
-      )}
+        <svg viewBox="0 0 220 76" aria-hidden="true">
+          <rect x="80" y="6" width="80" height="64" rx="9" fill="var(--accent)" stroke="var(--edge)" strokeWidth="2" />
+          {[8,14,24,12,30,42,22,14,8,18,32,50,28,36,54,42,20,32,14,8,16,26,10,6].map((h,i) => (
+            <path key={i} d={`M${6+i*9} ${38-h/2}v${h}`} stroke={i >= 9 && i <= 16 ? "#141414" : "currentColor"} strokeWidth="5" strokeLinecap="round" />
+          ))}
+        </svg>
+      </header>
 
       <div className="kind-tabs" role="radiogroup" aria-label="What are you clipping?">
         {orderPresets(s?.presets ?? PRESET_ORDER).map((p) => (
@@ -284,8 +266,74 @@ export default function Create() {
           pickFile(e.dataTransfer.files?.[0]);
         }}
       >
+        <label className="field-title" htmlFor={file ? undefined : "source"}>Video source</label>
+        <div className="line-in">
+          <span className="ico">
+            <Icon.Link />
+          </span>
+          {file ? (
+            <div className="file">
+              <span className="ellipsis grow">{file.name}</span>
+              <span className="small faint">{(file.size / 1024 ** 2).toFixed(0)} MB</span>
+              <button className="btn small ghost" onClick={() => setFile(null)}>
+                Remove
+              </button>
+            </div>
+          ) : (
+            <input
+              className="link"
+              id="source"
+              aria-label="Video link"
+              placeholder={localPaths ? "Paste a link or file path" : "Paste a video link"}
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && generate()}
+            />
+          )}
+          <input ref={fileInput} type="file" accept="video/*" hidden onChange={(e) => { pickFile(e.target.files?.[0]); e.target.value = ""; }} />
+          <button className="pill" onClick={() => fileInput.current?.click()}>
+            <Icon.Upload /> Upload
+          </button>
+        </div>
+        <div className="source-help">YouTube, Twitch or Kick · Drop a video file anywhere in this box</div>
+        <label className="field-title" htmlFor="moment">Find a moment <span>(optional)</span></label>
+        <div className="line-in find-in">
+          <span className="ico">
+            <Icon.Search />
+          </span>
+          <input
+            className="link"
+            id="moment"
+            placeholder={FIND_HINTS[preset] ?? FIND_HINTS.default}
+            maxLength={300}
+            value={find}
+            onChange={(e) => setFind(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && generate()}
+          />
+        </div>
+        {upload && (
+          <div className="upload-bar">
+            <div className="bar grow">
+              <i style={{ width: `${Math.max(2, upload.pct * 100)}%` }} />
+            </div>
+            <span className="small dim tabular">{Math.round(upload.pct * 100)}%</span>
+            <button className="btn ghost small" onClick={upload.abort}>
+              Cancel
+            </button>
+          </div>
+        )}
+        <div className="bar-row">
+          <button className={`pill ${open ? "on" : ""}`} onClick={() => setOpen(open ? null : "length")} aria-expanded={!!open}>
+            <Icon.Sliders /> Options
+            <span className="ellipsis">{summary}</span>
+          </button>
+          <span className="grow" />
+          <button className="send" disabled={!hasVideo || busy || partBad} onClick={generate} aria-label="Generate clips" title="Generate clips (Enter)">
+            {busy ? (upload ? "Uploading…" : "Starting…") : <>Generate clips <Icon.Send /></>}
+          </button>
+        </div>
         {open && (
-          <div className="popover" role="dialog" aria-label="Clip options">
+          <div className="popover" role="region" aria-label="Clip options">
             <div className="cats">
               {cats.map((c) => (
                 <button key={c.id} className={open === c.id ? "on" : ""} onClick={() => setOpen(c.id)}>
@@ -298,6 +346,17 @@ export default function Create() {
               ))}
             </div>
             <div className="pane">
+              <Presets label="creator preset" value={{ preset, length, captions, style, safeZone, longCuts, language }}
+                apply={(v) => {
+                  if (!s?.presets.includes(v.preset)) return showToast("Stream type unavailable", true);
+                  setPreset(v.preset);
+                  setLength(v.length);
+                  setCaptions(v.captions);
+                  setStyle(v.style);
+                  setSafeZone(v.safeZone);
+                  setLongCuts(v.longCuts);
+                  setLanguage(v.language);
+                }} />
               {open === "length" && (
                 <>
                   <h4>Clip length</h4>
@@ -411,69 +470,6 @@ export default function Create() {
           </div>
         )}
 
-        <div className="line-in">
-          <span className="ico">
-            <Icon.Link />
-          </span>
-          {file ? (
-            <div className="file">
-              <span className="ellipsis grow">{file.name}</span>
-              <span className="small faint">{(file.size / 1024 ** 2).toFixed(0)} MB</span>
-              <button className="btn small ghost" onClick={() => setFile(null)}>
-                Remove
-              </button>
-            </div>
-          ) : (
-            <input
-              className="link"
-              autoFocus
-              aria-label="Video link"
-              placeholder={localPaths ? "Paste a YouTube, Twitch or Kick link, or a file path" : "Paste a YouTube, Twitch or Kick link"}
-              value={source}
-              onChange={(e) => setSource(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && generate()}
-            />
-          )}
-        </div>
-        <div className="line-in find-in">
-          <span className="ico">
-            <Icon.Search />
-          </span>
-          <input
-            className="link"
-            aria-label="A moment to look for (optional)"
-            placeholder={FIND_HINTS[preset] ?? FIND_HINTS.default}
-            maxLength={300}
-            value={find}
-            onChange={(e) => setFind(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && generate()}
-          />
-        </div>
-        {upload && (
-          <div className="upload-bar">
-            <div className="bar grow">
-              <i style={{ width: `${Math.max(2, upload.pct * 100)}%` }} />
-            </div>
-            <span className="small dim tabular">{Math.round(upload.pct * 100)}%</span>
-            <button className="btn ghost small" onClick={upload.abort}>
-              Cancel
-            </button>
-          </div>
-        )}
-        <div className="bar-row">
-          <input ref={fileInput} type="file" accept="video/*" hidden onChange={(e) => pickFile(e.target.files?.[0])} />
-          <button className="pill" onClick={() => fileInput.current?.click()}>
-            <Icon.Upload /> Upload
-          </button>
-          <button className={`pill ${open ? "on" : ""}`} onClick={() => setOpen(open ? null : "length")} aria-expanded={!!open}>
-            <Icon.Sliders />
-            <span className="ellipsis">{summary}</span>
-          </button>
-          <span className="grow" />
-          <button className="send" disabled={!hasVideo || busy || partBad} onClick={generate} aria-label="Generate clips" title="Generate clips (Enter)">
-            {busy ? <span className="dot pulse" /> : <Icon.Send />}
-          </button>
-        </div>
         <div className="tuned">
           <div className="tuned-text">
             <small>Tuned for</small>
@@ -499,11 +495,14 @@ export default function Create() {
         </div>
       </div>
       <div className="composer-foot">
-        {busy ? (upload ? "Uploading…" : "Starting…") : "Streams of several hours are fine. Only clip videos you own or may use."}
+        Only clip videos you own or have permission to use.
+        {s && !s.llm_ready && !health?.features.accounts && (
+          <div>Using audio, video and chat for highlights. <Link href="/settings/#keys" className="link">Add an AI key for richer titles</Link></div>
+        )}
       </div>
 
       <div className="recent-head">
-        <h2>Recent</h2>
+        <h2>Recent projects</h2>
         {recent.length > 0 && (
           <Link href="/library/" className="link small">
             See all
@@ -511,7 +510,21 @@ export default function Create() {
         )}
       </div>
       {projects.data && recent.length === 0 ? (
-        <div className="recent-empty">Your clips will show up here. Paste a link above to make your first batch.</div>
+        <div className="panel row">
+          <video className="demo-video" controls muted playsInline preload="metadata" src="/beat.mp4" />
+          <div className="grow">
+            <h3>Try a sample project</h3>
+            <p className="small dim">45 seconds of synthetic beats. Generate clips to process it with your settings.</p>
+            <button className="btn small" disabled={busy || hasVideo} onClick={async () => {
+              try {
+                const res = await fetch("/beat.mp4");
+                if (!res.ok) throw new Error();
+                pickFile(new File([await res.blob()], "Beat.mp4", { type: "video/mp4" }));
+                composer.current?.scrollIntoView({ block: "center" });
+              } catch { showToast("Could not load the sample video", true); }
+            }}>Use sample video</button>
+          </div>
+        </div>
       ) : (
         <div className="grid projects">
           {recent.map((p) => (

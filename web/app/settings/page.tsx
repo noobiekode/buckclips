@@ -903,6 +903,12 @@ function AlertRow({ c, enabled, onSaved, onToast }: { c: AlertChannel; enabled: 
 }
 
 function OutputPanel({ s }: { s: SettingsView }) {
+  const [filename, setFilename] = useState("title");
+  const [storageError, setStorageError] = useState(false);
+  useEffect(() => {
+    try { setFilename(localStorage.getItem("buckclips:filename") ?? "title"); }
+    catch { setStorageError(true); }
+  }, []);
   const rows: [string, React.ReactNode][] = [
     ["Resolution", `up to ${s.render.max_height}p, ${s.render.quality} quality`],
     ["Shorts layout", s.render.short_layout === "auto" ? "facecam on top when there is one, else follow the speaker (people on camera) or the action" : s.render.short_layout],
@@ -924,6 +930,18 @@ function OutputPanel({ s }: { s: SettingsView }) {
           </p>
         </div>
       </div>
+      <label className="row">
+        Video download names in this browser
+        <select className="input" style={{width:"auto"}} value={filename} onChange={e => {
+          try {
+            localStorage.setItem("buckclips:filename", e.target.value);
+            setFilename(e.target.value);
+          } catch { setStorageError(true); }
+        }}>
+          <option value="title">Title</option><option value="format">Format and title</option><option value="id">Clip ID</option>
+        </select>
+        {storageError && <span role="alert">Browser storage unavailable</span>}
+      </label>
       <div className="checks">
         {rows.map(([k, v]) => (
           <div className="checkrow" key={k} style={{ gridTemplateColumns: "160px 1fr" }}>

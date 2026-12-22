@@ -8,14 +8,23 @@ The sidebar groups the screens into **Create**, **Library**, **Jobs**, **Live**,
 
 ### Create
 
-A step-by-step wizard: **Video → Clips → Captions → Review**. Press ⌘↵ (Ctrl+Enter) to generate from any step.
+Choose a stream type to tune highlight detection. Paste a YouTube, Twitch or Kick link, drop a video file into the form or choose **Upload**. Use **Find a moment** to describe a particular highlight.
 
-1. **Video.** Paste a YouTube, Twitch or Kick link, or drop a video file. Optionally describe a moment to look for (**Looking for a moment?**) and, under the options, pick **Part of the video** (from and to, such as 1:20:00 to 2:05:00) to clip only that part: only it is transcribed and analysed. Each part is its own project, and clip times are shown in the original video's time.
-2. **Clips.** Clip length (auto, short, medium, long), game type (the weight preset: FPS, MOBA, horror, just chatting), and whether to also make 5–10 minute long cuts.
-3. **Captions.** Pick a look from the gallery of eleven caption styles (previews of the real thing), or none, and which apps' buttons the captions keep clear of ([safe zones](captions.md#safe-zones)).
-4. **Review.** Check the options and the cost cap, then generate.
+Open **Options** to adjust clip length, captions, [safe zones](captions.md#safe-zones), language and long cuts. To process only a section, choose **Part of the video** and enter a range such as 1:20:00 to 2:05:00. Each range creates a separate project and keeps the original video timestamps.
+
+Select **Generate clips** or press Enter in either text field.
 
 Without an AI key, the page says so and still works: clips are found from audio, video and chat, with simpler titles.
+
+With an empty library, choose **Use sample video** to load a 45-second synthetic music visualizer. Generating clips runs a normal job with your selected settings. The sample has no speech.
+
+Under **Options**, save a creator preset to reuse the stream type, length, caption settings, safe zone, long cuts and language. In the editor, **Style** lets you save a brand kit with a caption style and appearance overrides. These named presets and the download naming preference in **Settings → Output** stay in this browser.
+
+### Reviewing and exporting
+
+- In **Library**, search by creator or title, filter projects and sort by date, clip count or title. Copy links or export the filtered project list as JSON. Links require access to the same server.
+- In **Jobs**, remaining time refers to the current stage. It appears after at least five seconds of observation and three percentage points of progress.
+- In **Trim**, drag the upper handle to change the start and the lower handle to change the end. The red marker tracks playback of the last render. The caption sample approximates appearance using transcript words. Re-render to check the final result.
 
 ### A project
 

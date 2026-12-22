@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "@/lib/api";
-import { useJobs, useLoad } from "@/lib/hooks";
+import { useCopy, useJobs, useLoad } from "@/lib/hooks";
 import { Icon } from "@/components/Icons";
 import { ProjectCard } from "@/components/ProjectCard";
 import { Toast, useToast } from "@/components/Toast";
@@ -13,6 +13,10 @@ export default function Library() {
   const jobs = useJobs();
   const projects = useLoad(() => api.projects(), []);
   const [q, setQ] = useState("");
+
+  const [filter, setFilter] = useState("all");
+  const [sort, setSort] = useState("recent");
+  const [copy, copied] = useCopy();
 
   // Refresh when a job starts or finishes.
   const seen = useRef("");
@@ -28,8 +32,15 @@ export default function Library() {
   const list = useMemo(() => {
     const all = projects.data?.projects ?? [];
     const needle = q.trim().toLowerCase();
-    return needle ? all.filter((p) => `${p.title} ${p.uploader ?? ""}`.toLowerCase().includes(needle)) : all;
-  }, [projects.data, q]);
+    return all.filter(p => {
+      if (!(`${p.title} ${p.uploader ?? ""}`).toLowerCase().includes(needle)) return false;
+      if (filter === "clips") return p.clip_count > 0;
+      if (filter === "live") return p.kind === "live";
+      if (filter === "failed") return p.status === "failed";
+      return true;
+    }).sort((a,b) => sort === "clips" ? b.clip_count - a.clip_count :
+      sort === "title" ? a.title.localeCompare(b.title) : b.updated_at - a.updated_at);
+  }, [projects.data, q, sort, filter]);
   const total = projects.data?.projects.length ?? 0;
   const clips = (projects.data?.projects ?? []).reduce((n, p) => n + p.clip_count, 0);
 
@@ -51,11 +62,21 @@ export default function Library() {
         </Link>
       </div>
       {total > 0 && (
-        <div className="drop" style={{ maxWidth: 360, marginBottom: 16, padding: 2 }}>
-          <span className="ico">
-            <Icon.Search />
-          </span>
-          <input className="link" placeholder="Search by video title" value={q} onChange={(e) => setQ(e.target.value)} />
+        <div className="library-tools row">
+          <input className="input grow" aria-label="Search projects" placeholder="Search titles or creators" value={q} onChange={e => setQ(e.target.value)} />
+          <select className="input" aria-label="Filter projects" value={filter} onChange={e => setFilter(e.target.value)}>
+            <option value="all">All projects</option><option value="clips">With clips</option>
+            <option value="live">Live sessions</option><option value="failed">Failed</option>
+          </select>
+          <select className="input" aria-label="Sort projects" value={sort} onChange={e => setSort(e.target.value)}>
+            <option value="recent">Recently updated</option><option value="clips">Most clips</option><option value="title">Title A–Z</option>
+          </select>
+          <button className="btn small" disabled={!list.length} onClick={() => copy(list.map(p =>
+            location.origin + "/project/?id=" + encodeURIComponent(p.id)).join("\n"), "links")}>
+            {copied ? "Copied" : `Copy links (${list.length})`}
+          </button>
+          <a className="btn small" download="projects.json" href={"data:application/json;charset=utf-8," +
+            encodeURIComponent(JSON.stringify(list.map(({id,title,clip_count,status}) => ({id,title,clip_count,status})), null, 2))}>Export list</a>
         </div>
       )}
       {projects.error && <div className="notice bad">Can&apos;t reach the buckclips server: {projects.error}</div>}
@@ -92,7 +113,7 @@ export default function Library() {
           />
         ))}
       </div>
-      {total > 0 && list.length === 0 && <p className="dim">Nothing matches “{q}”.</p>}
+      {total > 0 && list.length === 0 && <p className="dim">No matching projects. <button className="btn small" onClick={() => { setFilter("all"); setQ(""); }}>Clear filters</button></p>}
       <Toast toast={toast} />
     </>
   );

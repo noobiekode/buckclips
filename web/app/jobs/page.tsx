@@ -114,8 +114,9 @@ export default function Jobs() {
                   <td style={{ maxWidth: 0, width: "100%" }}>
                     <div className="ellipsis">{jobTitle(j)}</div>
                     {j.status === "failed" && j.error && (
-                      <div className="tiny ellipsis" style={{ color: "var(--bad)" }}>
+                      <div className="small" style={{ color: "var(--bad)", whiteSpace: "normal", overflowWrap: "anywhere" }}>
                         {j.error === "cancelled" ? "Stopped" : j.error}
+                        {j.hint && <div className="dim">{j.hint}</div>}
                       </div>
                     )}
                   </td>
