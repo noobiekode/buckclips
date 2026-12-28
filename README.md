@@ -437,3 +437,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). AI coding agents should read [AGENTS.md]
 ## License
 
 MIT; see [LICENSE](LICENSE). Third-party licences are listed in [NOTICE](NOTICE).
+
+Made by [Rohit Pandey (noobiekode)](https://www.noobiekode.com), an indie developer from India.
